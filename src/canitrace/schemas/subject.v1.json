@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:canitrace:schema:subject:1",
+  "title": "canitrace subject catalogue entry, version 1",
+  "description": "One subject, how each of its layers is installed and configured, and what it declares not applicable. Lives in subjects/<id>/subject.toml. See ADR-0013.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "title", "language", "package", "runtime", "lock_format", "scenarios", "layers", "not_applicable"],
+  "properties": {
+    "schema": { "const": "canitrace.subject/1" },
+    "id": { "$ref": "#/$defs/slug" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "language": { "$ref": "#/$defs/slug" },
+    "package": { "$ref": "#/$defs/package" },
+    "runtime": {
+      "description": "The runtime the subject image is built on: its name and the key of its pinned image in runner/images.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "image"],
+      "properties": {
+        "name": { "$ref": "#/$defs/slug" },
+        "image": { "$ref": "#/$defs/slug" }
+      }
+    },
+    "lock_format": { "$ref": "#/$defs/slug" },
+    "scenarios": {
+      "description": "Scenario ids the driver can run. Sorted, unique (checked in code).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/slug" }
+    },
+    "layers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "enum": ["L0", "L1", "L2", "L3"] },
+      "additionalProperties": { "$ref": "#/$defs/layer" }
+    },
+    "not_applicable": {
+      "description": "Checks the subject cannot satisfy whatever its telemetry, reviewed. Never inferred (ADR-0009). Sorted by check, unique (checked in code).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check", "reason"],
+        "properties": {
+          "check": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+    "version": { "type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$" },
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ecosystem", "name", "version"],
+      "properties": {
+        "ecosystem": { "$ref": "#/$defs/slug" },
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9@/._:-]{0,213}$" },
+        "version": { "$ref": "#/$defs/version" }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "packages", "config", "lock"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "packages": {
+          "description": "The packages this layer adds to the subject. Native layers (L0, L1) add none (checked in code).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/package" }
+        },
+        "config": {
+          "description": "Environment variables the layer sets. Names starting with CANITRACE_ and the sandbox wiring are reserved (checked in code).",
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" },
+          "additionalProperties": { "type": ["string", "integer", "boolean"] }
+        },
+        "lock": {
+          "description": "The layer's lock file, relative to the subject directory.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
+        }
+      }
+    }
+  }
+}

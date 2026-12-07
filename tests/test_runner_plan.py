@@ -75,6 +75,13 @@ def test_subject_environment() -> None:
     assert env["EXAMPLE_FLAG"] == "true"
 
 
+def test_subject_is_told_the_scenario_and_its_request_model() -> None:
+    env = dict(subject_env(make_spec(scenario_id="chat.error")))
+    assert env["CANITRACE_SCENARIO"] == "chat.error"
+    assert env["CANITRACE_SCENARIO_VERSION"] == "1"
+    assert env["CANITRACE_REQUEST_MODEL"] == "mock-chat"
+
+
 @pytest.mark.parametrize("role", ROLES)
 def test_dropping_any_hardening_flag_is_caught(plan: Plan, role: str) -> None:
     argv = argv_of(plan, role)
@@ -152,6 +159,8 @@ def test_network_must_be_internal(plan: Plan) -> None:
         ({"timeout_seconds": 0}, "timeout_seconds must be between"),
         ({"layer_config": {"OPENAI_BASE_URL": "http://elsewhere"}}, "must not override"),
         ({"layer_config": {"OTEL_EXPORTER_OTLP_ENDPOINT": "x"}}, "must not override"),
+        ({"layer_config": {"CANITRACE_SCENARIO": "chat.error"}}, "must not override"),
+        ({"layer_config": {"CANITRACE_LAYER": "L3"}}, "must not override"),
         ({"layer_config": {"bad name": "x"}}, "not an environment variable name"),
     ],
 )

@@ -1,0 +1,328 @@
+"""Measure one subject, layer and scenario end to end (ADR-0013).
+
+Build the subject image (cached by content), run it ``repeats`` times through the sandbox runner,
+check that each run went as scripted and that evidence which must be byte-stable is, then score
+all repeats into one ``canitrace.result/1``. The layout under ``out``::
+
+    <subject>/<layer>/<scenario>.v<version>/
+        <run_id>/...        one evidence directory per repeat (ADR-0012)
+        result.json         the validated, canonical result
+        summary.json        how the repeats compare; informational, not a versioned document
+
+The image builder and the runner are parameters, so tests replace them.
+"""
+
+import hashlib
+import json
+import re
+import uuid
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, cast
+
+from canitrace.catalogue import Layer, Subject
+from canitrace.documents import canonical_json, digest
+from canitrace.rubric import checks_for, load_scenario, scenario_versions
+from canitrace.runner import evidence
+from canitrace.runner.execute import (
+    BUILD_SECONDS,
+    COMMAND_SECONDS,
+    Docker,
+    Outcome,
+    subprocess_docker,
+)
+from canitrace.runner.plan import JOURNAL_FILE, OTLP_FILES, RunSpec, pinned_images
+from canitrace.scoring import Repeat, score
+
+Doc = dict[str, Any]
+RESULT_FILE = "result.json"
+SUMMARY_FILE = "summary.json"
+DEFAULT_REPEATS = 3
+DEFAULT_TIMEOUT = 120
+_INDEX = re.compile(r"\[[0-9]+\]")
+
+type BuildImage = Callable[[Subject, Layer], str]
+type RunOnce = Callable[[RunSpec, Path], Outcome]
+
+
+class MeasureError(RuntimeError):
+    """A measurement could not produce a trustworthy result. Its evidence stays on disk."""
+
+
+# --- the subject image --------------------------------------------------------------------
+
+
+def _subject_files(subject: Subject) -> Iterator[Path]:
+    for path in sorted(subject.directory.rglob("*")):
+        relative = path.relative_to(subject.directory)
+        if path.is_file() and not any(
+            part.startswith(".") or part == "__pycache__" for part in relative.parts
+        ):
+            yield path
+
+
+def image_inputs_sha256(subject: Subject, layer: Layer) -> str:
+    """Digest of everything a subject image is built from: the base image, the layer, files."""
+    hasher = hashlib.sha256()
+    hasher.update(pinned_images()[subject.runtime_image].reference.encode() + b"\0")
+    hasher.update(layer.id.encode() + b"\0")
+    for path in _subject_files(subject):
+        name = path.relative_to(subject.directory).as_posix().encode()
+        hasher.update(name + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return hasher.hexdigest()
+
+
+def subject_image_tag(subject: Subject, layer: Layer) -> str:
+    """A tag that changes whenever anything the image is built from changes."""
+    return f"canitrace-subject-{subject.id}:{layer.id}-{image_inputs_sha256(subject, layer)[:16]}"
+
+
+def ensure_subject_image(subject: Subject, layer: Layer, docker: Docker = subprocess_docker) -> str:
+    """Build the layer's image unless an image with its content tag exists. Returns the tag."""
+    tag = subject_image_tag(subject, layer)
+    if docker(["docker", "image", "inspect", tag], timeout=COMMAND_SECONDS).code == 0:
+        return tag
+    built = docker(
+        [
+            "docker",
+            "build",
+            "--quiet",
+            "--load",
+            "--label=canitrace.role=subject-image",
+            f"--label=canitrace.subject={subject.id}",
+            f"--label=canitrace.layer={layer.id}",
+            f"--label=canitrace.inputs_sha256={image_inputs_sha256(subject, layer)}",
+            f"--build-arg=PYTHON_IMAGE={pinned_images()[subject.runtime_image].reference}",
+            f"--build-arg=LAYER={layer.id}",
+            f"--tag={tag}",
+            str(subject.directory),
+        ],
+        timeout=BUILD_SECONDS,
+    )
+    if built.code != 0:
+        message = built.stderr.decode("utf-8", "replace").strip()[-2000:]
+        raise MeasureError(f"building {tag} failed ({built.code}): {message}")
+    return tag
+
+
+# --- checking the repeats -----------------------------------------------------------------
+
+
+def _artifacts(outcome: Outcome) -> dict[str, Doc]:
+    return {a["path"]: a for a in cast(list[Doc], outcome.index["artifacts"])}
+
+
+def read_artifact(outcome: Outcome, path: str) -> bytes:
+    """A file of a run, refused if it no longer matches its evidence index."""
+    data = (outcome.run_dir / path).read_bytes()
+    expected = _artifacts(outcome)[path]["sha256"]
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise MeasureError(f"{outcome.run_dir / path} does not match its evidence index")
+    return data
+
+
+def _went_as_scripted(outcome: Outcome, calls: int) -> list[str]:
+    """Problems with a run that make its evidence unfit to score."""
+    where = outcome.run_dir.name
+    exit_status = outcome.index["exit"]
+    if exit_status["timed_out"]:
+        return [f"run {where}: the subject timed out"]
+    if exit_status["code"] != 0:
+        tail = (outcome.run_dir / evidence.STDERR_FILE).read_bytes()[-500:]
+        return [
+            f"run {where}: the subject exited {exit_status['code']}: "
+            + tail.decode("utf-8", "replace").strip()
+        ]
+    journal = [json.loads(line) for line in read_artifact(outcome, JOURNAL_FILE).splitlines()]
+    problems = [
+        f"run {where}: mock request {entry['seq']} was not scripted: {entry['violation']}"
+        for entry in journal
+        if not entry["expected"] or entry["violation"] is not None
+    ]
+    if len(journal) != calls:
+        problems.append(f"run {where}: {len(journal)} requests to the mock, expected {calls}")
+    return problems
+
+
+def _flatten(value: object, path: str, into: dict[str, object]) -> None:
+    """Leaf values by path. OTLP key-value lists are keyed by their key, other lists by index."""
+    if isinstance(value, dict):
+        for key, item in cast(dict[str, object], value).items():
+            _flatten(item, f"{path}.{key}" if path else key, into)
+    elif isinstance(value, list):
+        for position, item in enumerate(cast(list[object], value)):
+            pair = cast(dict[str, object], item) if isinstance(item, dict) else {}
+            if "key" in pair and "value" in pair:
+                _flatten(pair["value"], f"{path}[{pair['key']}]", into)
+            else:
+                _flatten(cast(object, item), f"{path}[{position}]", into)
+    else:
+        into[path] = value
+
+
+def _general(path: str) -> str:
+    """``spans[3].traceId`` becomes ``spans[].traceId``; attribute keys are kept."""
+    return _INDEX.sub("[]", path)
+
+
+def varying_fields(exports: Sequence[bytes]) -> list[str]:
+    """Fields of OTLP/JSON exports whose values differ between repeats, or that only some have.
+
+    Paths are generalised (``resourceSpans[].scopeSpans[].spans[].traceId``) and sorted. The
+    evidence itself is never normalised; this only reports what varies.
+    """
+    flats: list[dict[str, object]] = []
+    for export in exports:
+        flat: dict[str, object] = {}
+        for number, line in enumerate(export.splitlines()):
+            if line.strip():
+                _flatten(json.loads(line), f"[{number}]", flat)
+        flats.append(flat)
+    varying: set[str] = set()
+    for flat in flats[1:]:
+        for path in flats[0].keys() | flat.keys():
+            if flats[0].get(path, varying) != flat.get(path, varying):
+                varying.add(_general(path).removeprefix("[]."))
+    return sorted(varying)
+
+
+# --- measuring ----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Measurement:
+    directory: Path
+    result: Doc
+    summary: Doc
+    outcomes: tuple[Outcome, ...]
+
+
+def measurement_dir(out: Path, subject: Subject, layer_id: str, scenario_id: str) -> Path:
+    version = scenario_versions()[scenario_id]
+    return out / subject.id / layer_id / f"{scenario_id}.v{version}"
+
+
+def _spec(
+    subject: Subject, layer: Layer, scenario_id: str, image: str, index: int, of: int, timeout: int
+) -> RunSpec:
+    return RunSpec(
+        run_id=str(uuid.uuid4()),
+        image=image,
+        subject_id=subject.id,
+        subject_language=subject.language,
+        subject_package=subject.package,
+        runtime_name=subject.runtime_name,
+        runtime_version=pinned_images()[subject.runtime_image].tag.split("-", 1)[0],
+        scenario_id=scenario_id,
+        scenario_version=scenario_versions()[scenario_id],
+        layer_id=layer.id,
+        layer_packages=layer.packages,
+        layer_config=layer.config,
+        lock_path=layer.lock,
+        lock_format=subject.lock_format,
+        repeat_index=index,
+        repeat_of=of,
+        timeout_seconds=timeout,
+    )
+
+
+def _write(path: Path, document: object) -> None:
+    with path.open("xb") as f:
+        f.write(canonical_json(document))
+
+
+def measure(
+    subject: Subject,
+    layer_id: str,
+    scenario_id: str,
+    *,
+    out: Path,
+    rubric: Doc,
+    scorer_version: str,
+    scorer_commit: str,
+    run: RunOnce,
+    build: BuildImage = ensure_subject_image,
+    repeats: int = DEFAULT_REPEATS,
+    timeout_seconds: int = DEFAULT_TIMEOUT,
+) -> Measurement:
+    """Build, run ``repeats`` times, check, score and write the result. Raises MeasureError."""
+    layer = subject.layer(layer_id)
+    if scenario_id not in subject.scenarios:
+        raise MeasureError(f"{subject.id} does not drive scenario {scenario_id}")
+    if repeats < 1:
+        raise MeasureError("repeats must be at least 1")
+    checks = [c["id"] for c in checks_for(rubric, scenario_id)]
+    unknown = sorted(set(subject.not_applicable) - {c["id"] for c in rubric["checks"]})
+    if unknown:
+        raise MeasureError(f"{subject.id} declares unknown checks not applicable: {unknown}")
+    scenario = load_scenario(scenario_id, scenario_versions()[scenario_id])
+
+    directory = measurement_dir(out, subject, layer_id, scenario_id).resolve()
+    if directory.exists():
+        raise MeasureError(f"{directory} already exists")
+    image = build(subject, layer)
+    directory.mkdir(parents=True)
+
+    outcomes: list[Outcome] = []
+    for index in range(repeats):
+        spec = _spec(subject, layer, scenario_id, image, index, repeats, timeout_seconds)
+        outcomes.append(run(spec, directory))
+
+    problems = [p for o in outcomes for p in _went_as_scripted(o, scenario["truth"]["calls"])]
+    journals = [_artifacts(o)[JOURNAL_FILE]["sha256"] for o in outcomes]
+    if not problems and len(set(journals)) != 1:
+        problems.append(f"the mock journal differs between repeats: {journals}")
+    if problems:
+        raise MeasureError("; ".join(problems))
+
+    exports = {
+        signal: [read_artifact(o, name) for o in outcomes] for signal, name in OTLP_FILES.items()
+    }
+    result = score(
+        [
+            Repeat.from_otlp(o.manifest, o.index, traces, metrics)
+            for o, traces, metrics in zip(
+                outcomes, exports["traces"], exports["metrics"], strict=True
+            )
+        ],
+        rubric=rubric,
+        scorer_version=scorer_version,
+        scorer_commit=scorer_commit,
+        not_applicable=subject.not_applicable_for(checks),
+    )
+    summary = _summary(outcomes, result, journals[0], exports)
+    _write(directory / RESULT_FILE, result)
+    _write(directory / SUMMARY_FILE, summary)
+    return Measurement(directory, result, summary, tuple(outcomes))
+
+
+def _summary(
+    outcomes: Sequence[Outcome], result: Doc, journal: str, exports: Mapping[str, list[bytes]]
+) -> Doc:
+    flaky = sorted(
+        c["id"]
+        for c in result["checks"]
+        for axis in ("capability", "conformance")
+        if c[axis] and c[axis]["outcome"] == "flaky"
+    )
+    return {
+        "result_sha256": digest(result),
+        "runs": [o.manifest["run_id"] for o in outcomes],
+        "image_digest": outcomes[0].manifest["environment"]["image_digest"],
+        "lock_sha256": outcomes[0].manifest["lock"]["sha256"],
+        "mock_journal_sha256": journal,
+        "otlp_sha256": {
+            signal: [hashlib.sha256(e).hexdigest() for e in data]
+            for signal, data in sorted(exports.items())
+        },
+        "otlp_varying": {signal: varying_fields(data) for signal, data in sorted(exports.items())},
+        "flaky_checks": sorted(set(flaky)),
+        "outcomes": {
+            c["id"]: [
+                c["capability"]["outcome"],
+                c["conformance"]["outcome"] if c["conformance"] else None,
+            ]
+            for c in result["checks"]
+        },
+    }

@@ -14,6 +14,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, cast
 
+from canitrace.rubric import load_scenario
 from canitrace.runner import policy
 
 LABEL = "canitrace.run_id"
@@ -42,6 +43,8 @@ WRITABLE_FILES = (*OTLP_FILES.values(), JOURNAL_FILE)
 RESERVED_ENV = frozenset(
     {"HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL", "OTEL_EXPORTER_OTLP_ENDPOINT"}
 )
+RESERVED_PREFIX = "CANITRACE_"
+"""Variables the harness gives the subject (the scenario to drive) and its image (the layer)."""
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _IMAGE_ID = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -164,14 +167,21 @@ def spec_problems(spec: RunSpec) -> list[str]:
     for name in spec.layer_config:
         if not _ENV_NAME.match(name):
             problems.append(f"layer config {name!r} is not an environment variable name")
-        elif name in RESERVED_ENV:
+        elif name in RESERVED_ENV or name.startswith(RESERVED_PREFIX):
             problems.append(f"layer config must not override {name}")
     return problems
 
 
 def subject_env(spec: RunSpec) -> list[tuple[str, str]]:
-    """The subject's whole environment: the sandbox wiring, then the layer's configuration."""
+    """The subject's whole environment: the sandbox wiring, then the layer's configuration.
+
+    The wiring tells a driver which scenario to run and the model to request (ADR-0013).
+    """
+    truth = load_scenario(spec.scenario_id, spec.scenario_version)["truth"]
     wiring = [
+        ("CANITRACE_REQUEST_MODEL", str(truth["request_model"])),
+        ("CANITRACE_SCENARIO", spec.scenario_id),
+        ("CANITRACE_SCENARIO_VERSION", str(spec.scenario_version)),
         ("HOME", "/tmp"),  # noqa: S108 (the private tmpfs, the only writable path)
         ("OPENAI_API_KEY", DUMMY_API_KEY),
         ("OPENAI_BASE_URL", f"http://mock:{MOCK_PORT}/v1"),

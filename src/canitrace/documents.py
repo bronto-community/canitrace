@@ -9,7 +9,7 @@ from typing import Any, cast
 
 from jsonschema import Draft202012Validator, ValidationError
 
-KINDS = ("run-manifest", "evidence-index", "result", "rubric", "scenario")
+KINDS = ("run-manifest", "evidence-index", "result", "rubric", "scenario", "subject")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _SCHEMA_TAG = re.compile(r"^canitrace\.(?P<kind>[a-z-]+)/(?P<version>[1-9][0-9]*)$")
 
@@ -90,6 +90,18 @@ def _rubric_problems(document: dict[str, Any]) -> list[str]:
     return problems
 
 
+def _subject_problems(document: dict[str, Any]) -> list[str]:
+    problems = _sorted_unique(document["scenarios"], "scenarios")
+    problems += _sorted_unique([n["check"] for n in document["not_applicable"]], "not_applicable")
+    for layer_id, layer in sorted(document["layers"].items()):
+        if layer_id in ("L0", "L1") and layer["packages"]:
+            problems.append(f"/layers/{layer_id}/packages: native layers take no packages")
+        reserved = sorted(n for n in layer["config"] if n.startswith("CANITRACE_"))
+        if reserved:
+            problems.append(f"/layers/{layer_id}/config: CANITRACE_ names are reserved: {reserved}")
+    return problems
+
+
 def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
     if kind == "run-manifest":
         repeat = document["repeat"]
@@ -107,6 +119,8 @@ def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
         return _rubric_problems(document)
     if kind == "scenario":
         return []
+    if kind == "subject":
+        return _subject_problems(document)
     problems = _sorted_unique([c["id"] for c in document["checks"]], "check ids")
     repeats = len(document["inputs"]["evidence"])
     for check in document["checks"]:

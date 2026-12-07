@@ -7,3 +7,6 @@ dist/
 build/
 *.egg-info/
 .DS_Store
+
+# Default output of python -m canitrace.measure (ADR-0013)
+/measurements/

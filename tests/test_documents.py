@@ -177,6 +177,22 @@ INVALID: list[tuple[str, str, Callable[[Doc], None]]] = [
     ("result", "duplicate check", _duplicate_first("checks")),
     ("result", "bad check id", _set("checks.2.id", "Usage.Input")),
     ("result", "long observed note", _set("checks.2.capability.observed", "x" * 201)),
+    # subject catalogue entry
+    ("subject", "unknown field", _set("extra", 1)),
+    ("subject", "L4 is never run", _set("layers.L4", {})),
+    (
+        "subject",
+        "native layer with packages",
+        _set("layers.L0.packages", [{"ecosystem": "pypi", "name": "x", "version": "1"}]),
+    ),
+    ("subject", "reserved config", _set("layers.L3.config", {"CANITRACE_SCENARIO": "x"})),
+    ("subject", "config name not an env var", _set("layers.L3.config", {"A.B": 1})),
+    ("subject", "lock outside the subject", _set("layers.L0.lock", "../other/requirements.txt")),
+    ("subject", "absolute lock", _set("layers.L0.lock", "/etc/passwd")),
+    ("subject", "unsorted scenarios", _reverse("scenarios")),
+    ("subject", "duplicate not_applicable", _duplicate_first("not_applicable")),
+    ("subject", "not_applicable without reason", _delete("not_applicable.0.reason")),
+    ("subject", "no layers", _set("layers", {})),
 ]
 
 

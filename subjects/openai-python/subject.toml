@@ -1,0 +1,44 @@
+# The official OpenAI Python SDK (ADR-0013). Regenerate the locks from the repository root,
+# L0 first, since L3 is constrained to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/openai-python/L0/requirements.in -o subjects/openai-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/openai-python/L3/requirements.in -o subjects/openai-python/L3/requirements.txt
+#
+# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
+# a test keeps equal to the locks.
+
+schema = "canitrace.subject/1"
+id = "openai-python"
+title = "OpenAI Python SDK"
+language = "python"
+package = { ecosystem = "pypi", name = "openai", version = "3.65.0" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+The SDK with default settings. It has no OpenTelemetry support of its own. The driver still \
+sets up the OpenTelemetry SDK with OTLP export, as an application would, so anything the \
+subject emitted through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/requirements.txt"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's OpenAI instrumentation, set up as its documentation shows \
+(OpenAIInstrumentor().instrument()), with its default settings and message content capture off. \
+It does not import as installed today; two pins make it: util-genai 0.4b0 and httpx."""
+# Installed alone, the instrumentation resolves opentelemetry-util-genai 1.x, which lacks a module
+# it imports, and it imports httpx, which openai 3 no longer brings. See L3/requirements.in.
+packages = [
+  { ecosystem = "pypi", name = "httpx", version = "0.29.0" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-openai-v2", version = "2.4b0" },
+  { ecosystem = "pypi", name = "opentelemetry-util-genai", version = "0.4b0" },
+]
+config = { OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = false }
+lock = "L3/requirements.txt"

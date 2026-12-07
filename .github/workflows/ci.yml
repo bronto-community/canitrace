@@ -42,11 +42,13 @@ jobs:
 
   sandbox:
     # Runs the real sandbox (ADR-0012): builds the probe subject and runs it through the runner
-    # in Docker. Pull request code runs here with Docker access on a throwaway runner, so the job
-    # gets no secrets and only read access (ADR-0006).
+    # in Docker, then measures the catalogue's subjects end to end (ADR-0013). Subject images are
+    # built here from their hashed locks, so the build needs the network; the runs are sealed.
+    # Pull request code runs here with Docker access on a throwaway runner, so the job gets no
+    # secrets and only read access (ADR-0006).
     name: sandbox
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
