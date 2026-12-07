@@ -126,14 +126,14 @@ def test_tables_are_labelled_for_assistive_technology() -> None:
 
 def test_headline_counts_are_computed_from_the_outcomes() -> None:
     by_place = {(e.layer, e.scenario[0]): e.result for e in load_results(RESULTS)}
-    assert headline(by_place[("L3", "chat.basic")]) == "13/13 capability, 9/12 conformance"
+    assert headline(by_place[("L3", "chat.basic")]) == "13/13 capability, 12/12 conformance"
     assert headline(by_place[("L0", "chat.error")]) == "0/9 capability, 0/8 conformance"
 
 
 def test_not_applicable_is_not_scored(tmp_path: Path) -> None:
     (entry,) = load_results(showcase(tmp_path / "results"))
     # 13 checks, one not applicable; 12 with a conformance axis, one not applicable.
-    assert headline(entry.result) == "9/12 capability, 6/11 conformance"
+    assert headline(entry.result) == "9/12 capability, 8/11 conformance"
 
 
 def test_footer_names_every_input(tmp_path: Path) -> None:

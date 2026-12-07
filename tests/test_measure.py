@@ -309,7 +309,7 @@ def test_varying_fields_reports_what_only_some_repeats_have() -> None:
 
 def _copy(tmp_path: Path) -> Subject:
     directory = tmp_path / "openai-python"
-    shutil.copytree(SUBJECT.directory, directory)
+    shutil.copytree(SUBJECT.directory, directory, ignore=shutil.ignore_patterns("__pycache__"))
     return load_subject("openai-python", tmp_path)
 
 
