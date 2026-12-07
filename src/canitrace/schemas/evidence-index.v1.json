@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:canitrace:schema:evidence-index:1",
+  "title": "canitrace evidence index, version 1",
+  "description": "What one run produced. Its canonical digest is the evidence bundle digest. See ADR-0009.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "manifest_sha256", "started_at", "finished_at", "exit", "artifacts"],
+  "properties": {
+    "schema": { "const": "canitrace.evidence-index/1" },
+    "manifest_sha256": { "$ref": "#/$defs/sha256" },
+    "started_at": { "$ref": "#/$defs/timestamp" },
+    "finished_at": { "$ref": "#/$defs/timestamp" },
+    "exit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "timed_out"],
+      "properties": {
+        "code": { "type": "integer" },
+        "timed_out": { "type": "boolean" }
+      }
+    },
+    "artifacts": {
+      "description": "Sorted by path, paths unique (checked in code).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "kind", "media_type", "size_bytes", "sha256"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(?!.*(^|/)\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+            "maxLength": 255
+          },
+          "kind": {
+            "enum": [
+              "otlp-traces", "otlp-metrics", "otlp-logs", "mock-journal", "egress-log",
+              "dns-log", "stdout", "stderr", "filesystem-diff", "lockfile"
+            ]
+          },
+          "media_type": {
+            "type": "string",
+            "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+          },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "$ref": "#/$defs/sha256" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

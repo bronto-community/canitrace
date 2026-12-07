@@ -1,0 +1,38 @@
+{
+  "schema": "canitrace.run-manifest/1",
+  "run_id": "0193a6f2-6c1e-7a3b-9f10-2b6c4d8e0a11",
+  "created_at": "2026-12-07T09:00:00Z",
+  "harness": {
+    "version": "0.0.0",
+    "commit": "c2f7d16a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+    "dirty": false
+  },
+  "subject": {
+    "id": "example-sdk",
+    "language": "python",
+    "package": { "ecosystem": "pypi", "name": "example-sdk", "version": "1.2.3" }
+  },
+  "layer": {
+    "id": "L3",
+    "packages": [
+      { "ecosystem": "pypi", "name": "example-instrumentation", "version": "0.1.0b1" }
+    ],
+    "config": { "OTEL_SEMCONV_STABILITY_OPT_IN": "gen_ai_latest_experimental" }
+  },
+  "scenario": { "id": "chat.basic", "version": 1 },
+  "mock": {
+    "version": "0.0.0",
+    "script_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "environment": {
+    "image_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "runtime": { "name": "cpython", "version": "3.13.1" },
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "lock": {
+    "format": "uv",
+    "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "repeat": { "index": 0, "of": 3 }
+}
