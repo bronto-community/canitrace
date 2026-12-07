@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>canitrace</title>
+<style>
+:root{--fg:#1b1b1b;--muted:#4a4a4a;--line:#c4c4c4;--head:#f0f0f0;--link:#0b5394}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);
+background:#fff}
+header,main,footer{max-width:72rem;margin:0 auto;padding:0 1rem}
+header{padding-top:1rem}
+a{color:var(--link)}
+a:focus-visible,.scroll:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+h1{font-size:1.75rem;margin:.5rem 0}
+h2{font-size:1.35rem;margin-top:2rem}
+h3{font-size:1.15rem}
+h4{font-size:1rem;margin-bottom:.25rem}
+code{font:.875em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.digest{word-break:break-all}
+.muted{color:var(--muted)}
+.notice{border-left:4px solid #6b6b6b;background:#f4f4f4;padding:.5rem .75rem}
+.scroll{overflow-x:auto;margin:.75rem 0}
+table{border-collapse:collapse}
+caption{text-align:left;padding:.25rem 0;color:var(--muted)}
+th,td{border:1px solid var(--line);padding:.4rem .5rem;text-align:left;vertical-align:top}
+thead th{background:var(--head)}
+th[scope=rowgroup]{background:#f7f7f7}
+th[scope=row]{font-weight:400}
+.cell{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;
+text-decoration:none;color:inherit}
+.cell:hover .o{text-decoration:underline}
+.o{display:inline-block;padding:0 .4rem;border:1px solid;border-radius:.25rem;font-size:.875rem;
+white-space:nowrap}
+.o abbr{text-decoration:none;font-size:.75rem;font-weight:600}
+.o-pass{background:#e3f4e6;color:#0f4d1d;border-color:#6fb37f}
+.o-fail{background:#fde2e2;color:#7d1010;border-color:#d98080}
+.o-missing{background:#fff3cd;color:#5a4100;border-color:#c9a43c}
+.o-not_applicable,.o-none{background:#eee;color:#333;border-color:#a8a8a8}
+.o-error{background:#ece3fb;color:#3d1a7a;border-color:#9f80d4}
+.o-flaky{background:#ffe7d1;color:#6a3100;border-color:#d9955a}
+.absent{color:var(--muted)}
+.note{display:block;font-size:.875rem;color:var(--muted)}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margin:.5rem 0}
+dl.facts dt{font-weight:600}
+dl.facts dd{margin:0}
+ul.plain{list-style:none;padding:0;margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+section.check{border-top:1px solid var(--line);margin-top:1.5rem}
+:target{scroll-margin-top:1rem}
+tr:target,section:target{outline:3px solid var(--link);outline-offset:-3px}
+footer{border-top:1px solid var(--line);margin-top:3rem;padding-bottom:2rem;font-size:.9rem}
+details{margin:.5rem 0}
+summary{cursor:pointer}
+@media (max-width:40rem){dl.facts{grid-template-columns:1fr}dl.facts dd{margin-left:1rem}}
+</style>
+</head>
+<body>
+<header><nav aria-label="Breadcrumb"><a href="index.html" aria-current="page">canitrace</a></nav></header>
+<main>
+<h1>canitrace</h1>
+<p>What telemetry AI SDKs and frameworks emit, measured against a scripted mock model in a sealed sandbox and scored against the OpenTelemetry GenAI semantic conventions. Choose a subject to see, per layer, what you get.</p>
+<p class="notice"><strong>Pre-alpha.</strong> These results come from a harness that is still being built. Nothing here should be cited.</p>
+<section aria-labelledby="s-openai-python">
+<h2 id="s-openai-python"><a href="subjects/openai-python.html">openai-python</a></h2>
+<p><code>openai</code> 3.65.0 (pypi), python.</p>
+<div class="scroll" role="region" aria-labelledby="s-openai-python-caption" tabindex="0">
+<table>
+<caption id="s-openai-python-caption">Passing checks of openai-python, per layer and scenario</caption>
+<thead><tr><th scope="col">Layer</th><th scope="col">chat.basic v1</th><th scope="col">chat.cached v1</th><th scope="col">chat.error v1</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="subjects/openai-python.html#L0">L0</a> Native, default settings</th><td>0/13 capability, 0/12 conformance</td><td>0/14 capability, 0/13 conformance</td><td>0/9 capability, 0/8 conformance</td></tr>
+<tr><th scope="row"><a href="subjects/openai-python.html#L3">L3</a> OpenTelemetry project instrumentation</th><td>13/13 capability, 9/12 conformance</td><td>13/14 capability, 9/13 conformance</td><td>9/9 capability, 6/8 conformance</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<footer>
+<h2 id="provenance">Provenance</h2>
+<p>Built from 6 committed results and the packaged rubric and scenarios they name; nothing else is read. Evidence is named by its SHA-256 digest (the digest of its evidence index); it is not published yet.</p>
+<dl class="facts"><dt>Rubric</dt><dd>1</dd><dt>Semantic conventions</dt><dd>1.41.0</dd><dt>Scorer</dt><dd>0.0.0 at commit <code class="digest">e09dbd7375dc7eb86d9c118217cacd31f18e5e4d</code></dd></dl>
+<details>
+<summary>openai-python L0: 3 scenarios (<a href="subjects/openai-python.html#L0">results</a>)</summary>
+<dl class="facts"><dt>Subject package</dt><dd><code>openai</code> 3.65.0 (pypi)</dd><dt>Layer</dt><dd>L0, Native, default settings</dd><dt>Layer packages</dt><dd>none (native)</dd><dt>Layer configuration</dt><dd>none</dd><dt>Runtime</dt><dd>python 3.14.10 on linux/arm64</dd><dt>Image digest</dt><dd><code class="digest">sha256:402dbbb23441411bdfe84051b8aa3aad9786961b1aaf9a5c93c055319fd22f69</code></dd><dt>Lock</dt><dd>requirements-txt sha256 <code class="digest">3d4c1bc08370cd85f40e5a78fe1d320dd73b41d9fc2e491221f8ad5278d5baca</code></dd><dt>Harness</dt><dd>0.0.0 at commit <code class="digest">e09dbd7375dc7eb86d9c118217cacd31f18e5e4d</code></dd></dl>
+<h3>chat.basic v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-07T16:35:07Z to 2026-12-07T16:35:20Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">0ede934bc7c85bf61b9c30d5e5daaad7eff8998bfb23f11c60d53073cbf64406</code></dd><dt>Result sha256</dt><dd><code class="digest">a66ff4a02ffac311e1da3b92ea9e2c6635beea9dd5a10a072f4b417e75bd8794</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">ca36d97444ceafbef104e98ce4a5c4acd82c8b40904397c6915a5a01628fa59c</code></li><li><code class="digest">df04d7602e7768fe02aef7648fd3dfbda2bd0de21610fbb4bbd2c68128f988a7</code></li><li><code class="digest">74e773e3bc02b857445bf7ca225510252a91bba02edfc891acf15f65e7686046</code></li></ol></dd></dl>
+<h3>chat.cached v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-07T16:35:26Z to 2026-12-07T16:35:38Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">0830a816d378b9b25661dec55f5789faa4c499a1e31a9db905f66f145b6f0897</code></dd><dt>Result sha256</dt><dd><code class="digest">b4e3e428ba54363fca7f24fe787a6b7255f12bef94d7f59c0aff60a3985ec129</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">d54e09a98430961827cc37278f2f7165aea722016d937c6d059514a79375eadd</code></li><li><code class="digest">31213286db7c72af28fbb4c498d4f046de13e707d01e81947e8e783ab94ec894</code></li><li><code class="digest">532197a7fcd0de3e9e4d910f3566142849663eb426550a2bdeeaaa551e1780d5</code></li></ol></dd></dl>
+<h3>chat.error v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-07T16:35:45Z to 2026-12-07T16:35:56Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">b4f893bef3bd8ee16641ae3d2d819ab7af06349d108c965e171cbd808a283ad2</code></dd><dt>Result sha256</dt><dd><code class="digest">9d3df411033271b04cbd9316bf3a953b34708985c853d8a558fc4c472bedde88</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">57b2e666c7c4f05c9b6a688c3ac9b03eda80c057dc6734227364918d14a61dee</code></li><li><code class="digest">8776fc498968b7cc3413f4ab5d9499bd5e6adb9989082aff5ce785deab35ecb0</code></li><li><code class="digest">24edededfe0633ebe4e18225785555e4003e8c14061a177165965bd2ea7b9063</code></li></ol></dd></dl>
+</details>
+<details>
+<summary>openai-python L3: 3 scenarios (<a href="subjects/openai-python.html#L3">results</a>)</summary>
+<dl class="facts"><dt>Subject package</dt><dd><code>openai</code> 3.65.0 (pypi)</dd><dt>Layer</dt><dd>L3, OpenTelemetry project instrumentation</dd><dt>Layer packages</dt><dd><code>httpx</code> 0.29.0 (pypi)<br><code>opentelemetry-instrumentation-openai-v2</code> 2.4b0 (pypi)<br><code>opentelemetry-util-genai</code> 0.4b0 (pypi)</dd><dt>Layer configuration</dt><dd><code>OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=false</code></dd><dt>Runtime</dt><dd>python 3.14.10 on linux/arm64</dd><dt>Image digest</dt><dd><code class="digest">sha256:2797ec2cc80b12b2a31c9b60aad8c392f79b6980370ae6a964d4e48164222f8f</code></dd><dt>Lock</dt><dd>requirements-txt sha256 <code class="digest">2ecda1e744ab2d3256334aba0a82d36395641ac36836a6502f8cee04781b506a</code></dd><dt>Harness</dt><dd>0.0.0 at commit <code class="digest">e09dbd7375dc7eb86d9c118217cacd31f18e5e4d</code></dd></dl>
+<h3>chat.basic v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-07T16:36:03Z to 2026-12-07T16:36:15Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">0ede934bc7c85bf61b9c30d5e5daaad7eff8998bfb23f11c60d53073cbf64406</code></dd><dt>Result sha256</dt><dd><code class="digest">9146ebdecb32e697414edb0586515d62b6ec4083fc695a06e98cbb2cdaaa4d7e</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">da4243d558c71479015cc8787f12f6010f5e7bbcf7ef88952c1e7fa51dd197c8</code></li><li><code class="digest">dc7d8aa8d83fc1ef2e8eda86a6fa7ed43371cc2fba207308756b9f04f97570ee</code></li><li><code class="digest">d6db065969f95eedfdbe8eb3febe6855efb42b6092eb13802bd8610645c5a2ab</code></li></ol></dd></dl>
+<h3>chat.cached v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-07T16:36:22Z to 2026-12-07T16:36:36Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">0830a816d378b9b25661dec55f5789faa4c499a1e31a9db905f66f145b6f0897</code></dd><dt>Result sha256</dt><dd><code class="digest">2e7e7130a8962dbf91bb595320f4627d2d3869b39fa876550f9ca6e03113012e</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">8938961641b853b6b9d66477777feaa88eaea467eac54c67d80338539f2e0605</code></li><li><code class="digest">d70a326bcf1ef74e73e9ba5371884b3580869c09553f4d74b079c42b601f00dc</code></li><li><code class="digest">3b4a148743c49f74e6d95349b215eb1d3ec6dbfb915fcf3bb3ebddf990950169</code></li></ol></dd></dl>
+<h3>chat.error v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-07T16:36:43Z to 2026-12-07T16:36:59Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">b4f893bef3bd8ee16641ae3d2d819ab7af06349d108c965e171cbd808a283ad2</code></dd><dt>Result sha256</dt><dd><code class="digest">2c773bc189c6783f6fb0ca02ffebb025c228ac09295821e50f064cf035d57632</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">deda627b5c85f003c9e42f6eaf838de6d1abead3370e9d9922b5f1bc2e7481e5</code></li><li><code class="digest">605933a8d8b99fd1cf7d53c4a58bc98109fd74e62a11a03a64810dc29d63d6e7</code></li><li><code class="digest">ed3777f48bb0ea492d514f66242f1a63d4a5d6291976fc3715ec53c9f4c04c86</code></li></ol></dd></dl>
+</details>
+</footer>
+</body>
+</html>

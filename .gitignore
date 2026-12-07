@@ -10,3 +10,6 @@ build/
 
 # Default output of python -m canitrace.measure (ADR-0013)
 /measurements/
+
+# Default output of python -m canitrace.site (ADR-0014)
+/site/

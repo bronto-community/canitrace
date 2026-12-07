@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>canitrace</title>
+<style>
+:root{--fg:#1b1b1b;--muted:#4a4a4a;--line:#c4c4c4;--head:#f0f0f0;--link:#0b5394}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);
+background:#fff}
+header,main,footer{max-width:72rem;margin:0 auto;padding:0 1rem}
+header{padding-top:1rem}
+a{color:var(--link)}
+a:focus-visible,.scroll:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+h1{font-size:1.75rem;margin:.5rem 0}
+h2{font-size:1.35rem;margin-top:2rem}
+h3{font-size:1.15rem}
+h4{font-size:1rem;margin-bottom:.25rem}
+code{font:.875em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.digest{word-break:break-all}
+.muted{color:var(--muted)}
+.notice{border-left:4px solid #6b6b6b;background:#f4f4f4;padding:.5rem .75rem}
+.scroll{overflow-x:auto;margin:.75rem 0}
+table{border-collapse:collapse}
+caption{text-align:left;padding:.25rem 0;color:var(--muted)}
+th,td{border:1px solid var(--line);padding:.4rem .5rem;text-align:left;vertical-align:top}
+thead th{background:var(--head)}
+th[scope=rowgroup]{background:#f7f7f7}
+th[scope=row]{font-weight:400}
+.cell{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;
+text-decoration:none;color:inherit}
+.cell:hover .o{text-decoration:underline}
+.o{display:inline-block;padding:0 .4rem;border:1px solid;border-radius:.25rem;font-size:.875rem;
+white-space:nowrap}
+.o abbr{text-decoration:none;font-size:.75rem;font-weight:600}
+.o-pass{background:#e3f4e6;color:#0f4d1d;border-color:#6fb37f}
+.o-fail{background:#fde2e2;color:#7d1010;border-color:#d98080}
+.o-missing{background:#fff3cd;color:#5a4100;border-color:#c9a43c}
+.o-not_applicable,.o-none{background:#eee;color:#333;border-color:#a8a8a8}
+.o-error{background:#ece3fb;color:#3d1a7a;border-color:#9f80d4}
+.o-flaky{background:#ffe7d1;color:#6a3100;border-color:#d9955a}
+.absent{color:var(--muted)}
+.note{display:block;font-size:.875rem;color:var(--muted)}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margin:.5rem 0}
+dl.facts dt{font-weight:600}
+dl.facts dd{margin:0}
+ul.plain{list-style:none;padding:0;margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+section.check{border-top:1px solid var(--line);margin-top:1.5rem}
+:target{scroll-margin-top:1rem}
+tr:target,section:target{outline:3px solid var(--link);outline-offset:-3px}
+footer{border-top:1px solid var(--line);margin-top:3rem;padding-bottom:2rem;font-size:.9rem}
+details{margin:.5rem 0}
+summary{cursor:pointer}
+@media (max-width:40rem){dl.facts{grid-template-columns:1fr}dl.facts dd{margin-left:1rem}}
+</style>
+</head>
+<body>
+<header><nav aria-label="Breadcrumb"><a href="index.html" aria-current="page">canitrace</a></nav></header>
+<main>
+<h1>canitrace</h1>
+<p>What telemetry AI SDKs and frameworks emit, measured against a scripted mock model in a sealed sandbox and scored against the OpenTelemetry GenAI semantic conventions. Choose a subject to see, per layer, what you get.</p>
+<p class="notice"><strong>Pre-alpha.</strong> These results come from a harness that is still being built. Nothing here should be cited.</p>
+<section aria-labelledby="s-example-sdk">
+<h2 id="s-example-sdk"><a href="subjects/example-sdk.html">example-sdk</a></h2>
+<p><code>example</code> 3.65.0 (pypi), python.</p>
+<div class="scroll" role="region" aria-labelledby="s-example-sdk-caption" tabindex="0">
+<table>
+<caption id="s-example-sdk-caption">Passing checks of example-sdk, per layer and scenario</caption>
+<thead><tr><th scope="col">Layer</th><th scope="col">chat.basic v1</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="subjects/example-sdk.html#L2">L2</a> Instrumentation from the subject&#x27;s vendor</th><td>9/12 capability, 6/11 conformance</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<footer>
+<h2 id="provenance">Provenance</h2>
+<p>Built from 1 committed result and the packaged rubric and scenarios they name; nothing else is read. Evidence is named by its SHA-256 digest (the digest of its evidence index); it is not published yet.</p>
+<dl class="facts"><dt>Rubric</dt><dd>1</dd><dt>Semantic conventions</dt><dd>1.41.0</dd><dt>Scorer</dt><dd>0.0.0 at commit <code class="digest">e09dbd7375dc7eb86d9c118217cacd31f18e5e4d</code></dd></dl>
+<details>
+<summary>example-sdk L2: 1 scenario (<a href="subjects/example-sdk.html#L2">results</a>)</summary>
+<dl class="facts"><dt>Subject package</dt><dd><code>example</code> 3.65.0 (pypi)</dd><dt>Layer</dt><dd>L2, Instrumentation from the subject&#x27;s vendor</dd><dt>Layer packages</dt><dd><code>httpx</code> 0.29.0 (pypi)<br><code>opentelemetry-instrumentation-openai-v2</code> 2.4b0 (pypi)<br><code>opentelemetry-util-genai</code> 0.4b0 (pypi)</dd><dt>Layer configuration</dt><dd><code>EXAMPLE_SETTING=&quot;&lt;script&gt;alert(\&quot;x\&quot;)&lt;/script&gt; &amp; &#x27;q&#x27; &lt;b&gt;&quot;</code></dd><dt>Runtime</dt><dd>python 3.14.10 on linux/arm64</dd><dt>Image digest</dt><dd><code class="digest">sha256:2797ec2cc80b12b2a31c9b60aad8c392f79b6980370ae6a964d4e48164222f8f</code></dd><dt>Lock</dt><dd>requirements-txt sha256 <code class="digest">2ecda1e744ab2d3256334aba0a82d36395641ac36836a6502f8cee04781b506a</code></dd><dt>Harness</dt><dd>0.0.0 at commit <code class="digest">e09dbd7375dc7eb86d9c118217cacd31f18e5e4d</code></dd></dl>
+<h3>chat.basic v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-07T16:36:03Z to 2026-12-07T16:36:15Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">0ede934bc7c85bf61b9c30d5e5daaad7eff8998bfb23f11c60d53073cbf64406</code></dd><dt>Result sha256</dt><dd><code class="digest">46d248e456ae53433b71161337a5ffce4b961ab6d598f4c51cc3f33055cbb917</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">1ce72ce08a234cac6ef5d4905855d14c5ff6db94bf2b302d3e336d69a55e21cb</code></li><li><code class="digest">35f1d47c3a9925e5c66b0ff80670a874491d78419c6f003f9ea98423448b4c7e</code></li><li><code class="digest">13f8f6d1b9183b666b2d55b3737409af5754641f261bc5ae82d0a7809f2b5ed8</code></li></ol></dd></dl>
+</details>
+</footer>
+</body>
+</html>
