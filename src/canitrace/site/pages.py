@@ -1,0 +1,664 @@
+"""HTML pages of the site, built as plain strings (ADR-0014).
+
+Every value that reaches the page goes through ``esc`` (``html.escape`` with quotes), whatever
+its source: notes in a result describe untrusted telemetry (ADR-0006), and the rest is escaped
+too so that no caller has to decide what is safe. Nothing here reads a clock, the environment or
+the network, and every collection is walked in a fixed order, so the same entries always give
+the same bytes.
+"""
+
+import html
+import json
+import re
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, cast
+
+from canitrace.results import Entry
+from canitrace.rubric import load_rubric, load_scenario
+
+Doc = dict[str, Any]
+Scenario = tuple[str, int]
+
+INDEX_PAGE = "index.html"
+SUBJECT_DIR = "subjects"
+
+# What each outcome looks like: a symbol, a word and what it means (ADR-0009). Colour is a third
+# cue, never the only one.
+OUTCOMES: dict[str, tuple[str, str, str]] = {
+    "pass": ("✓", "pass", "Present and correct."),
+    "fail": ("✗", "fail", "Present but wrong: the value, type or placement."),
+    "missing": ("○", "missing", "Expected and not emitted."),
+    "not_applicable": (
+        "\u2013",
+        "n/a",
+        "Declared not applicable to the subject in its reviewed catalogue entry; never inferred.",
+    ),
+    "error": ("!", "error", "The scorer could not evaluate the check, e.g. unreadable evidence."),
+    "flaky": ("≈", "flaky", "The repeats disagree; the detail lists the outcome of each repeat."),
+}
+NO_CONFORMANCE = ("·", "no spec", "The check has no spec backing, so it has no conformance axis.")
+AXES = {
+    "capability": (
+        "cap",
+        "Capability: the information is there and correct, under any known name.",
+    ),
+    "conformance": (
+        "conf",
+        "Conformance: it is there under the semantic-convention name and type, on a GenAI span.",
+    ),
+}
+AREAS = (("call", "Call"), ("usage", "Usage"), ("span", "Span"), ("metric", "Metric"))
+AREA_TITLES = dict((*AREAS, ("error", "Error")))
+LAYERS = {
+    "L0": "Native, default settings",
+    "L1": "Native, all telemetry options on",
+    "L2": "Instrumentation from the subject's vendor",
+    "L3": "OpenTelemetry project instrumentation",
+}
+_PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
+
+STYLE = """
+:root{--fg:#1b1b1b;--muted:#4a4a4a;--line:#c4c4c4;--head:#f0f0f0;--link:#0b5394}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);
+background:#fff}
+header,main,footer{max-width:72rem;margin:0 auto;padding:0 1rem}
+header{padding-top:1rem}
+a{color:var(--link)}
+a:focus-visible,.scroll:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+h1{font-size:1.75rem;margin:.5rem 0}
+h2{font-size:1.35rem;margin-top:2rem}
+h3{font-size:1.15rem}
+h4{font-size:1rem;margin-bottom:.25rem}
+code{font:.875em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.digest{word-break:break-all}
+.muted{color:var(--muted)}
+.notice{border-left:4px solid #6b6b6b;background:#f4f4f4;padding:.5rem .75rem}
+.scroll{overflow-x:auto;margin:.75rem 0}
+table{border-collapse:collapse}
+caption{text-align:left;padding:.25rem 0;color:var(--muted)}
+th,td{border:1px solid var(--line);padding:.4rem .5rem;text-align:left;vertical-align:top}
+thead th{background:var(--head)}
+th[scope=rowgroup]{background:#f7f7f7}
+th[scope=row]{font-weight:400}
+.cell{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;
+text-decoration:none;color:inherit}
+.cell:hover .o{text-decoration:underline}
+.o{display:inline-block;padding:0 .4rem;border:1px solid;border-radius:.25rem;font-size:.875rem;
+white-space:nowrap}
+.o abbr{text-decoration:none;font-size:.75rem;font-weight:600}
+.o-pass{background:#e3f4e6;color:#0f4d1d;border-color:#6fb37f}
+.o-fail{background:#fde2e2;color:#7d1010;border-color:#d98080}
+.o-missing{background:#fff3cd;color:#5a4100;border-color:#c9a43c}
+.o-not_applicable,.o-none{background:#eee;color:#333;border-color:#a8a8a8}
+.o-error{background:#ece3fb;color:#3d1a7a;border-color:#9f80d4}
+.o-flaky{background:#ffe7d1;color:#6a3100;border-color:#d9955a}
+.absent{color:var(--muted)}
+.note{display:block;font-size:.875rem;color:var(--muted)}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margin:.5rem 0}
+dl.facts dt{font-weight:600}
+dl.facts dd{margin:0}
+ul.plain{list-style:none;padding:0;margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+section.check{border-top:1px solid var(--line);margin-top:1.5rem}
+:target{scroll-margin-top:1rem}
+tr:target,section:target{outline:3px solid var(--link);outline-offset:-3px}
+footer{border-top:1px solid var(--line);margin-top:3rem;padding-bottom:2rem;font-size:.9rem}
+details{margin:.5rem 0}
+summary{cursor:pointer}
+@media (max-width:40rem){dl.facts{grid-template-columns:1fr}dl.facts dd{margin-left:1rem}}
+"""
+
+
+def esc(value: object) -> str:
+    """Text for an HTML element or a quoted attribute. Every rendered value passes here."""
+    return html.escape(str(value), quote=True)
+
+
+# --- facts derived from the documents -------------------------------------------------------
+
+
+def scenario_label(scenario: Scenario) -> str:
+    return f"{scenario[0]} v{scenario[1]}"
+
+
+def scenario_anchor(scenario: Scenario) -> str:
+    return f"{scenario[0]}.v{scenario[1]}"
+
+
+def rubric_checks(entry: Entry) -> dict[str, Doc]:
+    rubric = load_rubric(entry.result["inputs"]["rubric"])
+    return {c["id"]: c for c in rubric["checks"]}
+
+
+def truth(scenario: Scenario) -> Doc:
+    return cast(Doc, load_scenario(*scenario)["truth"])
+
+
+def area(check_id: str) -> str:
+    return check_id.split(".", 1)[0]
+
+
+def check_order(check_id: str) -> tuple[int, str]:
+    names = [a for a, _ in AREAS] + ["error"]
+    prefix = area(check_id)
+    return (names.index(prefix) if prefix in names else len(names), check_id)
+
+
+def tally(result: Doc) -> tuple[int, int, int, int]:
+    """Passes and scored checks per axis; not-applicable checks are not scored."""
+    counts = [0, 0, 0, 0]
+    for check in result["checks"]:
+        for offset, axis in ((0, "capability"), (2, "conformance")):
+            outcome = check[axis]["outcome"] if check[axis] else None
+            if outcome is None or outcome == "not_applicable":
+                continue
+            counts[offset] += outcome == "pass"
+            counts[offset + 1] += 1
+    return counts[0], counts[1], counts[2], counts[3]
+
+
+def headline(result: Doc) -> str:
+    cap, cap_of, conf, conf_of = tally(result)
+    return f"{cap}/{cap_of} capability, {conf}/{conf_of} conformance"
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def what_is_checked(check: Doc) -> str:
+    probe = check["probe"]
+    kind = probe["type"]
+    if kind == "span_attribute":
+        return f"Span attribute {probe['attribute']} ({probe['value_type']}) on the call span."
+    if kind == "metric":
+        attributes = ", ".join(probe["required_attributes"]) or "none"
+        return (
+            f"Metric {probe['metric']}: a {probe['instrument']} with unit {probe['unit']}, "
+            f"required attributes {attributes}."
+        )
+    if kind == "span_kind":
+        return "Span kind of the call span."
+    if kind == "span_name":
+        return f"Name of the call span, in the form {probe['expect']}."
+    if kind == "span_status":
+        return "Status of the call span."
+    if kind == "span_count":
+        return "Number of call spans for each model call; catches double instrumentation."
+    return f"Probe {kind}."
+
+
+def expected(check: Doc, scenario: Scenario) -> str:
+    """What the scenario's truth makes the check expect."""
+    probe = check["probe"]
+    expect = probe["expect"]
+    known = truth(scenario)
+    kind = probe["type"]
+    if kind == "span_attribute":
+        if "truth" in expect:
+            return f"{probe['attribute']} = {json.dumps(known[expect['truth']])}"
+        return f"{probe['attribute']} present"
+    if kind == "metric":
+        if "count" in expect:
+            return f"{_plural(known[expect['count']], 'recording')} of {probe['metric']}"
+        sums = expect["sum_by"]
+        parts = [f"{sums['attribute']}={k}: {known[v]}" for k, v in sorted(sums["values"].items())]
+        return f"sum of {probe['metric']} by " + ", ".join(parts)
+    if kind == "span_name":
+        return "name " + _PLACEHOLDER.sub(lambda m: str(known[m[1]]), expect)
+    if kind == "span_kind":
+        return f"kind {expect}"
+    if kind == "span_status":
+        return f"status {expect}"
+    if kind == "span_count":
+        return f"{_plural(known['calls'], 'call span')} for {_plural(known['calls'], 'call')}"
+    return ""
+
+
+# --- page parts ---------------------------------------------------------------------------
+
+
+def page(title: str, crumbs: str, body: str, footer: str) -> bytes:
+    text = (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{esc(title)}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n"
+        f'<header><nav aria-label="Breadcrumb">{crumbs}</nav></header>\n'
+        f"<main>\n{body}</main>\n<footer>\n{footer}</footer>\n</body>\n</html>\n"
+    )
+    return text.encode("utf-8")
+
+
+def notice() -> str:
+    return (
+        '<p class="notice"><strong>Pre-alpha.</strong> These results come from a harness that '
+        "is still being built. Nothing here should be cited.</p>\n"
+    )
+
+
+def badge(axis: str | None, outcome: str | None) -> str:
+    """An outcome as symbol and word (plus colour), labelled with its axis if one is given."""
+    symbol, word, _ = OUTCOMES[outcome] if outcome else NO_CONFORMANCE
+    label = ""
+    if axis:
+        short, meaning = AXES[axis]
+        label = f'<abbr title="{esc(meaning)}">{esc(short)}</abbr> '
+    return (
+        f'<span class="o o-{esc(outcome or "none")}">{label}'
+        f'<span aria-hidden="true">{esc(symbol)}</span> {esc(word)}</span>'
+    )
+
+
+def legend() -> str:
+    rows = "".join(
+        f"<dt>{badge(None, o)}</dt><dd>{esc(meaning)}</dd>"
+        for o, (_, _, meaning) in OUTCOMES.items()
+    )
+    rows += f"<dt>{badge(None, None)}</dt><dd>{esc(NO_CONFORMANCE[2])}</dd>"
+    rows += (
+        '<dt><span class="absent"><span aria-hidden="true">—</span> not run</span></dt>'
+        "<dd>The check is not part of this scenario.</dd>"
+    )
+    axes = "".join(
+        f"<li><strong>{esc(short)}</strong>: {esc(meaning)}</li>"
+        for short, meaning in AXES.values()
+    )
+    return (
+        '<section aria-labelledby="legend">\n<h2 id="legend">How to read this</h2>\n'
+        "<p>Each check is scored on two axes, shown as two badges in every cell, capability "
+        "first:</p>\n"
+        f"<ul>{axes}</ul>\n"
+        f'<dl class="facts">{rows}</dl>\n'
+        "<p>Counts such as 9/12 are passes out of the checks scored on that axis; not-applicable "
+        "checks are not scored. They are computed when the page is built.</p>\n</section>\n"
+    )
+
+
+def _facts(pairs: Iterable[tuple[str, str]]) -> str:
+    """A definition list; values are HTML already built from escaped parts."""
+    return (
+        '<dl class="facts">'
+        + "".join(f"<dt>{esc(k)}</dt><dd>{v}</dd>" for k, v in pairs)
+        + ("</dl>\n")
+    )
+
+
+def _code(value: object, cls: str = "") -> str:
+    attribute = f' class="{esc(cls)}"' if cls else ""
+    return f"<code{attribute}>{esc(value)}</code>"
+
+
+def _package(package: Doc) -> str:
+    return f"{_code(package['name'])} {esc(package['version'])} ({esc(package['ecosystem'])})"
+
+
+def _distinct(values: Iterable[str]) -> list[str]:
+    return sorted(set(values))
+
+
+def _lines(values: Sequence[str]) -> str:
+    """Several distinct values, one per line; a single value as it is."""
+    if len(values) == 1:
+        return values[0]
+    return '<ul class="plain">' + "".join(f"<li>{v}</li>" for v in values) + "</ul>"
+
+
+def _across(entries: Sequence[Entry], render: Callable[[Doc], str]) -> str:
+    return _lines(_distinct(render(m) for e in entries for m in e.manifests))
+
+
+def _layer_packages(manifest: Doc) -> str:
+    packages = manifest["layer"]["packages"]
+    if not packages:
+        return "none (native)"
+    return "<br>".join(_package(p) for p in packages)
+
+
+def _layer_config(manifest: Doc) -> str:
+    config = manifest["layer"]["config"]
+    if not config:
+        return "none"
+    return "<br>".join(_code(f"{k}={json.dumps(v)}") for k, v in sorted(config.items()))
+
+
+def _runtime(manifest: Doc) -> str:
+    env = manifest["environment"]
+    runtime = env["runtime"]
+    return esc(f"{runtime['name']} {runtime['version']} on {env['os']}/{env['arch']}")
+
+
+def _harness(manifest: Doc) -> str:
+    harness = manifest["harness"]
+    return f"{esc(harness['version'])} at commit {_code(harness['commit'], 'digest')}"
+
+
+def provenance(entries: Sequence[Entry], subject_href: Callable[[str], str] | None) -> str:
+    """The footer: what every result on the page was computed from and measured with."""
+    inputs = [e.result["inputs"] for e in entries]
+    scorers = _distinct(
+        f"{esc(i['scorer']['version'])} at commit {_code(i['scorer']['commit'], 'digest')}"
+        for i in inputs
+    )
+    out = [
+        '<h2 id="provenance">Provenance</h2>\n',
+        f"<p>Built from {_plural(len(entries), 'committed result')} and the packaged rubric and "
+        "scenarios they name; nothing else is read. Evidence is named by its SHA-256 digest "
+        "(the digest of its evidence index); it is not published yet.</p>\n",
+        _facts(
+            [
+                ("Rubric", _lines(_distinct(esc(i["rubric"]) for i in inputs))),
+                ("Semantic conventions", _lines(_distinct(esc(i["semconv"]) for i in inputs))),
+                ("Scorer", _lines(scorers)),
+            ]
+        ),
+    ]
+    groups: dict[tuple[str, str], list[Entry]] = {}
+    for entry in entries:
+        groups.setdefault((entry.subject_id, entry.layer), []).append(entry)
+    for (subject, layer), group in sorted(groups.items()):
+        title = f"{subject} {layer}"
+        link = (
+            f' (<a href="{esc(subject_href(subject))}#{esc(layer)}">results</a>)'
+            if subject_href
+            else ""
+        )
+        out.append(
+            f"<details>\n<summary>{esc(title)}: {_plural(len(group), 'scenario')}{link}</summary>\n"
+        )
+        out.append(
+            _facts(
+                [
+                    (
+                        "Subject package",
+                        _across(group, lambda m: _package(m["subject"]["package"])),
+                    ),
+                    ("Layer", esc(f"{layer}, {LAYERS.get(layer, '')}")),
+                    ("Layer packages", _across(group, _layer_packages)),
+                    ("Layer configuration", _across(group, _layer_config)),
+                    ("Runtime", _across(group, _runtime)),
+                    (
+                        "Image digest",
+                        _across(group, lambda m: _code(m["environment"]["image_digest"], "digest")),
+                    ),
+                    (
+                        "Lock",
+                        _across(
+                            group,
+                            lambda m: (
+                                f"{esc(m['lock']['format'])} sha256 "
+                                + _code(m["lock"]["sha256"], "digest")
+                            ),
+                        ),
+                    ),
+                    ("Harness", _across(group, _harness)),
+                ]
+            )
+        )
+        for entry in group:
+            times = sorted(m["created_at"] for m in entry.manifests)
+            mocks = _across(
+                [entry],
+                lambda m: (
+                    f"{esc(m['mock']['version'])}, script sha256 "
+                    + _code(m["mock"]["script_sha256"], "digest")
+                ),
+            )
+            evidence = "".join(
+                f"<li>{_code(d, 'digest')}</li>" for d in entry.result["inputs"]["evidence"]
+            )
+            out.append(f"<h3>{esc(scenario_label(entry.scenario))}</h3>\n")
+            out.append(
+                _facts(
+                    [
+                        ("Repeats", esc(len(entry.manifests))),
+                        ("Measured", esc(f"{times[0]} to {times[-1]}")),
+                        ("Mock", mocks),
+                        ("Result sha256", _code(entry.result_sha256, "digest")),
+                        ("Evidence, per repeat", f"<ol>{evidence}</ol>"),
+                    ]
+                )
+            )
+        out.append("</details>\n")
+    return "".join(out)
+
+
+# --- the subject page (view 2: "I've chosen my SDK") -----------------------------------------
+
+
+def _layer_rows(entries: Sequence[Entry]) -> list[tuple[str, Doc]]:
+    """The checks scored at a layer, in area order, with their rubric definition."""
+    rows: dict[str, Doc] = {}
+    for entry in entries:
+        definitions = rubric_checks(entry)
+        for check in entry.result["checks"]:
+            rows.setdefault(check["id"], definitions[check["id"]])
+    return sorted(rows.items(), key=lambda item: check_order(item[0]))
+
+
+def _cell(layer: str, check_id: str, scenario: Scenario, entry: Entry | None) -> str:
+    found = {c["id"]: c for c in entry.result["checks"]} if entry else {}
+    if check_id not in found:
+        return (
+            '<td class="absent"><span aria-hidden="true">—</span>'
+            '<span class="sr">not part of this scenario</span></td>'
+        )
+    check = found[check_id]
+    conformance = check["conformance"]["outcome"] if check["conformance"] else None
+    target = f"{layer}-{check_id}-{scenario_anchor(scenario)}"
+    return (
+        f'<td><a class="cell" href="#{esc(target)}">'
+        f"{badge('capability', check['capability']['outcome'])}"
+        f"{badge('conformance', conformance)}</a></td>"
+    )
+
+
+def _matrix(layer: str, scenarios: Sequence[Scenario], by_scenario: dict[Scenario, Entry]) -> str:
+    rows = _layer_rows([by_scenario[s] for s in scenarios if s in by_scenario])
+    head = "".join(f'<th scope="col">{esc(scenario_label(s))}</th>' for s in scenarios)
+    out = [
+        f'<div class="scroll" role="region" aria-labelledby="{esc(layer)}-caption" tabindex="0">\n'
+        f'<table>\n<caption id="{esc(layer)}-caption">Checks at {esc(layer)} by scenario. '
+        "Each cell shows capability, then conformance, and links to the detail.</caption>\n"
+        f'<thead><tr><th scope="col">Check</th>{head}</tr></thead>\n'
+    ]
+    for prefix in sorted({area(c) for c, _ in rows}, key=lambda a: check_order(a + ".")):
+        out.append(
+            f'<tbody>\n<tr><th scope="rowgroup" colspan="{len(scenarios) + 1}">'
+            f"{esc(AREA_TITLES.get(prefix, prefix))}</th></tr>\n"
+        )
+        for check_id, definition in rows:
+            if area(check_id) != prefix:
+                continue
+            cells = "".join(_cell(layer, check_id, s, by_scenario.get(s)) for s in scenarios)
+            out.append(
+                f'<tr><th scope="row"><a href="#{esc(layer)}-{esc(check_id)}">'
+                f"{esc(definition['title'])}</a><br>{_code(check_id)}</th>{cells}</tr>\n"
+            )
+        out.append("</tbody>\n")
+    out.append("</table>\n</div>\n")
+    return "".join(out)
+
+
+def _axis_detail(axis: str, outcome: Doc | None) -> str:
+    if outcome is None:
+        return badge(axis, None)
+    parts = [badge(axis, outcome["outcome"])]
+    if "observed" in outcome:
+        parts.append(f'<span class="note">Observed: {esc(outcome["observed"])}</span>')
+    if "per_repeat" in outcome:
+        repeats = ", ".join(
+            f"{n + 1}: {OUTCOMES[o][1]}" for n, o in enumerate(outcome["per_repeat"])
+        )
+        parts.append(f'<span class="note">Per repeat: {esc(repeats)}</span>')
+    return "".join(parts)
+
+
+def _details(layer: str, scenarios: Sequence[Scenario], by_scenario: dict[Scenario, Entry]) -> str:
+    rows = _layer_rows([by_scenario[s] for s in scenarios if s in by_scenario])
+    out = [f'<h3 id="{esc(layer)}-details">Check details, {esc(layer)}</h3>\n']
+    for check_id, definition in rows:
+        probe = definition["probe"]
+        aliases = probe.get("aliases", [])
+        alias_text = (
+            "<br>".join(f"{_code(a['name'])} ({esc(a['source'])})" for a in aliases)
+            if aliases
+            else "none"
+        )
+        backing = definition["spec_backing"]
+        facts = [
+            ("What is checked", esc(what_is_checked(definition))),
+            ("Spec backing", esc(backing)),
+        ]
+        if probe["type"] in ("span_attribute", "metric"):
+            facts.append(("Other names that count for capability", alias_text))
+        body: list[str] = []
+        for scenario in scenarios:
+            entry = by_scenario.get(scenario)
+            found = {c["id"]: c for c in entry.result["checks"]} if entry else {}
+            if check_id not in found:
+                continue
+            check = found[check_id]
+            body.append(
+                f'<tr id="{esc(layer)}-{esc(check_id)}-{esc(scenario_anchor(scenario))}">'
+                f'<th scope="row">{esc(scenario_label(scenario))}</th>'
+                f"<td>{esc(expected(definition, scenario))}</td>"
+                f"<td>{_axis_detail('capability', check['capability'])}</td>"
+                f"<td>{_axis_detail('conformance', check['conformance'])}</td></tr>\n"
+            )
+        out.append(
+            f'<section class="check" id="{esc(layer)}-{esc(check_id)}" '
+            f'aria-labelledby="{esc(layer)}-{esc(check_id)}-title">\n'
+            f'<h4 id="{esc(layer)}-{esc(check_id)}-title">{esc(definition["title"])} '
+            f"{_code(check_id)}</h4>\n{_facts(facts)}"
+            f'<div class="scroll" role="region" aria-label="{esc(check_id)} at {esc(layer)}" '
+            'tabindex="0">\n<table>\n'
+            f"<caption>{esc(check_id)} at {esc(layer)}, per scenario</caption>\n"
+            '<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th>'
+            '<th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>\n'
+            f"<tbody>\n{''.join(body)}</tbody>\n</table>\n</div>\n"
+            f'<p><a href="#{esc(layer)}">Back to the {esc(layer)} matrix</a></p>\n</section>\n'
+        )
+    return "".join(out)
+
+
+def _scenarios_of(entries: Iterable[Entry]) -> list[Scenario]:
+    return sorted({e.scenario for e in entries})
+
+
+def subject_page(subject: str, entries: Sequence[Entry]) -> bytes:
+    first = entries[0].manifests[0]["subject"]
+    scenarios = _scenarios_of(entries)
+    layers = sorted({e.layer for e in entries})
+    nav = "".join(
+        f'<li><a href="#{esc(layer)}">{esc(layer)}: {esc(LAYERS.get(layer, layer))}</a></li>'
+        for layer in layers
+    )
+    scenario_facts = _facts(
+        (scenario_label(s), esc(load_scenario(*s)["description"])) for s in scenarios
+    )
+    body = [
+        f"<h1>{esc(subject)}</h1>\n",
+        f"<p>{_package(first['package'])}, {esc(first['language'])}. What telemetry you get "
+        "from it at each layer, measured against a scripted mock model that knows the true "
+        "values of every call.</p>\n",
+        notice(),
+        f'<nav aria-label="Layers"><ul>{nav}</ul></nav>\n',
+        legend(),
+        '<section aria-labelledby="scenarios">\n<h2 id="scenarios">Scenarios</h2>\n',
+        scenario_facts,
+        "</section>\n",
+    ]
+    for layer in layers:
+        by_scenario = {e.scenario: e for e in entries if e.layer == layer}
+        packages = by_scenario[min(by_scenario)].manifests[0]["layer"]["packages"]
+        adds = (
+            "Adds " + ", ".join(_package(p) for p in packages) + "."
+            if packages
+            else "Adds no packages."
+        )
+        counts = "".join(
+            f"<li><strong>{esc(scenario_label(s))}</strong>: "
+            f"{esc(headline(by_scenario[s].result))}</li>"
+            for s in scenarios
+            if s in by_scenario
+        )
+        body.append(
+            f'<section aria-labelledby="{esc(layer)}">\n'
+            f'<h2 id="{esc(layer)}">{esc(layer)}: {esc(LAYERS.get(layer, layer))}</h2>\n'
+            f"<p>{adds}</p>\n"
+            f'<ul aria-label="Passing checks at {esc(layer)}">{counts}</ul>\n'
+            f"{_matrix(layer, scenarios, by_scenario)}"
+            f"{_details(layer, scenarios, by_scenario)}</section>\n"
+        )
+    crumbs = f'<a href="../{INDEX_PAGE}">canitrace</a> / {esc(subject)}'
+    return page(
+        f"{subject}: canitrace",
+        crumbs,
+        "".join(body),
+        provenance(entries, None),
+    )
+
+
+# --- the index page -------------------------------------------------------------------------
+
+
+def subject_file(subject: str) -> str:
+    return f"{SUBJECT_DIR}/{subject}.html"
+
+
+def index_page(subjects: dict[str, list[Entry]]) -> bytes:
+    body = [
+        "<h1>canitrace</h1>\n",
+        "<p>What telemetry AI SDKs and frameworks emit, measured against a scripted mock model "
+        "in a sealed sandbox and scored against the OpenTelemetry GenAI semantic conventions. "
+        "Choose a subject to see, per layer, what you get.</p>\n",
+        notice(),
+    ]
+    for subject, entries in sorted(subjects.items()):
+        first = entries[0].manifests[0]["subject"]
+        scenarios = _scenarios_of(entries)
+        head = "".join(f'<th scope="col">{esc(scenario_label(s))}</th>' for s in scenarios)
+        rows: list[str] = []
+        for layer in sorted({e.layer for e in entries}):
+            by_scenario = {e.scenario: e for e in entries if e.layer == layer}
+            cells = "".join(
+                f"<td>{esc(headline(by_scenario[s].result))}</td>"
+                if s in by_scenario
+                else '<td class="absent">not measured</td>'
+                for s in scenarios
+            )
+            rows.append(
+                f'<tr><th scope="row"><a href="{esc(subject_file(subject))}#{esc(layer)}">'
+                f"{esc(layer)}</a> {esc(LAYERS.get(layer, ''))}</th>{cells}</tr>\n"
+            )
+        body.append(
+            f'<section aria-labelledby="s-{esc(subject)}">\n'
+            f'<h2 id="s-{esc(subject)}"><a href="{esc(subject_file(subject))}">{esc(subject)}</a>'
+            f"</h2>\n<p>{_package(first['package'])}, {esc(first['language'])}.</p>\n"
+            f'<div class="scroll" role="region" aria-labelledby="s-{esc(subject)}-caption" '
+            'tabindex="0">\n<table>\n'
+            f'<caption id="s-{esc(subject)}-caption">Passing checks of {esc(subject)}, '
+            "per layer and scenario</caption>\n"
+            f'<thead><tr><th scope="col">Layer</th>{head}</tr></thead>\n'
+            f"<tbody>\n{''.join(rows)}</tbody>\n</table>\n</div>\n</section>\n"
+        )
+    every = [e for _, entries in sorted(subjects.items()) for e in entries]
+    return page(
+        "canitrace",
+        '<a href="index.html" aria-current="page">canitrace</a>',
+        "".join(body),
+        provenance(every, subject_file),
+    )
+
+
+def render(entries: Sequence[Entry]) -> dict[str, bytes]:
+    """Every page of the site by its path, from the committed result entries."""
+    subjects: dict[str, list[Entry]] = {}
+    for entry in sorted(entries, key=lambda e: (e.subject_id, e.layer, e.scenario)):
+        subjects.setdefault(entry.subject_id, []).append(entry)
+    pages = {INDEX_PAGE: index_page(subjects)}
+    for subject, group in subjects.items():
+        pages[subject_file(subject)] = subject_page(subject, group)
+    return dict(sorted(pages.items()))
