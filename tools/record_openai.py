@@ -72,6 +72,8 @@ def request_body(scenario_id: str, model: str) -> Doc:
             {"role": "user", "content": "Reply with one short sentence."},
         ]
     elif scenario_id == "chat.error":
+        # A real 429 cannot be triggered on purpose. An unknown model gives a 404 with the same
+        # error envelope, which is what the comparison with the mock's 429 checks.
         return {"model": MISSING_MODEL, "messages": [{"role": "user", "content": "Hello."}]}
     else:
         raise ValueError(f"no request shape for {scenario_id}")

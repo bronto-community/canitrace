@@ -33,5 +33,14 @@ uv run python tools/extract_openai_schemas.py /tmp/openapi.json \
 
 Real responses, one per scenario, recorded by a maintainer with `tools/record_openai.py` and a
 real API key. Ids, fingerprints, timestamps and generated text are redacted before they are
-written. This folder is absent until the first recording; the tests that compare the mock with
-the recordings follow it (ADR-0011).
+written.
+
+- Recorded 2026-12-07 with `gpt-4.1-mini` (answered as `gpt-4.1-mini-2025-04-14`).
+- `chat.cached`: 2816 of 3018 prompt tokens were served from cache, and `prompt_tokens` includes
+  them.
+- `chat.error` is a **404 `model_not_found`**, not a 429: a real rate limit cannot be triggered on
+  purpose. It is compared with the mock's 429 for the error envelope only.
+
+`tests/test_mock_fidelity.py` checks that every mock reply has the same structure (keys and value
+types) as its recording and that every recording validates against the published schema.
+Re-record when a scenario with a new response shape is added, or to check for drift.

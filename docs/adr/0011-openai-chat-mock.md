@@ -60,9 +60,12 @@ stops cleanly on SIGTERM.
   `CreateChatCompletionResponse` or `ErrorResponse` from OpenAI's published OpenAPI document. The
   extract is pinned to a commit and the source file's SHA-256. A tool generates it, and how to
   regenerate it is documented in `tests/fixtures/openai/README.md`.
-- **Recorded responses**, as ADR-0004 asks, follow once a maintainer runs
-  `tools/record_openai.py` with a real API key. The tool redacts ids, fingerprints, timestamps
-  and generated text before writing. The comparison tests land with the first recording.
+- **C, recorded responses**, as ADR-0004 asks. A maintainer runs `tools/record_openai.py` with
+  a real API key, and the tool redacts ids, fingerprints, timestamps and generated text before
+  writing. Every mock reply must have the same structure (keys and value types) as its
+  recording. The error recording is a 404 for an unknown model, because a real 429 cannot be
+  triggered on purpose, so it pins the error envelope only. The first recording (2026-12-07)
+  also confirmed that `prompt_tokens` includes cached tokens.
 
 ## Consequences
 
@@ -70,5 +73,5 @@ stops cleanly on SIGTERM.
   provider's published schema.
 - Streaming, tool calls and other providers are separate, deliberate additions, each with its own
   scenarios and fidelity tests.
-- Until the first recording, fidelity rests on the SDK and the schema. Both are published by the
-  provider, but neither is the live API.
+- The live API is checked only when a maintainer re-records, so drift between recordings is
+  caught by the published schema and SDK first.
