@@ -1,0 +1,17 @@
+{
+  "body": {
+    "error": {
+      "code": "model_not_found",
+      "message": "REDACTED",
+      "param": null,
+      "type": "invalid_request_error"
+    }
+  },
+  "request": {
+    "message_count": 1,
+    "model": "canitrace-model-that-does-not-exist"
+  },
+  "scenario": "chat.error",
+  "status": 404,
+  "version": 1
+}
