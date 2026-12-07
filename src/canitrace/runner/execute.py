@@ -1,0 +1,429 @@
+"""Run one plan with the docker CLI and collect its evidence (ADR-0012).
+
+Docker is driven through a ``Docker`` callable that takes a full argv, so tests can replace it.
+The real one runs the ``docker`` CLI with an argument list (never a shell) in its own session, so
+Ctrl-C reaches only this process and cleanup still runs. Every container and the network carry
+the label ``canitrace.run_id=<run id>``, and cleanup removes everything with that label whatever
+happened before.
+"""
+
+import contextlib
+import hashlib
+import json
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Generator, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Protocol, cast
+
+import canitrace
+from canitrace.documents import canonical_json
+from canitrace.mock.openai_chat import script_sha256
+from canitrace.rubric import load_scenario
+from canitrace.runner import evidence
+from canitrace.runner.plan import (
+    HEALTH_PORT,
+    LABEL,
+    MOCK_READY_FILE,
+    STOP_SECONDS,
+    WRITABLE_FILES,
+    Inputs,
+    Plan,
+    PlanError,
+    RunSpec,
+    collector_config,
+    make_plan,
+    pinned_images,
+    spec_problems,
+)
+
+COMMAND_SECONDS = 120
+BUILD_SECONDS = 900
+READY_SECONDS = 60
+SRC_ROOT = Path(canitrace.__file__).resolve().parent.parent
+MOCK_IMAGE_DIR = Path(__file__).resolve().parent / "mock_image"
+
+READY_CHECK = f"""\
+import json, urllib.request
+with open({MOCK_READY_FILE!r}) as f:
+    ready = json.load(f)
+urllib.request.urlopen("http://collector:{HEALTH_PORT}/", timeout=2).read()
+print(json.dumps(ready))
+"""
+"""Run inside the mock: succeeds once the mock's ready file exists and the collector's
+health_check extension answers, which it does only after every pipeline has started."""
+
+
+class RunnerError(RuntimeError):
+    """The sandbox could not be set up, run or cleaned up. No evidence index is written."""
+
+
+@dataclass(frozen=True)
+class Result:
+    code: int
+    stdout: bytes
+    stderr: bytes
+
+
+class DockerTimeout(Exception):
+    """A docker command did not finish in time."""
+
+
+class Docker(Protocol):
+    def __call__(self, argv: Sequence[str], *, timeout: float) -> Result: ...
+
+
+def subprocess_docker(argv: Sequence[str], *, timeout: float) -> Result:
+    """Run one docker CLI command. Raises DockerTimeout if it takes longer than ``timeout``."""
+    if not argv or argv[0] != "docker":
+        raise ValueError("only docker commands are run")
+    executable = shutil.which("docker")
+    if executable is None:
+        raise RunnerError("the docker CLI is not on PATH")
+    try:
+        done = subprocess.run(  # noqa: S603 (an argument list built by the planner, no shell)
+            [executable, *argv[1:]],
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+            start_new_session=True,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise DockerTimeout(" ".join(argv[:3])) from error
+    return Result(done.returncode, done.stdout, done.stderr)
+
+
+def _ok(docker: Docker, argv: Sequence[str], timeout: float = COMMAND_SECONDS) -> Result:
+    result = docker(argv, timeout=timeout)
+    if result.code != 0:
+        message = result.stderr.decode("utf-8", "replace").strip()
+        raise RunnerError(f"{' '.join(argv[:3])} failed ({result.code}): {message}")
+    return result
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@dataclass(frozen=True)
+class Execution:
+    exit_code: int
+    timed_out: bool
+    stdout: bytes
+    stderr: bytes
+    filesystem_diff: bytes
+
+
+@contextlib.contextmanager
+def _signals_ignored() -> Generator[None]:
+    """Let cleanup finish even if Ctrl-C is pressed again or SIGTERM arrives."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    previous = {sig: signal.signal(sig, signal.SIG_IGN) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def cleanup(docker: Docker, run_id: str) -> list[str]:
+    """Remove every container and network labelled with ``run_id``. Returns problems."""
+    problems: list[str] = []
+    label = f"--filter=label={LABEL}={run_id}"
+    for listing, remove in (
+        (["docker", "ps", "--all", "--quiet", label], ["docker", "rm", "--force", "--volumes"]),
+        (["docker", "network", "ls", "--quiet", label], ["docker", "network", "rm"]),
+    ):
+        try:
+            ids = _ok(docker, listing).stdout.decode().split()
+            if ids:
+                _ok(docker, [*remove, *ids])
+        except (RunnerError, DockerTimeout) as error:
+            problems.append(str(error) or type(error).__name__)
+    return problems
+
+
+def _wait_ready(
+    docker: Docker, plan: Plan, deadline_seconds: float, sleep: Callable[[float], None]
+) -> dict[str, Any]:
+    deadline = time.monotonic() + deadline_seconds
+    while True:
+        check = ["docker", "exec", plan.mock.name, "python", "-c", READY_CHECK]
+        result = docker(check, timeout=10)
+        if result.code == 0:
+            return cast(dict[str, Any], json.loads(result.stdout))
+        states = _ok(
+            docker,
+            [
+                "docker",
+                "inspect",
+                "--format={{.Name}} {{.State.Status}}",
+                plan.mock.name,
+                plan.collector.name,
+            ],
+        )
+        stopped = [
+            line for line in states.stdout.decode().splitlines() if not line.endswith(" running")
+        ]
+        if stopped:
+            raise RunnerError(f"a sandbox container stopped while starting: {stopped}")
+        if time.monotonic() > deadline:
+            raise RunnerError(
+                "the mock or the collector did not become ready: "
+                + result.stderr.decode("utf-8", "replace").strip()[-500:]
+            )
+        sleep(0.25)
+
+
+def _stop(docker: Docker, name: str) -> None:
+    """SIGTERM, wait for a clean exit (the collector flushes its files here)."""
+    _ok(docker, ["docker", "stop", f"--time={STOP_SECONDS}", name], timeout=STOP_SECONDS + 30)
+    code = int(_ok(docker, ["docker", "wait", name]).stdout.strip())
+    if code != 0:
+        logs = docker(["docker", "logs", "--tail=20", name], timeout=COMMAND_SECONDS)
+        tail = (logs.stdout + logs.stderr).decode("utf-8", "replace")
+        raise RunnerError(f"{name} did not shut down cleanly (exit {code}): {tail}")
+
+
+def _execute(
+    plan: Plan,
+    docker: Docker,
+    timeout_seconds: int,
+    check_ready: Callable[[dict[str, Any]], None],
+    ready_seconds: float,
+    sleep: Callable[[float], None],
+) -> Execution:
+    _ok(docker, plan.network_argv)
+    for container in plan.containers:
+        _ok(docker, container.argv)
+    _ok(docker, ["docker", "start", plan.mock.name, plan.collector.name])
+    check_ready(_wait_ready(docker, plan, ready_seconds, sleep))
+
+    subject = plan.subject.name
+    _ok(docker, ["docker", "start", subject])
+    timed_out = False
+    try:
+        waited = _ok(docker, ["docker", "wait", subject], timeout=timeout_seconds)
+    except DockerTimeout:
+        timed_out = True
+        docker(["docker", "kill", subject], timeout=COMMAND_SECONDS)  # it may just have exited
+        waited = _ok(docker, ["docker", "wait", subject])
+    exit_code = int(waited.stdout.strip())
+    logs = _ok(docker, ["docker", "logs", subject])
+    diff = _ok(docker, ["docker", "diff", subject])
+
+    _stop(docker, plan.collector.name)
+    _stop(docker, plan.mock.name)
+    return Execution(exit_code, timed_out, logs.stdout, logs.stderr, diff.stdout)
+
+
+def execute(
+    plan: Plan,
+    docker: Docker,
+    *,
+    timeout_seconds: int,
+    check_ready: Callable[[dict[str, Any]], None] = lambda ready: None,
+    ready_seconds: float = READY_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Execution:
+    """Create, start, wait, capture, stop, and always remove everything the plan created."""
+    try:
+        execution = _execute(plan, docker, timeout_seconds, check_ready, ready_seconds, sleep)
+    except BaseException:
+        with _signals_ignored():
+            problems = cleanup(docker, plan.run_id)
+        for problem in problems:
+            print(f"canitrace: cleanup of run {plan.run_id}: {problem}", file=sys.stderr)
+        raise
+    with _signals_ignored():
+        problems = cleanup(docker, plan.run_id)
+    if problems:
+        raise RunnerError(f"cleanup of run {plan.run_id} failed: {problems}")
+    return execution
+
+
+def inspect_image(docker: Docker, reference: str) -> evidence.SubjectImage:
+    result = docker(["docker", "image", "inspect", reference], timeout=COMMAND_SECONDS)
+    if result.code != 0:
+        raise RunnerError(f"no local image {reference!r}; build or pull it first")
+    info = cast(list[dict[str, Any]], json.loads(result.stdout))[0]
+    return evidence.SubjectImage(id=info["Id"], os=info["Os"], arch=info["Architecture"])
+
+
+def ensure_collector_image(docker: Docker) -> str:
+    reference = pinned_images()["collector"].reference
+    if docker(["docker", "image", "inspect", reference], timeout=COMMAND_SECONDS).code != 0:
+        _ok(docker, ["docker", "pull", "--quiet", reference], timeout=BUILD_SECONDS)
+    return reference
+
+
+def mock_image_tag() -> str:
+    """A tag that changes whenever anything the mock image is built from changes."""
+    hasher = hashlib.sha256()
+    for part in (
+        canitrace.__version__.encode(),
+        pinned_images()["python"].reference.encode(),
+        (MOCK_IMAGE_DIR / "Dockerfile").read_bytes(),
+        (MOCK_IMAGE_DIR / "requirements.txt").read_bytes(),
+    ):
+        hasher.update(hashlib.sha256(part).digest())
+    return f"canitrace-mock:{canitrace.__version__}-{hasher.hexdigest()[:16]}"
+
+
+def ensure_mock_image(docker: Docker) -> str:
+    tag = mock_image_tag()
+    if docker(["docker", "image", "inspect", tag], timeout=COMMAND_SECONDS).code != 0:
+        _ok(
+            docker,
+            [
+                "docker",
+                "build",
+                "--quiet",
+                "--load",
+                "--label=canitrace.role=mock-image",
+                f"--build-arg=PYTHON_IMAGE={pinned_images()['python'].reference}",
+                f"--build-arg=CANITRACE_VERSION={canitrace.__version__}",
+                f"--tag={tag}",
+                str(MOCK_IMAGE_DIR),
+            ],
+            timeout=BUILD_SECONDS,
+        )
+    return tag
+
+
+def harness_info(root: Path = SRC_ROOT) -> evidence.Harness:
+    """The harness version, and the commit of the checkout it runs from."""
+    git = shutil.which("git")
+    if git is None:
+        raise RunnerError("git is needed to stamp the harness commit")
+
+    def run_git(*args: str) -> str:
+        done = subprocess.run(  # noqa: S603 (fixed argument list, no shell)
+            [git, "-C", str(root), *args], capture_output=True, check=False, text=True
+        )
+        if done.returncode != 0:
+            raise RunnerError(f"the harness must run from a git checkout: {done.stderr.strip()}")
+        return done.stdout
+
+    commit = run_git("rev-parse", "HEAD").strip()
+    dirty = bool(run_git("status", "--porcelain").strip())
+    return evidence.Harness(canitrace.__version__, commit, dirty)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    run_dir: Path
+    manifest: dict[str, Any]
+    index: dict[str, Any]
+    execution: Execution
+
+
+def _expect_ready(script: str) -> Callable[[dict[str, Any]], None]:
+    def check(ready: dict[str, Any]) -> None:
+        expected = {"script_sha256": script, "mock_version": canitrace.__version__}
+        found = {key: ready.get(key) for key in expected}
+        if found != expected:
+            raise RunnerError(f"the mock serves something else: {found} != {expected}")
+
+    return check
+
+
+def run(
+    spec: RunSpec,
+    out_dir: Path,
+    *,
+    docker: Docker = subprocess_docker,
+    harness: evidence.Harness | None = None,
+    now: Callable[[], str] = utc_now,
+    ready_seconds: float = READY_SECONDS,
+) -> Outcome:
+    """One complete run: manifest first, then the sandbox, then the evidence index.
+
+    The run directory ``out_dir/<run_id>`` must not exist. If the sandbox fails, the manifest
+    stays and no evidence index is written: a run without an index is not evidence.
+    """
+    problems = spec_problems(spec)
+    if problems:
+        raise PlanError(problems)
+    run_dir = out_dir.resolve() / spec.run_id
+    if run_dir.exists():
+        raise RunnerError(f"{run_dir} already exists")
+    lock_name = spec.lock_path.name
+    lock_bytes = spec.lock_path.read_bytes()
+    scenario = load_scenario(spec.scenario_id, spec.scenario_version)
+    script = script_sha256(scenario)
+    image = inspect_image(docker, spec.image)
+    harness = harness or harness_info()
+    manifest = evidence.build_manifest(
+        spec,
+        created_at=now(),
+        harness=harness,
+        image=image,
+        mock_version=canitrace.__version__,
+        script_sha256=script,
+        lock_sha256=hashlib.sha256(lock_bytes).hexdigest(),
+    )
+    entries = evidence.run_entries(lock_name)
+    collector_image = ensure_collector_image(docker)
+    mock_image = ensure_mock_image(docker)
+
+    run_dir.mkdir(parents=True)
+    evidence.write_document(run_dir / evidence.MANIFEST_FILE, manifest)
+    # Sandbox containers run as an unprivileged user that does not own these files, so they are
+    # created here, world-writable, and bind-mounted one by one; nothing else of the host is.
+    for name in WRITABLE_FILES:
+        (run_dir / name).touch(exist_ok=False)
+        (run_dir / name).chmod(0o666)
+
+    with tempfile.TemporaryDirectory(prefix="canitrace-") as tmp:
+        config = Path(tmp) / "collector.yaml"
+        config.write_bytes(canonical_json(collector_config()))  # JSON is valid YAML
+        config.chmod(0o644)
+        plan = make_plan(
+            spec,
+            Inputs(
+                subject_image_id=image.id,
+                mock_image=mock_image,
+                collector_image=collector_image,
+                src_dir=SRC_ROOT,
+                run_dir=run_dir,
+                collector_config=config,
+            ),
+        )
+        started_at = now()
+        execution = execute(
+            plan,
+            docker,
+            timeout_seconds=spec.timeout_seconds,
+            check_ready=_expect_ready(script),
+            ready_seconds=ready_seconds,
+        )
+        finished_at = now()
+
+    for name in WRITABLE_FILES:
+        (run_dir / name).chmod(0o644)
+    (run_dir / evidence.STDOUT_FILE).write_bytes(execution.stdout)
+    (run_dir / evidence.STDERR_FILE).write_bytes(execution.stderr)
+    (run_dir / evidence.DIFF_FILE).write_bytes(execution.filesystem_diff)
+    (run_dir / evidence.LOCK_DIR).mkdir()
+    (run_dir / evidence.LOCK_DIR / lock_name).write_bytes(lock_bytes)
+    index = evidence.build_index(
+        run_dir,
+        entries,
+        manifest=manifest,
+        started_at=started_at,
+        finished_at=finished_at,
+        exit_code=execution.exit_code,
+        timed_out=execution.timed_out,
+    )
+    evidence.write_document(run_dir / evidence.INDEX_FILE, index)
+    return Outcome(run_dir, manifest, index, execution)

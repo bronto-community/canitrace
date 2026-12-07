@@ -44,4 +44,7 @@ pythonVersion = "3.13"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["--strict-markers", "--strict-config", "-ra"]
+markers = [
+    "docker: needs a Docker daemon; runs the real sandbox (CI job `sandbox`)",
+]
 xfail_strict = true

@@ -1,0 +1,323 @@
+"""Pure planning: one run's inputs become the exact docker argv of every step (ADR-0012).
+
+Nothing here touches Docker, the network or the clock; host-specific values (the resolved
+subject image, the built mock image, paths) come in as ``Inputs``. Every plan is checked against
+the hardening policy before it is returned.
+"""
+
+import json
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from functools import cache
+from importlib.resources import files
+from pathlib import Path
+from typing import Any, cast
+
+from canitrace.runner import policy
+
+LABEL = "canitrace.run_id"
+MOCK_PORT = 8080
+OTLP_HTTP_PORT = 4318
+OTLP_GRPC_PORT = 4317
+HEALTH_PORT = 13133
+DUMMY_API_KEY = "sk-canitrace-dummy-key-not-a-secret"
+"""Deliberately fake: the mock ignores it and never journals it."""
+
+EVIDENCE_DIR = "/evidence"
+SRC_DIR = "/opt/canitrace/src"
+COLLECTOR_CONFIG = "/etc/canitrace/collector.yaml"
+MOCK_READY_FILE = "/tmp/canitrace-mock-ready.json"  # noqa: S108 (a private tmpfs in the mock)
+STOP_SECONDS = 20
+
+OTLP_FILES: Mapping[str, str] = {
+    "traces": "otlp-traces.jsonl",
+    "metrics": "otlp-metrics.jsonl",
+    "logs": "otlp-logs.jsonl",
+}
+JOURNAL_FILE = "mock-journal.jsonl"
+WRITABLE_FILES = (*OTLP_FILES.values(), JOURNAL_FILE)
+"""Evidence files a sandbox container writes. The runner creates them before the run."""
+
+RESERVED_ENV = frozenset(
+    {"HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL", "OTEL_EXPORTER_OTLP_ENDPOINT"}
+)
+_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_IMAGE_ID = re.compile(r"^sha256:[0-9a-f]{64}$")
+MAX_TIMEOUT_SECONDS = 3600
+
+
+type Config = str | int | bool
+
+
+class PlanError(ValueError):
+    """A run cannot be planned, or its plan would break the hardening policy."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+@dataclass(frozen=True)
+class Package:
+    ecosystem: str
+    name: str
+    version: str
+
+    def document(self) -> dict[str, str]:
+        return {"ecosystem": self.ecosystem, "name": self.name, "version": self.version}
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    """Everything that defines one run. The image is resolved to its digest before planning."""
+
+    run_id: str
+    image: str
+    subject_id: str
+    subject_language: str
+    subject_package: Package
+    runtime_name: str
+    runtime_version: str
+    scenario_id: str
+    scenario_version: int
+    layer_id: str
+    lock_path: Path
+    lock_format: str
+    layer_packages: tuple[Package, ...] = ()
+    layer_config: Mapping[str, Config] = field(default_factory=dict[str, Config])
+    repeat_index: int = 0
+    repeat_of: int = 1
+    timeout_seconds: int = 300
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """Host-specific values a plan needs, resolved by the runner."""
+
+    subject_image_id: str
+    mock_image: str
+    collector_image: str
+    src_dir: Path
+    run_dir: Path
+    collector_config: Path
+
+
+@dataclass(frozen=True)
+class Container:
+    role: str
+    name: str
+    argv: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Plan:
+    run_id: str
+    network: str
+    network_argv: tuple[str, ...]
+    mock: Container
+    collector: Container
+    subject: Container
+
+    @property
+    def containers(self) -> tuple[Container, Container, Container]:
+        return (self.mock, self.collector, self.subject)
+
+    @property
+    def label(self) -> str:
+        return f"{LABEL}={self.run_id}"
+
+
+@dataclass(frozen=True)
+class Image:
+    name: str
+    tag: str
+    digest: str
+
+    @property
+    def reference(self) -> str:
+        """``name:tag@digest``. Docker resolves the digest, the tag is only for people."""
+        return f"{self.name}:{self.tag}@{self.digest}"
+
+
+@cache
+def pinned_images() -> dict[str, Image]:
+    """The mock's Python image and the collector image, from ``images.json``."""
+    raw = json.loads(files("canitrace.runner").joinpath("images.json").read_text("utf-8"))
+    return {key: Image(**value) for key, value in cast(dict[str, dict[str, str]], raw).items()}
+
+
+def env_value(value: Config) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def spec_problems(spec: RunSpec) -> list[str]:
+    """Problems the run manifest schema cannot see. The manifest is validated as well."""
+    problems: list[str] = []
+    if not _UUID.match(spec.run_id):
+        problems.append("run_id must be a lowercase UUID")
+    if not 1 <= spec.timeout_seconds <= MAX_TIMEOUT_SECONDS:
+        problems.append(f"timeout_seconds must be between 1 and {MAX_TIMEOUT_SECONDS}")
+    for name in spec.layer_config:
+        if not _ENV_NAME.match(name):
+            problems.append(f"layer config {name!r} is not an environment variable name")
+        elif name in RESERVED_ENV:
+            problems.append(f"layer config must not override {name}")
+    return problems
+
+
+def subject_env(spec: RunSpec) -> list[tuple[str, str]]:
+    """The subject's whole environment: the sandbox wiring, then the layer's configuration."""
+    wiring = [
+        ("HOME", "/tmp"),  # noqa: S108 (the private tmpfs, the only writable path)
+        ("OPENAI_API_KEY", DUMMY_API_KEY),
+        ("OPENAI_BASE_URL", f"http://mock:{MOCK_PORT}/v1"),
+        ("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://collector:{OTLP_HTTP_PORT}"),
+    ]
+    layer = sorted((name, env_value(value)) for name, value in spec.layer_config.items())
+    return wiring + layer
+
+
+def collector_config() -> dict[str, Any]:
+    """Collector configuration: OTLP in, one JSON-lines file per signal out, nothing else.
+
+    No batch processor, so nothing is held in memory between receiver and exporter. The file
+    exporter buffers its writes and flushes them when the collector shuts down on SIGTERM, which
+    is why the runner stops the collector before it reads the files.
+    """
+    exporters = {
+        f"file/{signal}": {"path": f"{EVIDENCE_DIR}/{name}", "format": "json"}
+        for signal, name in OTLP_FILES.items()
+    }
+    pipelines = {
+        signal: {"receivers": ["otlp"], "exporters": [f"file/{signal}"]} for signal in OTLP_FILES
+    }
+    return {
+        "receivers": {
+            "otlp": {
+                "protocols": {
+                    "grpc": {"endpoint": f"0.0.0.0:{OTLP_GRPC_PORT}"},
+                    "http": {"endpoint": f"0.0.0.0:{OTLP_HTTP_PORT}"},
+                }
+            }
+        },
+        "exporters": exporters,
+        "extensions": {"health_check": {"endpoint": f"0.0.0.0:{HEALTH_PORT}"}},
+        "service": {
+            "extensions": ["health_check"],
+            "pipelines": pipelines,
+            "telemetry": {"metrics": {"level": "none"}},
+        },
+    }
+
+
+def _base(role: str, name: str, plan_label: str, network: str) -> list[str]:
+    return [
+        "docker",
+        "create",
+        f"--name={name}",
+        f"--label={plan_label}",
+        f"--label=canitrace.role={role}",
+        f"--hostname={role}",
+        *policy.hardening(role, network),
+    ]
+
+
+def _check_path(path: Path, problems: list[str]) -> str:
+    text = str(path)
+    if not path.is_absolute() or any(c in text for c in ',"\n'):
+        problems.append(f"mount source must be absolute without commas or quotes: {text}")
+    return text
+
+
+def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
+    """The docker argv of the network and of each container, checked against the policy."""
+    problems = spec_problems(spec)
+    if not _IMAGE_ID.match(inputs.subject_image_id):
+        problems.append("the subject image must be given by its sha256 image id")
+    src = _check_path(inputs.src_dir, problems)
+    config = _check_path(inputs.collector_config, problems)
+    evidence = {
+        name: _check_path(inputs.run_dir / name, problems) for name in sorted(WRITABLE_FILES)
+    }
+    if problems:
+        raise PlanError(problems)
+
+    network = f"canitrace-{spec.run_id}"
+    label = f"{LABEL}={spec.run_id}"
+    network_argv = (
+        "docker",
+        "network",
+        "create",
+        "--internal",
+        "--driver=bridge",
+        f"--label={label}",
+        network,
+    )
+
+    mock_name = f"{network}-mock"
+    mock = Container(
+        "mock",
+        mock_name,
+        (
+            *_base("mock", mock_name, label, network),
+            "--network-alias=mock",
+            f"--mount=type=bind,src={src},dst={SRC_DIR},readonly",
+            f"--mount=type=bind,src={evidence[JOURNAL_FILE]},dst={EVIDENCE_DIR}/{JOURNAL_FILE}",
+            f"--env=PYTHONPATH={SRC_DIR}",
+            "--env=PYTHONDONTWRITEBYTECODE=1",
+            inputs.mock_image,
+            "python",
+            "-m",
+            "canitrace.mock",
+            f"--scenario={spec.scenario_id}",
+            f"--version={spec.scenario_version}",
+            "--host=0.0.0.0",
+            f"--port={MOCK_PORT}",
+            f"--journal={EVIDENCE_DIR}/{JOURNAL_FILE}",
+            f"--ready-file={MOCK_READY_FILE}",
+        ),
+    )
+
+    collector_name = f"{network}-collector"
+    otlp_mounts = [
+        f"--mount=type=bind,src={evidence[name]},dst={EVIDENCE_DIR}/{name}"
+        for name in OTLP_FILES.values()
+    ]
+    collector = Container(
+        "collector",
+        collector_name,
+        (
+            *_base("collector", collector_name, label, network),
+            "--network-alias=collector",
+            f"--mount=type=bind,src={config},dst={COLLECTOR_CONFIG},readonly",
+            *otlp_mounts,
+            inputs.collector_image,
+            f"--config={COLLECTOR_CONFIG}",
+        ),
+    )
+
+    subject_name = f"{network}-subject"
+    subject = Container(
+        "subject",
+        subject_name,
+        (
+            *_base("subject", subject_name, label, network),
+            *(f"--env={name}={value}" for name, value in subject_env(spec)),
+            inputs.subject_image_id,
+        ),
+    )
+
+    plan = Plan(spec.run_id, network, network_argv, mock, collector, subject)
+    found = policy.network_violations(plan.network_argv, label)
+    for container in plan.containers:
+        found += [
+            f"{container.role}: {problem}"
+            for problem in policy.violations(container.argv, container.role, network)
+        ]
+    if found:
+        raise PlanError(found)
+    return plan
