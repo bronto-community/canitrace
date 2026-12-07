@@ -1,0 +1,186 @@
+"""The subject catalogue: one directory per subject under ``subjects/`` (ADR-0013).
+
+``subjects/<id>/subject.toml`` is a ``canitrace.subject/1`` document. Next to it are the files
+its image is built from: a Dockerfile, a driver and one lock file per layer. Loading a subject
+validates the document and checks it against those files: every lock exists inside the subject
+directory, pins the subject's and the layer's packages at the declared versions, and keeps every
+package of L0 at L0's version, so layers differ only in what they add.
+"""
+
+import re
+import tomllib
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import canitrace
+from canitrace.documents import DocumentError, validate
+from canitrace.rubric import scenario_versions
+from canitrace.runner.plan import Config, Package, pinned_images
+
+Doc = dict[str, Any]
+
+CATALOGUE_DIR = Path(canitrace.__file__).resolve().parents[2] / "subjects"
+"""``subjects/`` of the checkout the harness runs from (the runner needs a checkout anyway)."""
+SUBJECT_FILE = "subject.toml"
+DOCKERFILE = "Dockerfile"
+NATIVE_LAYERS = ("L0", "L1")
+
+_PIN = re.compile(r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;\\]+)")
+
+
+class CatalogueError(ValueError):
+    """A catalogue entry is invalid or does not match its files."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+@dataclass(frozen=True)
+class Layer:
+    id: str
+    description: str
+    packages: tuple[Package, ...]
+    config: Mapping[str, Config]
+    lock: Path
+
+
+@dataclass(frozen=True)
+class Subject:
+    id: str
+    title: str
+    language: str
+    package: Package
+    runtime_name: str
+    runtime_image: str
+    """The key of the runtime's pinned image in ``runner/images.json``."""
+    lock_format: str
+    scenarios: tuple[str, ...]
+    layers: Mapping[str, Layer]
+    not_applicable: Mapping[str, str]
+    """Declared not applicable: check id to the reviewed reason."""
+    directory: Path
+
+    def layer(self, layer_id: str) -> Layer:
+        if layer_id not in self.layers:
+            raise CatalogueError(
+                [f"{self.id} has no layer {layer_id}; it has {sorted(self.layers)}"]
+            )
+        return self.layers[layer_id]
+
+    def not_applicable_for(self, checks: Iterable[str]) -> frozenset[str]:
+        """The declared checks among ``checks``, the checks of one scenario."""
+        return frozenset(self.not_applicable) & frozenset(checks)
+
+
+def normalise(name: str) -> str:
+    """A PyPI project name in its normalised form (PEP 503)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def requirement_pins(text: str) -> dict[str, str]:
+    """``name==version`` pins of a requirements file, by normalised name."""
+    pins: dict[str, str] = {}
+    for line in text.splitlines():
+        match = _PIN.match(line.strip())
+        if match:
+            pins[normalise(match["name"])] = match["version"]
+    return pins
+
+
+def _package(raw: Doc) -> Package:
+    return Package(raw["ecosystem"], raw["name"], raw["version"])
+
+
+def _lock_problems(subject: Subject) -> list[str]:
+    problems: list[str] = []
+    if subject.lock_format != "requirements-txt":
+        return [f"lock format {subject.lock_format!r} is not supported yet"]
+    pins_by_layer: dict[str, dict[str, str]] = {}
+    for layer in subject.layers.values():
+        if not layer.lock.is_file():
+            problems.append(f"{layer.id}: no lock file {layer.lock}")
+            continue
+        pins = requirement_pins(layer.lock.read_text(encoding="utf-8"))
+        pins_by_layer[layer.id] = pins
+        for package in (subject.package, *layer.packages):
+            locked = pins.get(normalise(package.name))
+            if locked != package.version:
+                problems.append(
+                    f"{layer.id}: {package.name} is {package.version} in {SUBJECT_FILE} "
+                    f"but {locked or 'absent'} in its lock"
+                )
+    base = pins_by_layer.get("L0")
+    for layer_id, pins in sorted(pins_by_layer.items()):
+        if base is None or layer_id == "L0":
+            continue
+        moved = sorted(name for name, version in base.items() if pins.get(name) != version)
+        if moved:
+            problems.append(f"{layer_id}: lock changes L0's pins of {moved}")
+    return problems
+
+
+def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
+    """A catalogue entry, validated and checked against its files. Raises CatalogueError."""
+    directory = (root / subject_id).resolve()
+    path = directory / SUBJECT_FILE
+    if not path.is_file():
+        raise CatalogueError([f"no subject {subject_id!r} in {root}"])
+    try:
+        document = tomllib.loads(path.read_text(encoding="utf-8"))
+        kind = validate(document)
+    except (tomllib.TOMLDecodeError, DocumentError) as error:
+        raise CatalogueError([f"{path}: {error}"]) from error
+    if kind != "subject":
+        raise CatalogueError([f"{path}: a {kind} document, not a subject"])
+
+    problems: list[str] = []
+    if document["id"] != subject_id:
+        problems.append(f"{path}: id {document['id']!r} does not match its directory")
+    if not (directory / DOCKERFILE).is_file():
+        problems.append(f"{subject_id}: no {DOCKERFILE}")
+    if document["runtime"]["image"] not in pinned_images():
+        problems.append(f"{subject_id}: no pinned image {document['runtime']['image']!r}")
+    unknown = sorted(set(document["scenarios"]) - set(scenario_versions()))
+    if unknown:
+        problems.append(f"{subject_id}: unknown scenarios {unknown}")
+
+    layers: dict[str, Layer] = {}
+    for layer_id, raw in sorted(document["layers"].items()):
+        lock = (directory / raw["lock"]).resolve()
+        if not lock.is_relative_to(directory):
+            problems.append(f"{layer_id}: lock {raw['lock']} is outside the subject directory")
+        layers[layer_id] = Layer(
+            id=layer_id,
+            description=raw["description"],
+            packages=tuple(_package(p) for p in raw["packages"]),
+            config=dict(raw["config"]),
+            lock=lock,
+        )
+    subject = Subject(
+        id=document["id"],
+        title=document["title"],
+        language=document["language"],
+        package=_package(document["package"]),
+        runtime_name=document["runtime"]["name"],
+        runtime_image=document["runtime"]["image"],
+        lock_format=document["lock_format"],
+        scenarios=tuple(document["scenarios"]),
+        layers=layers,
+        not_applicable={n["check"]: n["reason"] for n in document["not_applicable"]},
+        directory=directory,
+    )
+    if not problems:
+        problems = _lock_problems(subject)
+    if problems:
+        raise CatalogueError(problems)
+    return subject
+
+
+def subject_ids(root: Path = CATALOGUE_DIR) -> list[str]:
+    """Every directory of the catalogue with a subject file, sorted."""
+    if not root.is_dir():
+        return []
+    return sorted(p.parent.name for p in root.glob(f"*/{SUBJECT_FILE}"))

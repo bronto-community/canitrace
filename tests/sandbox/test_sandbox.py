@@ -1,16 +1,11 @@
 """The sandbox, for real: the probe subject runs through the runner in Docker (ADR-0012).
 
-Skipped when no Docker daemon answers, unless CANITRACE_REQUIRE_DOCKER=1 (as in CI), which
-turns a missing daemon into a failure.
+Skipped when no Docker daemon answers, unless CANITRACE_REQUIRE_DOCKER=1 (see conftest.py).
 """
 
 import json
-import os
-import shutil
-import subprocess
 import uuid
 from collections.abc import Generator
-from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -21,42 +16,12 @@ from canitrace.otlp import read_spans
 from canitrace.rubric import load_scenario
 from canitrace.runner.execute import Outcome, run
 from canitrace.runner.plan import DUMMY_API_KEY, LABEL, Package, RunSpec, pinned_images
+from tests.sandbox.docker_helpers import docker
 
 pytestmark = pytest.mark.docker
 
 PROBE_DIR = Path(__file__).parent / "probe"
 TEST_LABEL = "canitrace.test=sandbox"
-
-
-def docker(*args: str, timeout: float = 600) -> subprocess.CompletedProcess[bytes]:
-    executable = shutil.which("docker")
-    assert executable is not None
-    return subprocess.run(  # noqa: S603 (fixed argument lists)
-        [executable, *args], capture_output=True, timeout=timeout, check=False
-    )
-
-
-@cache
-def docker_problem() -> str | None:
-    if shutil.which("docker") is None:
-        return "the docker CLI is not installed"
-    try:
-        info = docker("info", "--format={{.ServerVersion}}", timeout=30)
-    except subprocess.TimeoutExpired:
-        return "docker info timed out"
-    if info.returncode != 0:
-        return "no Docker daemon: " + info.stderr.decode("utf-8", "replace").strip()[:200]
-    return None
-
-
-@pytest.fixture(scope="module", autouse=True)
-def requires_docker() -> None:
-    problem = docker_problem()
-    if problem is None:
-        return
-    if os.environ.get("CANITRACE_REQUIRE_DOCKER") == "1":
-        pytest.fail(problem)
-    pytest.skip(problem)
 
 
 @pytest.fixture(scope="module")
