@@ -1,0 +1,217 @@
+"""Pure core of the OpenAI Chat Completions mock (ADR-0004, ADR-0011).
+
+Given a scenario document and one request, it returns the reply and the journal entry. There is
+no I/O and no clock: the same scenario and request always give the same bytes.
+"""
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, cast
+
+from canitrace.documents import canonical_json, digest
+
+Doc = dict[str, Any]
+
+API = "openai.chat_completions"
+ROUTE = ("POST", "/v1/chat/completions")
+MAX_BODY_BYTES = 1024 * 1024
+CREATED = 1796634000
+CONTENT = "canitrace mock reply."
+FINGERPRINT = "fp_canitrace"
+# Header values the journal keeps. Every other header is recorded by name only (ADR-0011).
+KEPT_HEADER = "user-agent"
+KEPT_PREFIX = "x-stainless-"
+_MAX_VALUE = 512
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    """One request as the server read it.
+
+    ``seq`` counts every request the mock received, from 1. ``call`` counts only requests to the
+    served route, so a client that first probes another path does not use up the script; it
+    defaults to ``seq``. ``path`` excludes the query string. ``body`` is None when the body was
+    larger than MAX_BODY_BYTES and was not read.
+    """
+
+    seq: int
+    method: str
+    path: str
+    headers: Sequence[tuple[str, str]]
+    body: bytes | None
+    call: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Reply:
+    status: int
+    headers: tuple[tuple[str, str], ...]
+    body: bytes
+
+
+def script_sha256(scenario: Doc) -> str:
+    """The run manifest's ``mock.script_sha256``: the digest of the scenario document."""
+    return digest(scenario)
+
+
+def _dumps(document: object) -> bytes:
+    return json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def _error(message: str, kind: str, code: str | None, param: str | None = None) -> bytes:
+    return _dumps({"error": {"message": message, "type": kind, "param": param, "code": code}})
+
+
+def _success(truth: Doc) -> bytes:
+    prompt, completion = truth["input_tokens"], truth["output_tokens"]
+    message: Doc = {"role": "assistant", "content": CONTENT, "refusal": None, "annotations": []}
+    return _dumps(
+        {
+            "id": truth["response_id"],
+            "object": "chat.completion",
+            "created": CREATED,
+            "model": truth["response_model"],
+            "choices": [
+                {
+                    "index": 0,
+                    "message": message,
+                    "logprobs": None,
+                    "finish_reason": truth["finish_reasons"][0],
+                }
+            ],
+            "usage": {
+                "prompt_tokens": prompt,
+                "completion_tokens": completion,
+                "total_tokens": prompt + completion,
+                "prompt_tokens_details": {
+                    "cached_tokens": truth.get("cache_read_input_tokens", 0),
+                    "audio_tokens": 0,
+                },
+                "completion_tokens_details": {
+                    "reasoning_tokens": 0,
+                    "audio_tokens": 0,
+                    "accepted_prediction_tokens": 0,
+                    "rejected_prediction_tokens": 0,
+                },
+            },
+            "service_tier": "default",
+            "system_fingerprint": FINGERPRINT,
+        }
+    )
+
+
+def _clip(value: str) -> str:
+    return value[:_MAX_VALUE]
+
+
+def _header_facts(headers: Sequence[tuple[str, str]]) -> Doc:
+    names = sorted({name.lower() for name, _ in headers})
+    user_agent: str | None = None
+    stainless: dict[str, str] = {}
+    for name, value in headers:
+        lower = name.lower()
+        if lower == KEPT_HEADER and user_agent is None:
+            user_agent = _clip(value)
+        elif lower.startswith(KEPT_PREFIX) and lower not in stainless:
+            stainless[lower] = _clip(value)
+    return {"header_names": names, "user_agent": user_agent, "x_stainless": stainless}
+
+
+def _parse(body: bytes) -> Doc | None:
+    try:
+        parsed: object = json.loads(body)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    return cast(Doc, parsed) if isinstance(parsed, dict) else None
+
+
+def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, bytes] | None:
+    """The first way the request breaks the script, as (status, violation, body), or None."""
+    if (request.method, request.path) != ROUTE:
+        message = f"Invalid URL ({request.method} {request.path}) (canitrace mock)."
+        return 404, "unknown_route", _error(message, "invalid_request_error", None)
+    if request.body is None or len(request.body) > MAX_BODY_BYTES:
+        message = f"Request body larger than {MAX_BODY_BYTES} bytes (canitrace mock)."
+        return 413, "body_too_large", _error(message, "invalid_request_error", "request_too_large")
+    checks: list[tuple[bool, str, str, str | None]] = [
+        (
+            (request.call or request.seq) > truth["calls"],
+            "too_many_requests",
+            "More requests than scripted.",
+            None,
+        ),
+        (parsed is None, "invalid_json", "The body is not a JSON object.", None),
+    ]
+    body = parsed or {}
+    messages = body.get("messages")
+    checks += [
+        (
+            body.get("model") != truth["request_model"],
+            "model_mismatch",
+            "Unexpected model.",
+            "model",
+        ),
+        (
+            not isinstance(messages, list) or not messages,
+            "missing_messages",
+            "No messages.",
+            "messages",
+        ),
+        (body.get("stream") not in (None, False), "stream_unsupported", "No streaming.", "stream"),
+    ]
+    for broken, violation, text, param in checks:
+        if broken:
+            message = f"{text} (canitrace mock: {violation})"
+            return 400, violation, _error(message, "invalid_request_error", violation, param)
+    return None
+
+
+def _request_facts(request: Request, parsed: Doc | None) -> Doc:
+    body = parsed or {}
+    model, messages, stream = body.get("model"), body.get("messages"), body.get("stream")
+    return {
+        "sha256": None if request.body is None else hashlib.sha256(request.body).hexdigest(),
+        "model": _clip(model) if isinstance(model, str) else None,
+        "message_count": len(cast(list[object], messages)) if isinstance(messages, list) else None,
+        "stream": stream if isinstance(stream, bool) else None,
+        **_header_facts(request.headers),
+    }
+
+
+def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
+    """The reply to one request, and the journal entry that records it."""
+    if scenario.get("api") != API:
+        raise ValueError(f"scenario {scenario.get('id')!r} does not speak {API}")
+    truth: Doc = scenario["truth"]
+    routed = (request.method, request.path) == ROUTE
+    readable = request.body is not None and len(request.body) <= MAX_BODY_BYTES
+    parsed = _parse(request.body) if routed and readable and request.body is not None else None
+    broken = _check(truth, request, parsed)
+    if broken is not None:
+        status, violation, body = broken
+    elif truth.get("error"):
+        status, violation = 429, None
+        body = _error("Rate limit reached (canitrace mock).", "requests", "rate_limit_exceeded")
+    else:
+        status, violation, body = 200, None, _success(truth)
+    headers = (
+        ("content-type", "application/json"),
+        ("x-request-id", f"req_canitrace_{request.seq}"),
+    )
+    entry: Doc = {
+        "seq": request.seq,
+        "method": _clip(request.method),
+        "path": _clip(request.path),
+        "request": _request_facts(request, parsed),
+        "response": {"status": status, "sha256": hashlib.sha256(body).hexdigest()},
+        "expected": violation is None,
+        "violation": violation,
+    }
+    return Reply(status, headers, body), entry
+
+
+def journal_line(entry: Doc) -> bytes:
+    """One journal entry as a canonical JSON line (ADR-0009)."""
+    return canonical_json(entry)
