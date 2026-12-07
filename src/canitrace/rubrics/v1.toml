@@ -1,0 +1,223 @@
+# canitrace rubric, version 1 (ADR-0010).
+#
+# Targets the OpenTelemetry semantic conventions 1.41.0, the last release in which the GenAI
+# conventions lived in the main semantic-conventions repository. Every GenAI convention there has
+# development stability. Aliases are other names for the same information; they count for
+# capability, never for conformance. Each alias names where it comes from.
+
+schema = "canitrace.rubric/1"
+version = "1"
+semconv = "1.41.0"
+
+[call_span]
+# A span is the span of a model call when it carries one of these attributes and, if it carries
+# gen_ai.operation.name, that matches the scenario's operation (so agent and tool spans don't count).
+markers = [
+  "gen_ai.request.model",
+  "gen_ai.response.model",
+  "llm.request.model_name",
+  "llm.response.model_name",
+  "llm.model_name",
+]
+
+[[checks]]
+id = "call.finish_reasons"
+title = "Finish reasons"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.response.finish_reasons"
+value_type = "string[]"
+expect = { truth = "finish_reasons" }
+aliases = []
+
+[[checks]]
+id = "call.operation"
+title = "Operation name"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.operation.name"
+value_type = "string"
+expect = { truth = "operation" }
+aliases = [{ name = "llm.request.type", source = "OpenLLMetry" }]
+
+[[checks]]
+id = "call.provider"
+title = "Provider name"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.provider.name"
+value_type = "string"
+expect = { truth = "provider" }
+aliases = [
+  { name = "gen_ai.system", source = "semconv before 1.37.0; OpenLLMetry" },
+  { name = "llm.provider", source = "OpenInference" },
+  { name = "llm.system", source = "OpenInference" },
+]
+
+[[checks]]
+id = "call.request_model"
+title = "Requested model"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.request.model"
+value_type = "string"
+expect = { truth = "request_model" }
+aliases = [{ name = "llm.request.model_name", source = "OpenInference" }]
+
+[[checks]]
+id = "call.response_id"
+title = "Response id"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.response.id"
+value_type = "string"
+expect = { truth = "response_id" }
+aliases = []
+
+[[checks]]
+id = "call.response_model"
+title = "Model that answered"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.response.model"
+value_type = "string"
+expect = { truth = "response_model" }
+aliases = [
+  { name = "llm.model_name", source = "OpenInference" },
+  { name = "llm.response.model_name", source = "OpenInference" },
+]
+
+[[checks]]
+id = "error.type"
+title = "Error type on a failed call"
+spec_backing = "development"
+scenarios = ["chat.error"]
+[checks.probe]
+type = "span_attribute"
+attribute = "error.type"
+value_type = "string"
+expect = { present = true }
+aliases = []
+
+[[checks]]
+id = "metric.operation_duration"
+title = "Call duration metric"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+[checks.probe]
+type = "metric"
+metric = "gen_ai.client.operation.duration"
+instrument = "histogram"
+unit = "s"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name"]
+expect = { count = "calls" }
+aliases = [
+  { name = "gen_ai.client.inference.duration", source = "semantic-conventions-genai 0.1.0" },
+]
+
+[[checks]]
+id = "metric.token_usage"
+title = "Token usage metric"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached"]
+[checks.probe]
+type = "metric"
+metric = "gen_ai.client.token.usage"
+instrument = "histogram"
+unit = "{token}"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.token.type"]
+expect = { sum_by = { attribute = "gen_ai.token.type", values = { input = "input_tokens", output = "output_tokens" } } }
+aliases = []
+
+[[checks]]
+id = "span.kind"
+title = "Call span is a client span"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+[checks.probe]
+type = "span_kind"
+expect = "CLIENT"
+
+[[checks]]
+id = "span.name"
+title = "Call span name"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+[checks.probe]
+type = "span_name"
+expect = "{operation} {request_model}"
+
+[[checks]]
+id = "span.single"
+title = "Exactly one span per model call"
+spec_backing = "none"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+[checks.probe]
+type = "span_count"
+expect = { truth = "calls" }
+
+[[checks]]
+id = "span.status_error"
+title = "Failed call has error status"
+spec_backing = "stable"
+scenarios = ["chat.error"]
+[checks.probe]
+type = "span_status"
+expect = "ERROR"
+
+[[checks]]
+id = "usage.cache_read_input_tokens"
+title = "Input tokens read from cache"
+spec_backing = "development"
+scenarios = ["chat.cached"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.cache_read.input_tokens"
+value_type = "int"
+expect = { truth = "cache_read_input_tokens" }
+aliases = [
+  { name = "gen_ai.usage.cache_read_input_tokens", source = "OpenLLMetry" },
+  { name = "llm.token_count.prompt_details.cache_read", source = "OpenInference" },
+]
+
+[[checks]]
+id = "usage.input_tokens"
+title = "Input tokens, cached tokens included"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.input_tokens"
+value_type = "int"
+expect = { truth = "input_tokens" }
+aliases = [
+  { name = "gen_ai.usage.prompt_tokens", source = "semconv before 1.28.0; OpenLLMetry" },
+  { name = "llm.token_count.prompt", source = "OpenInference" },
+]
+
+[[checks]]
+id = "usage.output_tokens"
+title = "Output tokens"
+spec_backing = "development"
+scenarios = ["chat.basic", "chat.cached"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.output_tokens"
+value_type = "int"
+expect = { truth = "output_tokens" }
+aliases = [
+  { name = "gen_ai.usage.completion_tokens", source = "semconv before 1.28.0; OpenLLMetry" },
+  { name = "llm.token_count.completion", source = "OpenInference" },
+]

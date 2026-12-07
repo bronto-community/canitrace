@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:canitrace:schema:rubric:1",
+  "title": "canitrace rubric, version 1",
+  "description": "The curated list of checks and how each is evaluated. See ADR-0010.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "semconv", "call_span", "checks"],
+  "properties": {
+    "schema": { "const": "canitrace.rubric/1" },
+    "version": { "$ref": "#/$defs/version" },
+    "semconv": { "$ref": "#/$defs/version" },
+    "call_span": {
+      "description": "How to recognise the span of one model call, under any naming.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["markers"],
+      "properties": { "markers": { "$ref": "#/$defs/names" } }
+    },
+    "checks": {
+      "description": "Sorted by id, ids unique (checked in code).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/check" }
+    }
+  },
+  "$defs": {
+    "version": { "type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$" },
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+    "attribute": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$" },
+    "names": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/attribute" } },
+    "truth_key": {
+      "enum": [
+        "calls", "operation", "provider", "request_model", "response_model", "response_id",
+        "finish_reasons", "input_tokens", "output_tokens", "cache_read_input_tokens"
+      ]
+    },
+    "aliases": {
+      "description": "Other names that carry the same information. They count for capability only.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "source"],
+        "properties": {
+          "name": { "$ref": "#/$defs/attribute" },
+          "source": { "type": "string", "minLength": 1, "maxLength": 80 }
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "spec_backing", "scenarios", "probe"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "spec_backing": { "enum": ["stable", "development", "proposed", "none"] },
+        "scenarios": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/slug" } },
+        "probe": {
+          "oneOf": [
+            { "$ref": "#/$defs/span_attribute" },
+            { "$ref": "#/$defs/span_shape" },
+            { "$ref": "#/$defs/span_count" },
+            { "$ref": "#/$defs/metric" }
+          ]
+        }
+      }
+    },
+    "span_attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "attribute", "value_type", "expect", "aliases"],
+      "properties": {
+        "type": { "const": "span_attribute" },
+        "attribute": { "$ref": "#/$defs/attribute" },
+        "value_type": { "enum": ["string", "int", "string[]"] },
+        "expect": {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["truth"],
+              "properties": { "truth": { "$ref": "#/$defs/truth_key" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["present"],
+              "properties": { "present": { "const": true } }
+            }
+          ]
+        },
+        "aliases": { "$ref": "#/$defs/aliases" }
+      }
+    },
+    "span_shape": {
+      "description": "Kind, name or status of the call span. These have no other names, so both axes agree.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "expect"],
+      "properties": {
+        "type": { "enum": ["span_kind", "span_name", "span_status"] },
+        "expect": { "type": "string", "minLength": 1, "maxLength": 120 }
+      }
+    },
+    "span_count": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "expect"],
+      "properties": {
+        "type": { "const": "span_count" },
+        "expect": {
+          "type": "object", "additionalProperties": false, "required": ["truth"],
+          "properties": { "truth": { "const": "calls" } }
+        }
+      }
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "metric", "instrument", "unit", "required_attributes", "expect", "aliases"],
+      "properties": {
+        "type": { "const": "metric" },
+        "metric": { "$ref": "#/$defs/attribute" },
+        "instrument": { "enum": ["histogram", "sum", "gauge"] },
+        "unit": { "type": "string", "maxLength": 32 },
+        "required_attributes": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/attribute" } },
+        "expect": {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["count"],
+              "properties": { "count": { "const": "calls" } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["sum_by"],
+              "properties": {
+                "sum_by": {
+                  "type": "object", "additionalProperties": false, "required": ["attribute", "values"],
+                  "properties": {
+                    "attribute": { "$ref": "#/$defs/attribute" },
+                    "values": {
+                      "type": "object", "minProperties": 1,
+                      "additionalProperties": { "$ref": "#/$defs/truth_key" }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "aliases": { "$ref": "#/$defs/aliases" }
+      }
+    }
+  }
+}
