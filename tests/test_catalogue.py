@@ -39,13 +39,14 @@ def test_openai_python_entry() -> None:
     subject = load_subject("openai-python")
     assert subject.package == Package("pypi", "openai", subject.package.version)
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L3"]
-    assert subject.layers["L0"].packages == ()
+    assert sorted(subject.layers) == ["L0", "L1", "L3"]
+    assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
+    assert subject.layers["L1"].config == {"OPENAI_LOG": "debug"}
     names = [p.name for p in subject.layers["L3"].packages]
-    assert "opentelemetry-instrumentation-openai-v2" in names
-    assert (
-        subject.layers["L3"].config["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] is False
-    )
+    assert names == ["opentelemetry-distro", "opentelemetry-instrumentation-genai-openai"]
+    l3 = subject.layers["L3"].config
+    assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
+    assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
 
 
 @pytest.mark.parametrize("subject_id", subject_ids())

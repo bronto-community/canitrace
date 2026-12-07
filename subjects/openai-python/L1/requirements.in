@@ -1,0 +1,4 @@
+# openai-python, layer L1: the SDK's own options at maximum. Native, so it adds no packages: its
+# lock is L0's. The constraint keeps every package at L0's version. See ADR-0013.
+-r ../L0/requirements.in
+-c ../L0/requirements.txt

@@ -8,7 +8,7 @@
 ADR-0009 to ADR-0012 give us the vocabulary, the documents, the rubric, the mock and the sealed
 runner. Nothing yet says how a real SDK becomes a subject, what each layer installs and turns on,
 how repeats are run and compared, or where a result is written. The first subject is the official
-OpenAI Python SDK (`openai` on PyPI), measured at L0 and L3.
+OpenAI Python SDK (`openai` on PyPI), measured at L0, L1 and L3.
 
 ## Decision
 
@@ -22,7 +22,7 @@ Each subject is a directory `subjects/<id>/` at the top of the repository:
   Each layer has a description, the packages it adds, its configuration (environment variables)
   and its lock file.
 - a `Dockerfile`, `FROM` the pinned runtime image, taking `PYTHON_IMAGE` and `LAYER`;
-- a driver that runs one scenario;
+- a driver that runs one scenario, and whatever starts it;
 - per layer, `<layer>/requirements.in` and the lock `<layer>/requirements.txt`.
 
 `subjects/` sits outside the Python package because a subject is not harness code: it holds
@@ -36,6 +36,9 @@ pins the subject and the layer's packages at the declared versions, every packag
 keeps its version in every other layer's lock (so layers differ only by what they add, ADR-0008),
 the runtime image is pinned and the scenarios exist. Native layers (L0, L1) add no packages.
 Layer configuration may not use `CANITRACE_` names or the sandbox wiring.
+
+The comments of `subject.toml` record how its layers were chosen: the date of the research and
+its sources (see below). The schema has no field for them yet; the site does not show them.
 
 `not_applicable` lists checks with a reviewed reason. It is per subject, not per layer: it says
 what the subject cannot do, whatever instruments it. When scoring, it is narrowed to the checks of
@@ -51,36 +54,61 @@ wheel of each pinned version, so the same file installs on linux/amd64 (CI) and 
 A test keeps each lock in step with its `requirements.in` and requires hashes. The image digest
 and the lock's SHA-256 go into every run manifest, as the runner already does.
 
+### Choosing what each layer installs
+
+What a layer installs is chosen by dated research into what exists for the subject on that date,
+never from memory: its native options (L0, L1), first-class instrumentation from its vendor
+(L2), and instrumentation from the OpenTelemetry community (L3). Each subject records the date
+and the sources of that research in its `subject.toml`. A layer nothing exists for is left out.
+Deprecated or frozen packages are not measured, even when they still install: a result for them
+would describe software nobody should start using. When the research is redone and a package is
+replaced, the subject's results for that layer are measured again and replace the old ones.
+
+For openai-python the research is dated 2026-12-07. `openai` 3.65.0 emits no OpenTelemetry
+signal and has no vendor instrumentation, so it has no L2. Its only telemetry option is debug
+logging through the standard library (L1). The OpenTelemetry community's instrumentation is
+`opentelemetry-instrumentation-genai-openai` 1.3b0 from opentelemetry-python-genai, which
+continues the frozen `opentelemetry-instrumentation-openai-v2` (L3). Sources: the PyPI pages of
+both packages and their repositories, github.com/openai/openai-python and
+github.com/open-telemetry/opentelemetry-python-genai.
+
 ### What the layers mean for an SDK without telemetry
 
-Every layer's driver sets up the OpenTelemetry SDK the same way, as an application would: a
-tracer, meter and logger provider with OTLP/HTTP exporters to `OTEL_EXPORTER_OTLP_ENDPOINT`, a
-fixed `service.name`, and at exit `force_flush` then `shutdown` of each provider. An export that
-fails makes the driver exit non-zero. These packages are the application's telemetry pipeline,
-not instrumentation, so they are in the lock but not in the layer's packages.
+The application's telemetry pipeline is the OpenTelemetry SDK with a tracer, meter and logger
+provider, OTLP/HTTP exporters to `OTEL_EXPORTER_OTLP_ENDPOINT` and a fixed `service.name`. Its
+packages are in every lock but not in the layer's packages. At exit the driver calls
+`force_flush` then `shutdown` on each provider; a failed export or flush makes it exit non-zero.
 
-- **L0** is the subject with default settings and nothing else. If the subject emitted through
-  the OpenTelemetry API, it would be captured. The `openai` SDK does not, so L0 emits nothing and
-  every check is `missing`. That is the result, not a gap in the harness.
-- **L3** is L0 plus the OpenTelemetry project's instrumentation, set up as its documentation
-  shows, with its default settings and message content capture off. For openai-python that is
-  `opentelemetry-instrumentation-openai-v2` (from opentelemetry-python-contrib) with
-  `OpenAIInstrumentor().instrument()`. Its defaults follow semantic conventions 1.30.0; opting in
-  to newer conventions (`OTEL_SEMCONV_STABILITY_OPT_IN=gen_ai_latest_experimental`) is a setting,
-  and measuring both would need layer variants, which are deferred.
-
-  Installed as published, the instrumentation does not import with `openai` 3: it imports
-  `httpx`, which it does not declare and which `openai` 3 no longer depends on (it moved to
-  `httpx2`), and its open-ended requirement on `opentelemetry-util-genai` resolves to a 1.x
-  release that no longer has a module it imports. The L3 lock therefore pins
-  `opentelemetry-util-genai` 0.4b0 (released with the instrumentation) and adds `httpx`. Both
-  are layer packages, so every result names them.
+- **L0** is the subject with default settings and nothing else. The driver sets up the SDK, as
+  an application would, so if the subject emitted through the OpenTelemetry API it would be
+  captured. The `openai` SDK does not, so L0 emits nothing and every check is `missing`. That is
+  the result, not a gap in the harness.
+- **L1** is the subject with its own telemetry options at maximum, the SDK set up as in L0. For
+  `openai` that is `OPENAI_LOG=debug`, which logs each request through the standard library
+  logger `openai` to stderr. Nothing reaches OpenTelemetry, so L1 scores like L0; it is measured
+  because "everything the SDK offers, turned on" is a result people need.
+- **L3** is L0 plus the OpenTelemetry community's instrumentation, set up the way its
+  documentation shows, with its default settings. Where it documents a zero-code path that runs
+  cleanly in the sandbox, that is the one measured, so the SDK set-up is the distro's, not the
+  driver's; otherwise its manual set-up. For openai-python that is
+  `opentelemetry-instrumentation-genai-openai` run under `opentelemetry-instrument` from
+  `opentelemetry-distro`, configured through the layer: OTLP/HTTP (the distro defaults to gRPC),
+  the driver's service name, and message content capture `no_content`, its default. The driver
+  does not set up the SDK in L3. It checks that the distro installed SDK providers and that the
+  instrumentation is active, records errors the SDK and exporters log (its own exporter wrappers
+  are not in the distro's pipeline), and flushes and shuts down as in the other layers. The
+  instrumentation always follows the newest conventions it implements and has no opt-in setting,
+  so there is no variant to measure.
 
 ### The driver and the wiring
 
 The runner tells the subject what to do through reserved variables next to the existing wiring:
 `CANITRACE_SCENARIO`, `CANITRACE_SCENARIO_VERSION` and `CANITRACE_REQUEST_MODEL` (from the
-scenario's truth). The layer is baked into the image as `CANITRACE_LAYER`. The openai-python
+scenario's truth). The layer is baked into the image as `CANITRACE_LAYER`. For openai-python,
+`launch.sh` starts the driver with `python -I -B`, and in L3 under `opentelemetry-instrument`
+with `python -P -B`: zero-code works through a `sitecustomize` module on `PYTHONPATH`, which
+isolated mode ignores, so L3 keeps only the part of `-I` that leaves the script's directory off
+`sys.path`. The openai-python
 driver makes one chat completion with `max_retries=0`, so a 429 is one request, matching the
 scenario's `calls`. For `chat.error` it expects `RateLimitError` and exits 0; any other outcome
 exits non-zero. It prints facts the mock served on stdout, never message content.
@@ -123,7 +151,7 @@ The docker tests fail if anything else varies.
 Unit tests cover catalogue loading and every validation rule, and the orchestration with a fake
 runner and a fake image builder: layout, repeat specs, the refusals above, flaky repeats,
 not-applicable checks, varying fields and the CLI. Docker-marked tests measure openai-python at
-L0 and L3 on all three scenarios with two repeats, validate each result, require no flaky checks
+L0, L1 and L3 on all three scenarios with two repeats, validate each result, require no flaky checks
 and no unexpected variation, and compare the outcomes with a small golden table
 (`tests/fixtures/golden/measure/openai-python.json`, check to capability and conformance
 outcome), never with digests. `CANITRACE_UPDATE_GOLDEN=1` rewrites it after a reviewed change. The
@@ -135,8 +163,10 @@ CI `sandbox` job runs them.
   keeping subject images by digest come with F6. The repeat count and the flaky gate before
   publication are decided there.
 - **F7, the site**: rendering outcome tables.
-- **More subjects and layers**: L1 and L2 for SDKs that have them, other languages, and layer
-  variants (for example the L3 semantic-conventions opt-in).
+- **More subjects and layers**: L2 for SDKs that have it, other languages, and layer variants
+  for instrumentation with a setting worth measuring both ways.
+- **Research in the catalogue**: a schema field for the research date and sources, shown on the
+  site, instead of comments.
 - **Lock updates**: Dependabot does not read these locks; reviewed updates come with F8.
 
 ## Consequences
@@ -146,5 +176,7 @@ CI `sandbox` job runs them.
 - A measurement is one command; its evidence and result sit together and say what ran.
 - Each measurement costs N sandbox runs (a few seconds each) plus an image build the first time.
   The docker tests take about 90 seconds locally with cached images.
-- A broken instrumentation install is a finding in itself; the catalogue records how it was made
-  to run, and a subject that cannot run produces no result rather than a misleading one.
+- A broken instrumentation install is a finding in itself, and a subject that cannot run
+  produces no result rather than a misleading one.
+- Layers follow what exists, so a subject's layers change when the ecosystem does; redoing the
+  research is part of keeping a subject current.

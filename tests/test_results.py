@@ -164,6 +164,19 @@ def test_an_existing_entry_is_kept_unless_replaced(tmp_path: Path) -> None:
     assert len(load_results(root)) == 1
 
 
+def test_a_refused_replacement_keeps_the_existing_entry(tmp_path: Path) -> None:
+    measurement = _measurement(tmp_path)
+    root = tmp_path / "results"
+    entry = add_measurement(measurement, root)
+    kept = {p: p.read_bytes() for p in entry.directory.rglob("*.json")}
+    run = next(p for p in measurement.iterdir() if p.is_dir())
+    (run / MANIFEST_FILE).write_bytes((run / MANIFEST_FILE).read_bytes() + b"\n")
+    with pytest.raises(ResultsError, match="not in canonical form"):
+        add_measurement(measurement, root, replace=True)
+    assert {p: p.read_bytes() for p in entry.directory.rglob("*.json")} == kept
+    assert not list(root.rglob("*.partial"))
+
+
 def test_a_measurement_with_a_missing_run_is_refused(tmp_path: Path) -> None:
     measurement = _measurement(tmp_path)
     shutil.rmtree(next(p for p in measurement.iterdir() if p.is_dir()))

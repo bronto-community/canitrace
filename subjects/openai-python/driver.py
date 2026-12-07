@@ -2,15 +2,22 @@
 
 The sandbox wiring comes from the environment: OPENAI_BASE_URL and OPENAI_API_KEY (the mock),
 OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL
-(what to do) and CANITRACE_LAYER (baked into the image). Every layer sets up the OpenTelemetry
-SDK the same way, as an application would; only L3 adds the instrumentation.
+(what to do) and CANITRACE_LAYER (baked into the image).
+
+L0 and L1 set up the OpenTelemetry SDK here, as an application would; L1 differs from L0 only by
+its configuration (OPENAI_LOG=debug). L3 is launched by launch.sh under opentelemetry-instrument,
+the instrumentation's documented zero-code path: opentelemetry-distro sets up the same SDK
+(OTLP/HTTP, from the layer's configuration) and the instrumentation before this module runs. The
+driver then only checks that this happened, and flushes.
 
 Exit codes: 0 when the scenario went as scripted (for chat.error: the SDK raised RateLimitError),
-1 for any other outcome, 2 for an unknown scenario or layer, 3 when telemetry could not be
-exported or flushed. stdout gets one JSON line of facts the mock served, never message content.
+1 for any other outcome, 2 for an unknown scenario or layer, 3 when telemetry was not set up as
+declared or could not be exported or flushed. stdout gets one JSON line of facts the mock served,
+never message content.
 """
 
 import json
+import logging
 import os
 import sys
 from collections.abc import Callable
@@ -21,7 +28,7 @@ from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.logs import set_logger_provider
+from opentelemetry.logs import get_logger_provider, set_logger_provider
 from opentelemetry.sdk.logs import LoggerProvider
 from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
@@ -73,13 +80,46 @@ def setup_telemetry() -> tuple[TracerProvider, MeterProvider, LoggerProvider]:
     return tracer_provider, meter_provider, logger_provider
 
 
-def instrument_l3() -> None:
-    from opentelemetry.instrumentation.openai_v2 import OpenAIInstrumentor
-
-    OpenAIInstrumentor().instrument()
+class SetupError(RuntimeError):
+    """The layer's telemetry is not set up as declared."""
 
 
-LAYERS: dict[str, Callable[[], None]] = {"L0": lambda: None, "L3": instrument_l3}
+class _ErrorLog(logging.Handler):
+    """Records every error the OpenTelemetry SDK or its exporters log, such as a failed export."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        export_failures.append(f"{record.name}: {record.getMessage()}")
+
+
+def zero_code_telemetry() -> tuple[TracerProvider, MeterProvider, LoggerProvider]:
+    """The SDK and instrumentation opentelemetry-instrument set up, checked to be in place.
+
+    The exporters are the distro's, so failures are seen through the errors they log.
+    """
+    from opentelemetry.instrumentation.genai.openai import OpenAIInstrumentor
+
+    logging.getLogger("opentelemetry").addHandler(_ErrorLog(logging.ERROR))
+    tracer, meter, logger = (
+        trace.get_tracer_provider(),
+        metrics.get_meter_provider(),
+        get_logger_provider(),
+    )
+    if not (
+        isinstance(tracer, TracerProvider)
+        and isinstance(meter, MeterProvider)
+        and isinstance(logger, LoggerProvider)
+    ):
+        raise SetupError(f"zero-code did not set up the SDK: {tracer}, {meter}, {logger}")
+    if not OpenAIInstrumentor().is_instrumented_by_opentelemetry:
+        raise SetupError("zero-code did not instrument openai")
+    return tracer, meter, logger
+
+
+LAYERS: dict[str, Callable[[], tuple[TracerProvider, MeterProvider, LoggerProvider]]] = {
+    "L0": setup_telemetry,
+    "L1": setup_telemetry,
+    "L3": zero_code_telemetry,
+}
 
 
 def report(**facts: object) -> None:
@@ -131,8 +171,11 @@ def main() -> int:
     if layer not in LAYERS or scenario not in SCENARIOS:
         print(f"unknown layer {layer!r} or scenario {scenario!r}", file=sys.stderr)
         return 2
-    providers = setup_telemetry()
-    LAYERS[layer]()
+    try:
+        providers = LAYERS[layer]()
+    except SetupError as error:
+        print(error, file=sys.stderr)
+        return 3
     try:
         # One call per model call in the scenario: no retries (a 429 stays one request).
         client = openai.OpenAI(max_retries=0, timeout=30)

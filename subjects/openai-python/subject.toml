@@ -1,13 +1,28 @@
 # The official OpenAI Python SDK (ADR-0013). Regenerate the locks from the repository root,
-# L0 first, since L3 is constrained to L0's versions:
+# L0 first, since the other layers are constrained to L0's versions:
 #
 #   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
 #     subjects/openai-python/L0/requirements.in -o subjects/openai-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/openai-python/L1/requirements.in -o subjects/openai-python/L1/requirements.txt
 #   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
 #     subjects/openai-python/L3/requirements.in -o subjects/openai-python/L3/requirements.txt
 #
 # Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
 # a test keeps equal to the locks.
+#
+# Layers, researched 2026-12-07 (ADR-0013: chosen by dated research, never from memory):
+# - native: openai 3.65.0 (depends on httpx2) has no OpenTelemetry support. Its only telemetry
+#   option is stdlib logging, OPENAI_LOG=debug on the `openai` logger. Hence L0 and L1, no L2.
+#   https://pypi.org/project/openai/3.65.0/  https://github.com/openai/openai-python
+# - vendor first-class: none. No OpenTelemetry package for the SDK is published by its vendor.
+# - OpenTelemetry community: opentelemetry-instrumentation-genai-openai 1.3b0, from
+#   https://github.com/open-telemetry/opentelemetry-python-genai
+#   (instrumentation/opentelemetry-instrumentation-genai-openai), which continues the frozen
+#   opentelemetry-instrumentation-openai-v2 (not measured any more).
+#   https://pypi.org/project/opentelemetry-instrumentation-genai-openai/1.3b0/
+#   Requires opentelemetry-util-genai >=1.3b0.dev,<2 and, as its instruments extra, openai <4.
+#   It always follows the latest conventions it implements; it has no opt-in setting.
 
 schema = "canitrace.subject/1"
 id = "openai-python"
@@ -28,17 +43,29 @@ packages = []
 config = {}
 lock = "L0/requirements.txt"
 
+[layers.L1]
+description = """\
+The SDK with its own telemetry options at maximum: debug logging (OPENAI_LOG=debug) on the \
+standard library logger `openai`. It writes to stderr and emits no OpenTelemetry signal. The \
+driver sets up the OpenTelemetry SDK as in L0."""
+packages = []
+config = { OPENAI_LOG = "debug" }
+lock = "L1/requirements.txt"
+
 [layers.L3]
 description = """\
-L0 plus the OpenTelemetry project's OpenAI instrumentation, set up as its documentation shows \
-(OpenAIInstrumentor().instrument()), with its default settings and message content capture off. \
-It does not import as installed today; two pins make it: util-genai 0.4b0 and httpx."""
-# Installed alone, the instrumentation resolves opentelemetry-util-genai 1.x, which lacks a module
-# it imports, and it imports httpx, which openai 3 no longer brings. See L3/requirements.in.
+L0 plus the OpenTelemetry project's OpenAI instrumentation (opentelemetry-python-genai), run \
+with its documented zero-code launcher, opentelemetry-instrument from opentelemetry-distro, \
+exporting OTLP/HTTP. Default settings; message content capture off, its default."""
 packages = [
-  { ecosystem = "pypi", name = "httpx", version = "0.29.0" },
-  { ecosystem = "pypi", name = "opentelemetry-instrumentation-openai-v2", version = "2.4b0" },
-  { ecosystem = "pypi", name = "opentelemetry-util-genai", version = "0.4b0" },
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-openai", version = "1.3b0" },
 ]
-config = { OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = false }
 lock = "L3/requirements.txt"
+
+# The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
+# one the driver gives in L0 and L1. Content capture is set to its default, to make it explicit.
+[layers.L3.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_SERVICE_NAME = "canitrace-driver"
