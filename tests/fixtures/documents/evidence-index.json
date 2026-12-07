@@ -1,0 +1,23 @@
+{
+  "schema": "canitrace.evidence-index/1",
+  "manifest_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+  "started_at": "2026-12-07T09:00:01Z",
+  "finished_at": "2026-12-07T09:00:09Z",
+  "exit": { "code": 0, "timed_out": false },
+  "artifacts": [
+    {
+      "path": "mock/journal.jsonl",
+      "kind": "mock-journal",
+      "media_type": "application/jsonl",
+      "size_bytes": 2048,
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    {
+      "path": "otlp/traces.json",
+      "kind": "otlp-traces",
+      "media_type": "application/json",
+      "size_bytes": 8192,
+      "sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+    }
+  ]
+}

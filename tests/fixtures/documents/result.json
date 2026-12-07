@@ -1,0 +1,42 @@
+{
+  "schema": "canitrace.result/1",
+  "subject": { "id": "example-sdk", "language": "python", "version": "1.2.3" },
+  "layer": "L3",
+  "scenario": { "id": "chat.basic", "version": 1 },
+  "inputs": {
+    "evidence": [
+      "7777777777777777777777777777777777777777777777777777777777777777",
+      "8888888888888888888888888888888888888888888888888888888888888888",
+      "9999999999999999999999999999999999999999999999999999999999999999"
+    ],
+    "rubric": "1",
+    "semconv": "1.40.0",
+    "scorer": { "version": "0.0.0", "commit": "c2f7d16a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e" }
+  },
+  "checks": [
+    {
+      "id": "cost.estimate",
+      "spec_backing": "none",
+      "capability": { "outcome": "missing" },
+      "conformance": null
+    },
+    {
+      "id": "usage.cache_read_input_tokens",
+      "spec_backing": "development",
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": ["pass", "missing", "pass"]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": ["pass", "missing", "pass"]
+      }
+    },
+    {
+      "id": "usage.input_tokens",
+      "spec_backing": "development",
+      "capability": { "outcome": "pass", "observed": "gen_ai.usage.input_tokens int" },
+      "conformance": { "outcome": "pass" }
+    }
+  ]
+}

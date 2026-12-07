@@ -1,0 +1,2 @@
+# Schema files frozen because a result written with them has been published (ADR-0009).
+# One line per file: <sha256>  <file name>. A test fails if a listed file changes.
