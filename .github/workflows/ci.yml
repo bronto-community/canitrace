@@ -37,6 +37,27 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pyright
-      - run: uv run pytest
+      - run: uv run pytest -m "not docker"
       - run: uv run zizmor --offline .github/workflows/
+
+  sandbox:
+    # Runs the real sandbox (ADR-0012): builds the probe subject and runs it through the runner
+    # in Docker. Pull request code runs here with Docker access on a throwaway runner, so the job
+    # gets no secrets and only read access (ADR-0006).
+    name: sandbox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: docker version
+      - run: uv run pytest -m docker
+        env:
+          CANITRACE_REQUIRE_DOCKER: "1"
 
