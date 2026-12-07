@@ -6,7 +6,7 @@ B: every reply body validates against OpenAI's published response schemas.
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import openai
 import pytest
@@ -127,3 +127,54 @@ def test_redact_removes_identifying_and_generated_values() -> None:
     assert original["id"] != redacted["id"], "redact must not change its input"
     error = redact({"error": {"message": "secret detail", "code": "x"}})
     assert error == {"error": {"message": REDACTED, "code": "x"}}
+
+
+# --- recorded responses from the real API (ADR-0004) --------------------------------------
+
+RECORDED = Path(__file__).parent / "fixtures" / "openai" / "recorded"
+
+
+def _shape(value: object) -> object:
+    """The structure of a JSON value: keys and value types, not the values themselves."""
+    if isinstance(value, dict):
+        return {k: _shape(v) for k, v in sorted(cast(dict[str, object], value).items())}
+    if isinstance(value, list):
+        return [_shape(v) for v in cast(list[object], value)]
+    return type(value).__name__
+
+
+def _recording(scenario_id: str) -> Any:
+    return json.loads((RECORDED / f"{scenario_id}.v1.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize("scenario_id", ["chat.basic", "chat.cached"])
+def test_reply_has_the_shape_of_a_recorded_response(scenario_id: str) -> None:
+    recorded = _recording(scenario_id)
+    reply, _ = respond(scenario(scenario_id), request())
+    assert (reply.status, recorded["status"]) == (200, 200)
+    assert _shape(json.loads(reply.body)) == _shape(recorded["body"])
+
+
+def test_error_reply_has_the_envelope_of_a_recorded_error() -> None:
+    # The recording is a 404 for an unknown model, not a 429: a real rate limit cannot be
+    # triggered on purpose. It still pins the error envelope the mock's 429 imitates.
+    recorded = _recording("chat.error")
+    reply, _ = respond(scenario("chat.error"), request())
+    assert (reply.status, recorded["status"]) == (429, 404)
+    assert _shape(json.loads(reply.body)) == _shape(recorded["body"])
+
+
+def test_recorded_cached_tokens_are_part_of_prompt_tokens() -> None:
+    # The convention chat.cached and the rubric's usage.input_tokens check rely on.
+    usage = _recording("chat.cached")["body"]["usage"]
+    assert 0 < usage["prompt_tokens_details"]["cached_tokens"] < usage["prompt_tokens"]
+    truth = scenario("chat.cached")["truth"]
+    assert 0 < truth["cache_read_input_tokens"] < truth["input_tokens"]
+
+
+@pytest.mark.parametrize("scenario_id", SCENARIOS)
+def test_recordings_match_published_schema(scenario_id: str) -> None:
+    recorded = _recording(scenario_id)
+    definition = "ErrorResponse" if recorded["status"] >= 400 else "CreateChatCompletionResponse"
+    errors = [e.message for e in _validator(definition).iter_errors(recorded["body"])]  # pyright: ignore[reportUnknownMemberType]
+    assert errors == []
