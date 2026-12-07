@@ -1,0 +1,28 @@
+{
+  "schema": "canitrace.rubric/1",
+  "version": "0",
+  "semconv": "1.41.0",
+  "call_span": { "markers": ["gen_ai.request.model"] },
+  "checks": [
+    {
+      "id": "span.single",
+      "title": "Exactly one span per model call",
+      "spec_backing": "none",
+      "scenarios": ["chat.basic"],
+      "probe": { "type": "span_count", "expect": { "truth": "calls" } }
+    },
+    {
+      "id": "usage.input_tokens",
+      "title": "Input tokens",
+      "spec_backing": "development",
+      "scenarios": ["chat.basic"],
+      "probe": {
+        "type": "span_attribute",
+        "attribute": "gen_ai.usage.input_tokens",
+        "value_type": "int",
+        "expect": { "truth": "input_tokens" },
+        "aliases": [{ "name": "llm.token_count.prompt", "source": "OpenInference" }]
+      }
+    }
+  ]
+}

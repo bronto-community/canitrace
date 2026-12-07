@@ -1,0 +1,18 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.basic",
+  "version": 1,
+  "api": "openai.chat_completions",
+  "description": "One non-streamed chat completion that ends normally.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "openai",
+    "request_model": "mock-chat",
+    "response_model": "mock-chat-2026-12-01",
+    "response_id": "chatcmpl-canitrace-basic-1",
+    "finish_reasons": ["stop"],
+    "input_tokens": 23,
+    "output_tokens": 7
+  }
+}

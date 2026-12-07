@@ -1,0 +1,131 @@
+{
+  "checks": [
+    {
+      "capability": {
+        "observed": "gen_ai.operation.name string",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "gen_ai.operation.name string",
+        "outcome": "pass"
+      },
+      "id": "call.operation",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "gen_ai.provider.name string",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "gen_ai.provider.name string",
+        "outcome": "pass"
+      },
+      "id": "call.provider",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "gen_ai.request.model string",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "gen_ai.request.model string",
+        "outcome": "pass"
+      },
+      "id": "call.request_model",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "error.type string",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "error.type string",
+        "outcome": "pass"
+      },
+      "id": "error.type",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "gen_ai.client.operation.duration histogram",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "gen_ai.client.operation.duration histogram",
+        "outcome": "pass"
+      },
+      "id": "metric.operation_duration",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "\"CLIENT\"",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "\"CLIENT\"",
+        "outcome": "pass"
+      },
+      "id": "span.kind",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "\"chat mock-chat\"",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "\"chat mock-chat\"",
+        "outcome": "pass"
+      },
+      "id": "span.name",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "1 span for 1 call",
+        "outcome": "pass"
+      },
+      "conformance": null,
+      "id": "span.single",
+      "spec_backing": "none"
+    },
+    {
+      "capability": {
+        "observed": "\"ERROR\"",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "\"ERROR\"",
+        "outcome": "pass"
+      },
+      "id": "span.status_error",
+      "spec_backing": "stable"
+    }
+  ],
+  "inputs": {
+    "evidence": [
+      "ef3185ad1e07ba39a6ba204eb8060ddec91b925e3a0346eac58d6ca601277109"
+    ],
+    "rubric": "1",
+    "scorer": {
+      "commit": "c2f7d16a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+      "version": "0.0.0"
+    },
+    "semconv": "1.41.0"
+  },
+  "layer": "L3",
+  "scenario": {
+    "id": "chat.error",
+    "version": 1
+  },
+  "schema": "canitrace.result/1",
+  "subject": {
+    "id": "example-sdk",
+    "language": "python",
+    "version": "1.2.3"
+  }
+}

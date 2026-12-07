@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:canitrace:schema:scenario:1",
+  "title": "canitrace scenario, version 1",
+  "description": "A scripted interaction and the true values the mock model serves for it. See ADR-0010.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "version", "api", "truth"],
+  "properties": {
+    "schema": { "const": "canitrace.scenario/1" },
+    "id": { "$ref": "#/$defs/slug" },
+    "version": { "type": "integer", "minimum": 1 },
+    "api": { "enum": ["openai.chat_completions"] },
+    "description": { "type": "string", "maxLength": 300 },
+    "truth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calls", "operation", "provider", "request_model"],
+      "properties": {
+        "calls": { "type": "integer", "minimum": 1 },
+        "operation": { "$ref": "#/$defs/name" },
+        "provider": { "$ref": "#/$defs/name" },
+        "request_model": { "$ref": "#/$defs/name" },
+        "response_model": { "$ref": "#/$defs/name" },
+        "response_id": { "$ref": "#/$defs/name" },
+        "finish_reasons": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } },
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "cache_read_input_tokens": { "type": "integer", "minimum": 0 },
+        "error": { "const": true }
+      }
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" }
+  }
+}

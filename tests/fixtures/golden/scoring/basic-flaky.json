@@ -1,0 +1,265 @@
+{
+  "checks": [
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "call.finish_reasons",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "call.operation",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "call.provider",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "call.request_model",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "call.response_id",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "call.response_model",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "gen_ai.client.operation.duration histogram",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "gen_ai.client.operation.duration histogram",
+        "outcome": "pass"
+      },
+      "id": "metric.operation_duration",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "observed": "gen_ai.client.token.usage histogram",
+        "outcome": "pass"
+      },
+      "conformance": {
+        "observed": "gen_ai.client.token.usage histogram",
+        "outcome": "pass"
+      },
+      "id": "metric.token_usage",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "span.kind",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "span.name",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": null,
+      "id": "span.single",
+      "spec_backing": "none"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "usage.input_tokens",
+      "spec_backing": "development"
+    },
+    {
+      "capability": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "conformance": {
+        "outcome": "flaky",
+        "per_repeat": [
+          "pass",
+          "pass",
+          "missing"
+        ]
+      },
+      "id": "usage.output_tokens",
+      "spec_backing": "development"
+    }
+  ],
+  "inputs": {
+    "evidence": [
+      "9e961e6c7212acc30d52bf5978e9d629d1fcf8bdbdf412a6fe19b5ebffa26af6",
+      "1f6c58f54bd3518bf54a996dae3a7862dbb23bd44d3b163369dfedc31395d272",
+      "60989f15a00f60c59f6ae068987f9cdd911d4c91f59b2108d642a3210d8cd9c4"
+    ],
+    "rubric": "1",
+    "scorer": {
+      "commit": "c2f7d16a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+      "version": "0.0.0"
+    },
+    "semconv": "1.41.0"
+  },
+  "layer": "L3",
+  "scenario": {
+    "id": "chat.basic",
+    "version": 1
+  },
+  "schema": "canitrace.result/1",
+  "subject": {
+    "id": "example-sdk",
+    "language": "python",
+    "version": "1.2.3"
+  }
+}

@@ -9,7 +9,8 @@ from typing import Any, cast
 
 from jsonschema import Draft202012Validator, ValidationError
 
-KINDS = ("run-manifest", "evidence-index", "result")
+KINDS = ("run-manifest", "evidence-index", "result", "rubric", "scenario")
+_PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _SCHEMA_TAG = re.compile(r"^canitrace\.(?P<kind>[a-z-]+)/(?P<version>[1-9][0-9]*)$")
 
 
@@ -73,6 +74,22 @@ def _sorted_unique(values: list[str], what: str) -> list[str]:
     return []
 
 
+def _rubric_problems(document: dict[str, Any]) -> list[str]:
+    problems = _sorted_unique([c["id"] for c in document["checks"]], "check ids")
+    truth_keys = load_schema("rubric", 1)["$defs"]["truth_key"]["enum"]
+    for check in document["checks"]:
+        probe = check["probe"]
+        canonical = probe.get("attribute") or probe.get("metric")
+        aliases = [a["name"] for a in probe.get("aliases", [])]
+        if len(set(aliases)) != len(aliases) or canonical in aliases:
+            problems.append(f"check {check['id']}: aliases must be unique, not the canonical name")
+        if probe["type"] == "span_name":
+            unknown = set(_PLACEHOLDER.findall(probe["expect"])) - set(truth_keys)
+            if unknown:
+                problems.append(f"check {check['id']}: unknown placeholders {sorted(unknown)}")
+    return problems
+
+
 def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
     if kind == "run-manifest":
         repeat = document["repeat"]
@@ -86,6 +103,10 @@ def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
         if document["finished_at"] < document["started_at"]:
             problems.append("/finished_at: before started_at")
         return problems
+    if kind == "rubric":
+        return _rubric_problems(document)
+    if kind == "scenario":
+        return []
     problems = _sorted_unique([c["id"] for c in document["checks"]], "check ids")
     repeats = len(document["inputs"]["evidence"])
     for check in document["checks"]:
