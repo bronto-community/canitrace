@@ -1,0 +1,63 @@
+name: obi-spike
+
+# SPIKE: can OpenTelemetry eBPF Instrumentation (OBI) observe a subject in the sandbox on a
+# GitHub-hosted runner? Runs scripts/obi_spike.py (openai-python L0 + an OBI sidecar) for each
+# scenario and keeps the measurements and OBI's logs as an artifact. Not a required check; delete
+# with the spike.
+
+on:
+  pull_request:
+    paths:
+      - scripts/obi_spike.py
+      - .github/workflows/obi-spike.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: obi-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  obi:
+    name: obi (${{ matrix.scenario }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [chat.basic, chat.cached, chat.error]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - name: environment
+        run: |
+          docker version
+          uname -r
+          cat /sys/kernel/security/lockdown 2>/dev/null || true
+          ls /sys/kernel/btf/vmlinux
+      # The spike runs with --pull=never like the runner, so the pinned image is pulled first.
+      - run: docker pull --quiet "otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02"
+      - name: measure with an OBI sidecar
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          mkdir -p obi-out
+          uv run python scripts/obi_spike.py --scenario "$SCENARIO" --repeats 3 --out obi-out \
+            | tee obi-out/report.json
+          # Fails unless every check passed in every repeat (capability axis).
+          jq -e '[.outcomes[][0]] | all(. == "pass")' obi-out/report.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: obi-spike-${{ matrix.scenario }}
+          path: obi-out/
+          if-no-files-found: warn
+          retention-days: 7
