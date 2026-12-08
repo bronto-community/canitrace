@@ -359,7 +359,7 @@ def run(
         raise RunnerError(f"{run_dir} already exists")
     lock_name = spec.lock_path.name
     lock_bytes = spec.lock_path.read_bytes()
-    scenario = load_scenario(spec.scenario_id, spec.scenario_version)
+    scenario = load_scenario(spec.scenario_id, spec.scenario_version, spec.scenario_api)
     script = script_sha256(scenario)
     image = inspect_image(docker, spec.image)
     harness = harness or harness_info()

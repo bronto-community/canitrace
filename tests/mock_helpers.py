@@ -9,7 +9,7 @@ from typing import Any
 
 from canitrace.mock.openai_chat import Request
 from canitrace.mock.server import MockServer
-from canitrace.rubric import load_scenario
+from canitrace.rubric import DEFAULT_API, load_scenario
 
 Doc = dict[str, Any]
 
@@ -17,8 +17,8 @@ SCENARIOS = ("chat.basic", "chat.cached", "chat.error")
 SECRET = "sk-canitrace-must-never-be-journaled"  # noqa: S105 (a canary, not a secret)
 
 
-def scenario(scenario_id: str) -> Doc:
-    return load_scenario(scenario_id, 1)
+def scenario(scenario_id: str, api: str = DEFAULT_API) -> Doc:
+    return load_scenario(scenario_id, 1, api)
 
 
 def chat_body(**overrides: object) -> Doc:
@@ -46,8 +46,8 @@ def journal(path: Path) -> list[Doc]:
 
 
 @contextmanager
-def running(scenario_id: str, journal_path: Path) -> Generator[MockServer]:
-    with journal_path.open("ab") as f, MockServer(scenario(scenario_id), f) as server:
+def running(scenario_id: str, journal_path: Path, api: str = DEFAULT_API) -> Generator[MockServer]:
+    with journal_path.open("ab") as f, MockServer(scenario(scenario_id, api), f) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

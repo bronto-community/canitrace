@@ -10,7 +10,10 @@
     "schema": { "const": "canitrace.scenario/1" },
     "id": { "$ref": "#/$defs/slug" },
     "version": { "type": "integer", "minimum": 1 },
-    "api": { "enum": ["openai.chat_completions"] },
+    "api": {
+      "description": "The provider protocol the mock speaks. A scenario has one document per API; openai.chat_completions is <id>.v<version>.json, others <id>.v<version>.<api>.json (ADR-0018).",
+      "$ref": "#/$defs/api"
+    },
     "description": { "type": "string", "maxLength": 300 },
     "truth": {
       "type": "object",
@@ -27,11 +30,25 @@
         "input_tokens": { "type": "integer", "minimum": 0 },
         "output_tokens": { "type": "integer", "minimum": 0 },
         "cache_read_input_tokens": { "type": "integer", "minimum": 0 },
-        "error": { "const": true }
+        "error": { "const": true },
+        "equivalents": {
+          "description": "Other values that are as true as the value of a truth key, for example a provider's finish reason in the conventions' normalised form (ADR-0018).",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "finish_reasons": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } }
+            }
+          }
+        }
       }
     }
   },
   "$defs": {
+    "api": { "enum": ["anthropic.messages", "openai.chat_completions"] },
     "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
     "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" }
   }

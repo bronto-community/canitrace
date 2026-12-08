@@ -8,21 +8,24 @@ import contextlib
 import socket
 import sys
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from typing import Any, BinaryIO, cast, override
 from urllib.parse import urlsplit
 
-from canitrace.mock.openai_chat import (
-    MAX_BODY_BYTES,
-    ROUTE,
-    Reply,
-    Request,
-    journal_line,
-    respond,
-)
+from canitrace.mock import anthropic_messages, openai_chat
+from canitrace.mock.openai_chat import MAX_BODY_BYTES, Reply, Request, journal_line
 
 Doc = dict[str, Any]
+
+type Respond = Callable[[Doc, Request], tuple[Reply, Doc]]
+
+PROTOCOLS: dict[str, tuple[tuple[str, str], Respond]] = {
+    openai_chat.API: (openai_chat.ROUTE, openai_chat.respond),
+    anthropic_messages.API: (anthropic_messages.ROUTE, anthropic_messages.respond),
+}
+"""Each API the mock speaks: the one route it serves and its pure core (ADR-0011, ADR-0018)."""
 
 SOCKET_TIMEOUT_SECONDS = 10
 
@@ -43,7 +46,10 @@ class MockServer(ThreadingHTTPServer):
 
     def __init__(self, scenario: Doc, journal: BinaryIO, host: str = "127.0.0.1", port: int = 0):
         self.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET
+        if scenario.get("api") not in PROTOCOLS:
+            raise ValueError(f"the mock does not speak {scenario.get('api')!r}")
         self.scenario = scenario
+        self._route, self._respond = PROTOCOLS[scenario["api"]]
         self.journal = journal
         self._lock = threading.Lock()
         self._seq = 0
@@ -54,7 +60,8 @@ class MockServer(ThreadingHTTPServer):
 
     @property
     def url(self) -> str:
-        """Base URL of the server, without a path. OpenAI clients take ``url + "/v1"``."""
+        """Base URL of the server, without a path. OpenAI clients take ``url + "/v1"``,
+        Anthropic clients the URL itself."""
         host, port = self.server_address[:2]
         host = str(host)
         return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
@@ -99,10 +106,10 @@ class MockServer(ThreadingHTTPServer):
             if self._closed:
                 return None
             self._seq += 1
-            if (method, path) == ROUTE:
+            if (method, path) == self._route:
                 self._calls += 1
             request = Request(self._seq, method, path, headers, body, self._calls)
-            reply, entry = respond(self.scenario, request)
+            reply, entry = self._respond(self.scenario, request)
             self.journal.write(journal_line(entry))
             self.journal.flush()
         return reply

@@ -23,7 +23,12 @@ Doc = dict[str, Any]
 
 
 def test_catalogue_lists_its_subjects() -> None:
-    assert subject_ids() == ["langchain-python", "openai-python", "pydantic-ai-python"]
+    assert subject_ids() == [
+        "anthropic-python",
+        "langchain-python",
+        "openai-python",
+        "pydantic-ai-python",
+    ]
 
 
 @pytest.mark.parametrize("subject_id", subject_ids())
@@ -47,6 +52,33 @@ def test_openai_python_entry() -> None:
     l3 = subject.layers["L3"].config
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_anthropic_python_entry() -> None:
+    subject = load_subject("anthropic-python")
+    assert subject.package == Package("pypi", "anthropic", subject.package.version)
+    assert subject.api == "anthropic.messages"
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert sorted(subject.layers) == ["L0", "L1", "L3"]
+    assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
+    # The SDK traces by default: L0 changes nothing, L1 turns on content and debug logging.
+    assert subject.layers["L0"].config == {}
+    assert subject.layers["L1"].config == {
+        "ANTHROPIC_LOG": "debug",
+        "ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE": "content",
+    }
+    names = [p.name for p in subject.layers["L3"].packages]
+    assert names == ["opentelemetry-distro", "opentelemetry-instrumentation-genai-anthropic"]
+    l3 = subject.layers["L3"].config
+    # The instrumentation's documentation: turn the SDK's own tracing off to keep it.
+    assert l3["ANTHROPIC_OPEN_TELEMETRY"] == "false"
+    assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
+    assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_subjects_speak_openai_unless_they_say_otherwise() -> None:
+    for subject_id in ("langchain-python", "openai-python", "pydantic-ai-python"):
+        assert load_subject(subject_id).api == "openai.chat_completions"
 
 
 def test_langchain_python_entry() -> None:
@@ -199,6 +231,22 @@ def test_runtime_image_must_be_pinned(tmp_path: Path) -> None:
 
 def test_scenarios_must_exist(tmp_path: Path) -> None:
     _expect(tmp_path, "unknown scenarios", document=subject_document(scenarios=["chat.nope"]))
+
+
+def test_scenarios_must_have_a_document_for_the_subjects_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import canitrace.catalogue
+
+    def other(scenario_id: str, version: int) -> list[str]:
+        return ["other.api"]
+
+    monkeypatch.setattr(canitrace.catalogue, "scenario_apis", other)
+    _expect(tmp_path, "no openai.chat_completions document for scenarios")
+
+
+def test_unknown_api_is_refused(tmp_path: Path) -> None:
+    _expect(tmp_path, "api", document=subject_document(api="other.api"))
 
 
 def test_lock_must_exist(tmp_path: Path) -> None:
