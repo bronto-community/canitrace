@@ -287,7 +287,8 @@ def measure(
     directory = measurement_dir(out, subject, layer_id, scenario_id).resolve()
     if directory.exists():
         raise MeasureError(f"{directory} already exists")
-    image = build(subject, layer)
+    # Layer OBI runs L0's image with OBI next to it (ADR-0021); the runner adds the sidecar.
+    image = build(subject, subject.layer(layer.image_layer))
     directory.mkdir(parents=True)
 
     outcomes: list[Outcome] = []

@@ -10,11 +10,12 @@ from canitrace.catalogue import (
     CatalogueError,
     load_subject,
     normalise,
+    obi_package,
     requirement_pins,
     subject_ids,
 )
 from canitrace.rubric import checks_for, load_rubric
-from canitrace.runner.plan import Package
+from canitrace.runner.plan import Package, pinned_images
 from tests.catalogue_helpers import BASE_PINS, L3_PINS, subject_document, write_subject
 
 Doc = dict[str, Any]
@@ -44,7 +45,7 @@ def test_openai_python_entry() -> None:
     subject = load_subject("openai-python")
     assert subject.package == Package("pypi", "openai", subject.package.version)
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto"]
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L1"].config == {"OPENAI_LOG": "debug"}
     names = [p.name for p in subject.layers["L3"].packages]
@@ -59,7 +60,7 @@ def test_anthropic_python_entry() -> None:
     assert subject.package == Package("pypi", "anthropic", subject.package.version)
     assert subject.api == "anthropic.messages"
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto"]
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     # The SDK traces by default: L0 changes nothing, L1 turns on content and debug logging.
     assert subject.layers["L0"].config == {}
@@ -85,7 +86,7 @@ def test_langchain_python_entry() -> None:
     subject = load_subject("langchain-python")
     assert subject.package == Package("pypi", "langchain", subject.package.version)
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto"]
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L0"].config == {}
     # LangSmith's OpenTelemetry export, and only that: nothing goes to LangSmith.
@@ -112,7 +113,7 @@ def test_pydantic_ai_python_entry() -> None:
     subject = load_subject("pydantic-ai-python")
     assert subject.package == Package("pypi", "pydantic-ai-slim", subject.package.version)
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L2", "L3-auto"]
+    assert sorted(subject.layers) == ["L0", "L1", "L2", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L0"].config == subject.layers["L1"].config == {}
     assert [p.name for p in subject.layers["L2"].packages] == ["logfire"]
@@ -273,3 +274,74 @@ def test_layers_keep_the_pins_of_l0(tmp_path: Path) -> None:
 
 def test_only_requirements_locks_are_supported(tmp_path: Path) -> None:
     _expect(tmp_path, "not supported", document=subject_document(lock_format="uv-lock"))
+
+
+# --- layer OBI (ADR-0021) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("subject_id", subject_ids())
+def test_every_python_subject_offers_obi_on_its_l0(subject_id: str) -> None:
+    subject = load_subject(subject_id)
+    layer = subject.layers["OBI"]
+    base = subject.layers["L0"]
+    assert layer.packages == (obi_package(),)
+    assert (layer.lock, dict(layer.config)) == (base.lock, dict(base.config))
+    assert layer.image_layer == "L0"
+    others = [layer for layer in subject.layers.values() if layer.id != "OBI"]
+    assert all(other.image_layer == other.id for other in others)
+
+
+def test_obi_package_is_the_pinned_image() -> None:
+    image = pinned_images()["obi"]
+    assert obi_package() == Package("oci", image.name, image.tag)
+    assert obi_package() == Package("oci", "otel/ebpf-instrument", image.tag)
+
+
+def _with_obi(**changes: object) -> Doc:
+    layer: Doc = {
+        "description": "L0 with OBI next to it.",
+        "packages": [obi_package().document()],
+        "config": {},
+        "lock": "L0/requirements.txt",
+    }
+    layer.update(changes)
+    document = subject_document()
+    document["layers"] = {**document["layers"], "OBI": layer}
+    return document
+
+
+def test_a_subject_with_obi_loads(tmp_path: Path) -> None:
+    write_subject(tmp_path, _with_obi())
+    subject = load_subject("example-sdk", tmp_path)
+    assert subject.layer("OBI").image_layer == "L0"
+    assert subject.layer("OBI").lock == subject.layer("L0").lock
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"packages": []}, "its packages must be the pinned OBI image"),
+        (
+            {"packages": [{"ecosystem": "oci", "name": "otel/ebpf-instrument", "version": "v0.9"}]},
+            "its packages must be the pinned OBI image",
+        ),
+        ({"lock": "L3/requirements.txt"}, "its lock must be L0's"),
+        ({"config": {"EXAMPLE_CAPTURE_CONTENT": True}}, "its config must be L0's"),
+    ],
+)
+def test_obi_must_be_l0_plus_the_pinned_image(
+    tmp_path: Path, changes: dict[str, object], problem: str
+) -> None:
+    _expect(tmp_path, problem, document=_with_obi(**changes))
+
+
+def test_obi_needs_l0(tmp_path: Path) -> None:
+    document = _with_obi(lock="L3/requirements.txt")
+    del document["layers"]["L0"]
+    _expect(tmp_path, "OBI: needs layer L0", document=document, locks={"L3": L3_PINS})
+
+
+def test_obi_needs_a_runtime_it_can_instrument(tmp_path: Path) -> None:
+    document = _with_obi()
+    document["runtime"] = {"name": "node", "image": "python"}
+    _expect(tmp_path, "OBI is not set up for runtime 'node'", document=document)

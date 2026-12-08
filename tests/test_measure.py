@@ -274,6 +274,35 @@ def test_an_existing_measurement_is_not_overwritten(tmp_path: Path) -> None:
         go(tmp_path, conformant())
 
 
+def test_obi_runs_the_l0_image(tmp_path: Path) -> None:
+    """Layer OBI is L0's image with the sidecar the runner adds (ADR-0021)."""
+    layers: list[str] = []
+
+    def build(subject: Subject, layer: Layer) -> str:
+        layers.append(layer.id)
+        return f"subject:{layer.id}"
+
+    runner = conformant()
+    measure(
+        SUBJECT,
+        "OBI",
+        "chat.basic",
+        out=tmp_path / "out",
+        rubric=RUBRIC,
+        scorer_version="0.0.0",
+        scorer_commit=COMMIT,
+        run=runner,
+        build=build,
+        repeats=1,
+    )
+    assert layers == ["L0"]
+    spec = runner.specs[0]
+    assert (spec.layer_id, spec.image) == ("OBI", "subject:L0")
+    assert spec.lock_path == SUBJECT.layers["L0"].lock
+    assert spec.layer_packages == SUBJECT.layers["OBI"].packages
+    assert (tmp_path / "out" / "openai-python" / "OBI" / "chat.basic.v1" / "result.json").is_file()
+
+
 def test_unknown_layer_scenario_and_checks_are_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="has no layer L2"):
         go(tmp_path, conformant(), layer="L2")

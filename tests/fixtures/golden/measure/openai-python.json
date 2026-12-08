@@ -174,5 +174,49 @@
       "span.single": ["missing", null],
       "span.status_error": ["missing", "missing"]
     }
+  },
+  "OBI": {
+    "chat.basic": {
+      "call.finish_reasons": ["pass", "pass"],
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["pass", "pass"],
+      "call.request_model": ["pass", "pass"],
+      "call.response_id": ["pass", "pass"],
+      "call.response_model": ["pass", "pass"],
+      "metric.operation_duration": ["pass", "pass"],
+      "metric.token_usage": ["pass", "pass"],
+      "span.kind": ["pass", "pass"],
+      "span.name": ["pass", "pass"],
+      "span.single": ["pass", null],
+      "usage.input_tokens": ["pass", "pass"],
+      "usage.output_tokens": ["pass", "pass"]
+    },
+    "chat.cached": {
+      "call.finish_reasons": ["pass", "pass"],
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["pass", "pass"],
+      "call.request_model": ["pass", "pass"],
+      "call.response_id": ["pass", "pass"],
+      "call.response_model": ["pass", "pass"],
+      "metric.operation_duration": ["pass", "pass"],
+      "metric.token_usage": ["pass", "pass"],
+      "span.kind": ["pass", "pass"],
+      "span.name": ["pass", "pass"],
+      "span.single": ["pass", null],
+      "usage.cache_read_input_tokens": ["pass", "pass"],
+      "usage.input_tokens": ["pass", "pass"],
+      "usage.output_tokens": ["pass", "pass"]
+    },
+    "chat.error": {
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["pass", "pass"],
+      "call.request_model": ["pass", "pass"],
+      "error.type": ["pass", "pass"],
+      "metric.operation_duration": ["pass", "pass"],
+      "span.kind": ["pass", "pass"],
+      "span.name": ["pass", "pass"],
+      "span.single": ["pass", null],
+      "span.status_error": ["pass", "pass"]
+    }
   }
 }

@@ -29,9 +29,11 @@ updates:
       runtime:
         dependency-type: production
 
-  # The collector and Python images, pinned by tag and digest in images.Dockerfile. A new
+  # The collector, Python and OBI images, pinned by tag and digest in images.Dockerfile. A new
   # Python minor is a deliberate change of the measured runtime, so only patch tags and digest
-  # refreshes are proposed for it.
+  # refreshes are proposed for it. OBI is a measured input (layer OBI, ADR-0021): its own group,
+  # so that its update, which also needs each subject.toml's OBI package and a new measurement,
+  # does not hold up the others.
   - package-ecosystem: docker
     directory: /src/canitrace/runner
     schedule:
@@ -39,6 +41,8 @@ updates:
     cooldown:
       default-days: 7
     groups:
+      obi:
+        patterns: ["otel/ebpf-instrument"]
       images:
         patterns: ["*"]
     ignore:

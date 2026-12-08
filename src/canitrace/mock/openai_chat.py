@@ -20,6 +20,10 @@ MAX_BODY_BYTES = 1024 * 1024
 CREATED = 1796634000
 CONTENT = "canitrace mock reply."
 FINGERPRINT = "fp_canitrace"
+# Response headers every reply carries as the real API's do, with fixed values: the API version
+# and the processing time. Clients that recognise OpenAI by them, as OBI does, see the mock as
+# OpenAI (ADR-0021).
+API_HEADERS = (("openai-processing-ms", "1"), ("openai-version", "2020-10-01"))
 # Header values the journal keeps. Every other header is recorded by name only (ADR-0011).
 KEPT_HEADER = "user-agent"
 KEPT_PREFIX = "x-stainless-"
@@ -198,6 +202,7 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
         status, violation, body = 200, None, _success(truth)
     headers = (
         ("content-type", "application/json"),
+        *API_HEADERS,
         ("x-request-id", f"req_canitrace_{request.seq}"),
     )
     entry: Doc = {

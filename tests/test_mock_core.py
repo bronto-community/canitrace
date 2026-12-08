@@ -22,8 +22,11 @@ def test_scripted_request_is_expected(scenario_id: str) -> None:
     assert entry["expected"] is True
     assert entry["violation"] is None
     assert reply.status == (429 if scenario_id == "chat.error" else 200)
+    # The real API's openai-* headers on every reply, as OBI recognises OpenAI by them.
     assert dict(reply.headers) == {
         "content-type": "application/json",
+        "openai-processing-ms": "1",
+        "openai-version": "2020-10-01",
         "x-request-id": "req_canitrace_1",
     }
 

@@ -56,6 +56,7 @@ LAYERS = {
     "L2": "Instrumentation from the subject's vendor",
     "L3": "OpenTelemetry project instrumentation",
     "L3-auto": "OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped",
+    "OBI": "OpenTelemetry eBPF Instrumentation (OBI), outside the process",
 }
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 

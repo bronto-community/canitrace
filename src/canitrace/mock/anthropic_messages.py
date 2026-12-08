@@ -24,6 +24,17 @@ KEPT_HEADER = "user-agent"
 KEPT_PREFIX = "x-stainless-"
 KEPT_ANTHROPIC = ("anthropic-beta", "anthropic-version")
 _MAX_VALUE = 512
+# Rate-limit headers a successful reply carries as the real API's do, with fixed values and
+# without the reset times (wall-clock). Error replies of the real API carry none. Clients that
+# recognise Anthropic by them, as OBI does, see the mock as Anthropic (ADR-0021).
+RATE_LIMIT_HEADERS = (
+    ("anthropic-ratelimit-input-tokens-limit", "30000"),
+    ("anthropic-ratelimit-input-tokens-remaining", "30000"),
+    ("anthropic-ratelimit-output-tokens-limit", "8000"),
+    ("anthropic-ratelimit-output-tokens-remaining", "8000"),
+    ("anthropic-ratelimit-requests-limit", "50"),
+    ("anthropic-ratelimit-requests-remaining", "49"),
+)
 
 
 def _dumps(document: object) -> bytes:
@@ -174,7 +185,11 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
         body = _error(request, "rate_limit_error", message)
     else:
         status, violation, body = 200, None, _success(truth)
-    headers = (("content-type", "application/json"), ("request-id", _request_id(request)))
+    headers = (
+        *(RATE_LIMIT_HEADERS if status == 200 else ()),
+        ("content-type", "application/json"),
+        ("request-id", _request_id(request)),
+    )
     entry: Doc = {
         "seq": request.seq,
         "method": _clip(request.method),

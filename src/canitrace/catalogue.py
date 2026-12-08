@@ -5,6 +5,9 @@ its image is built from: a Dockerfile, a driver and one lock file per layer. Loa
 validates the document and checks it against those files: every lock exists inside the subject
 directory, pins the subject's and the layer's packages at the declared versions, and keeps every
 package of L0 at L0's version, so layers differ only in what they add.
+
+Layer ``OBI`` (ADR-0021) is L0 with OBI next to it: it declares L0's lock and configuration and,
+as its one package, the pinned OBI image; its runs use L0's image.
 """
 
 import re
@@ -17,6 +20,7 @@ from typing import Any
 import canitrace
 from canitrace.documents import DocumentError, validate
 from canitrace.rubric import DEFAULT_API, scenario_apis, scenario_versions
+from canitrace.runner import obi
 from canitrace.runner.plan import Config, Package, pinned_images
 
 Doc = dict[str, Any]
@@ -45,6 +49,8 @@ class Layer:
     packages: tuple[Package, ...]
     config: Mapping[str, Config]
     lock: Path
+    image_layer: str
+    """The layer whose image its runs use: its own, except for OBI, which runs L0's."""
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,34 @@ def _package(raw: Doc) -> Package:
     return Package(raw["ecosystem"], raw["name"], raw["version"])
 
 
+def obi_package() -> Package:
+    """What layer OBI adds: the pinned OBI image, named by its tag."""
+    image = pinned_images()[obi.IMAGE_KEY]
+    return Package(obi.PACKAGE_ECOSYSTEM, image.name, image.tag)
+
+
+def _obi_problems(subject: Subject) -> list[str]:
+    """Layer OBI is L0 plus the pinned OBI image, and needs a runtime OBI can instrument."""
+    layer = subject.layers.get(obi.LAYER)
+    if layer is None:
+        return []
+    base = subject.layers.get(obi.BASE_LAYER)
+    if base is None:
+        return [f"{obi.LAYER}: needs layer {obi.BASE_LAYER}, whose image it runs"]
+    problems: list[str] = []
+    if layer.packages != (obi_package(),):
+        problems.append(
+            f"{obi.LAYER}: its packages must be the pinned OBI image, {obi_package().document()}"
+        )
+    if layer.lock != base.lock:
+        problems.append(f"{obi.LAYER}: its lock must be {obi.BASE_LAYER}'s")
+    if dict(layer.config) != dict(base.config):
+        problems.append(f"{obi.LAYER}: its config must be {obi.BASE_LAYER}'s")
+    if subject.runtime_name not in obi.EXECUTABLES:
+        problems.append(f"{obi.LAYER}: OBI is not set up for runtime {subject.runtime_name!r}")
+    return problems
+
+
 def _lock_problems(subject: Subject) -> list[str]:
     problems: list[str] = []
     if subject.lock_format != "requirements-txt":
@@ -107,7 +141,9 @@ def _lock_problems(subject: Subject) -> list[str]:
             continue
         pins = requirement_pins(layer.lock.read_text(encoding="utf-8"))
         pins_by_layer[layer.id] = pins
-        for package in (subject.package, *layer.packages):
+        # OBI's package is an image, checked against its pin by _obi_problems.
+        locked_packages = () if layer.id == obi.LAYER else layer.packages
+        for package in (subject.package, *locked_packages):
             locked = pins.get(normalise(package.name))
             if locked != package.version:
                 problems.append(
@@ -169,6 +205,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
             packages=tuple(_package(p) for p in raw["packages"]),
             config=dict(raw["config"]),
             lock=lock,
+            image_layer=obi.BASE_LAYER if layer_id == obi.LAYER else layer_id,
         )
     subject = Subject(
         id=document["id"],
@@ -185,7 +222,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         api=api,
     )
     if not problems:
-        problems = _lock_problems(subject)
+        problems = _obi_problems(subject) + _lock_problems(subject)
     if problems:
         raise CatalogueError(problems)
     return subject

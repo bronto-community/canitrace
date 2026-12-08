@@ -99,7 +99,7 @@ summary{cursor:pointer}
 <li>Only layers measured on every scenario of the subject are compared, so a layer cannot win by having fewer scenarios measured.</li>
 <li>The layer with the most capability passes, summed over those scenarios, wins. Fail, missing, flaky and error do not count.</li>
 <li>A tie goes to the layer with more conformance passes.</li>
-<li>A tie on both goes to the earlier layer in this order: L0: Native, default settings; L1: Native, all telemetry options on; L2: Instrumentation from the subject&#x27;s vendor; L3: OpenTelemetry project instrumentation; L3-auto: OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped; OBI.</li>
+<li>A tie on both goes to the earlier layer in this order: L0: Native, default settings; L1: Native, all telemetry options on; L2: Instrumentation from the subject&#x27;s vendor; L3: OpenTelemetry project instrumentation; L3-auto: OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped; OBI: OpenTelemetry eBPF Instrumentation (OBI), outside the process.</li>
 </ol>
 <p>The winner is flagged as a pre-release when a package it adds (for a native layer, the subject itself) has a pre-release version, such as 1.3b0 or 2.0rc1. The verdict covers telemetry only: not overhead, not maintenance, not layers used together. It is computed from the committed results when the page is built.</p>
 </section>

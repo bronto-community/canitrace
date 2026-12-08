@@ -21,6 +21,7 @@ scorer exists, so that later stages cannot quietly invent their own shapes.
   - `L2`: an instrumentation package from the subject's own vendor.
   - `L3`: an OpenTelemetry project instrumentation package.
   - `L3-auto`: the OpenTelemetry project's zero-code bundle as shipped (added by ADR-0019).
+  - `OBI`: L0 with OpenTelemetry eBPF Instrumentation next to the process (added by ADR-0021).
   - `L4`: third-party instrumentation. Listed in the catalogue, never run, so never in a document.
 - **Scenario**: a scripted interaction (for example a plain chat call, a streamed call, a tool
   call, a cached call, a rate-limit error), identified by a slug and an integer version. The mock

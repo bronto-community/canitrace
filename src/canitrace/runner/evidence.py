@@ -17,6 +17,8 @@ INDEX_FILE = "evidence-index.json"
 STDOUT_FILE = "stdout.txt"
 STDERR_FILE = "stderr.txt"
 DIFF_FILE = "filesystem-diff.txt"
+SIDECAR_LOG_FILE = "obi-log.txt"
+"""The OBI sidecar's console output, for layer OBI (ADR-0021)."""
 LOCK_DIR = "lock"
 
 JSON_LINES = "application/x-ndjson"
@@ -32,7 +34,7 @@ class Entry:
     media_type: str
 
 
-def run_entries(lock_name: str) -> list[Entry]:
+def run_entries(lock_name: str, *, sidecar: bool = False) -> list[Entry]:
     """Every file a completed run leaves behind, whether or not anything was written to it."""
     return [
         *(Entry(name, f"otlp-{signal}", JSON_LINES) for signal, name in OTLP_FILES.items()),
@@ -41,6 +43,7 @@ def run_entries(lock_name: str) -> list[Entry]:
         Entry(STDERR_FILE, "stderr", TEXT),
         Entry(DIFF_FILE, "filesystem-diff", TEXT),
         Entry(f"{LOCK_DIR}/{lock_name}", "lockfile", TEXT),
+        *([Entry(SIDECAR_LOG_FILE, "sidecar-log", TEXT)] if sidecar else []),
     ]
 
 
@@ -58,6 +61,8 @@ class SubjectImage:
     id: str
     os: str
     arch: str
+    command: tuple[str, ...] = ()
+    """Its entrypoint followed by its command, as the image configures them."""
 
 
 def scenario_document(spec: RunSpec) -> Doc:
@@ -77,8 +82,13 @@ def build_manifest(
     mock_version: str,
     script_sha256: str,
     lock_sha256: str,
+    sidecar: Doc | None = None,
 ) -> Doc:
-    """The run manifest, validated. Raises DocumentError."""
+    """The run manifest, validated. Raises DocumentError.
+
+    ``sidecar`` is what runs next to the subject in layer OBI: the pinned image by digest and
+    the configuration it is given (ADR-0021).
+    """
     manifest: Doc = {
         "schema": "canitrace.run-manifest/1",
         "run_id": spec.run_id,
@@ -93,6 +103,7 @@ def build_manifest(
             "id": spec.layer_id,
             "packages": [p.document() for p in spec.layer_packages],
             "config": dict(spec.layer_config),
+            **({} if sidecar is None else {"sidecar": sidecar}),
         },
         "scenario": scenario_document(spec),
         "mock": {"version": mock_version, "script_sha256": script_sha256},
