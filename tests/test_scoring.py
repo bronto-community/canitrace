@@ -275,6 +275,37 @@ def test_wrong_type_fails_conformance_but_not_capability() -> None:
     assert outcomes(result, "call.finish_reasons") == ("pass", "fail")
 
 
+def agent_span(attrs: Mapping[str, object] | None = None) -> dict[str, Any]:
+    return b.span(
+        "invoke_agent agent",
+        {"gen_ai.operation.name": "invoke_agent", **(attrs or {})},
+        kind=b.INTERNAL,
+    )
+
+
+def test_attribute_checks_read_the_call_span() -> None:
+    traces = b.traces(agent_span(), conformant_span())
+    result = run("chat.basic", [(traces, conformant_metrics())])
+    assert outcomes(result, "usage.input_tokens") == ("pass", "pass")
+
+
+def test_attribute_only_on_a_wrapper_span_fails() -> None:
+    wrapper = agent_span({"gen_ai.usage.input_tokens": 23})
+    call = conformant_span(drop="gen_ai.usage.input_tokens")
+    result = run("chat.basic", [(b.traces(wrapper, call), conformant_metrics())])
+    assert outcomes(result, "usage.input_tokens") == ("fail", "fail")
+    check = checks(result)["usage.input_tokens"]
+    detail = 'gen_ai.usage.input_tokens present only on non-call span "invoke_agent agent"'
+    assert check["capability"]["observed"] == detail
+    assert check["conformance"]["observed"] == detail
+
+
+def test_attribute_on_no_span_is_missing() -> None:
+    call = conformant_span(drop="gen_ai.usage.input_tokens")
+    result = run("chat.basic", [(b.traces(agent_span(), call), conformant_metrics())])
+    assert outcomes(result, "usage.input_tokens") == ("missing", "missing")
+
+
 def test_double_instrumentation_is_caught() -> None:
     result = run(*CASES["basic-double-instrumented"][:2])
     assert outcomes(result, "span.single") == ("fail", None)
