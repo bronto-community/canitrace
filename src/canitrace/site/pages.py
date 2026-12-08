@@ -15,6 +15,7 @@ from typing import Any, cast
 
 from canitrace.results import Entry
 from canitrace.rubric import DEFAULT_API, load_rubric, load_scenario, manifest_api
+from canitrace.site.verdict import LAYER_PREFERENCE, Standing, Verdict, passes, verdict
 
 Doc = dict[str, Any]
 Scenario = tuple[str, int]
@@ -99,6 +100,7 @@ dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margi
 dl.facts dt{font-weight:600}
 dl.facts dd{margin:0}
 ul.plain{list-style:none;padding:0;margin:0}
+.verdict{border:2px solid #6fb37f;background:#f3faf4;padding:.25rem 1rem;margin:1rem 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 section.check{border-top:1px solid var(--line);margin-top:1.5rem}
 :target{scroll-margin-top:1rem}
@@ -148,15 +150,7 @@ def check_order(check_id: str) -> tuple[int, str]:
 
 def tally(result: Doc) -> tuple[int, int, int, int]:
     """Passes and scored checks per axis; not-applicable checks are not scored."""
-    counts = [0, 0, 0, 0]
-    for check in result["checks"]:
-        for offset, axis in ((0, "capability"), (2, "conformance")):
-            outcome = check[axis]["outcome"] if check[axis] else None
-            if outcome is None or outcome == "not_applicable":
-                continue
-            counts[offset] += outcome == "pass"
-            counts[offset + 1] += 1
-    return counts[0], counts[1], counts[2], counts[3]
+    return (*passes(result, "capability"), *passes(result, "conformance"))
 
 
 def headline(result: Doc) -> str:
@@ -428,6 +422,109 @@ def provenance(entries: Sequence[Entry], subject_href: Callable[[str], str] | No
     return "".join(out)
 
 
+# --- the verdict (ADR-0020) ------------------------------------------------------------------
+
+METHOD = "verdict-method"
+
+
+def counts(standing: Standing) -> str:
+    return (
+        f"{standing.capability}/{standing.capability_of} capability, "
+        f"{standing.conformance}/{standing.conformance_of} conformance"
+    )
+
+
+def layer_title(layer: str) -> str:
+    return f"{layer}: {LAYERS[layer]}" if layer in LAYERS else layer
+
+
+def _decided(found: Verdict) -> str:
+    other = found.runner_up.layer if found.runner_up else ""
+    return {
+        "only": "The only layer compared.",
+        "capability": "Decided by capability passes.",
+        "conformance": f"Tied with {other} on capability passes; decided by conformance passes.",
+        "preference": (
+            f"Tied with {other} on capability and conformance passes; decided by layer preference."
+        ),
+    }[found.decided_by]
+
+
+def verdict_section(found: Verdict | None) -> str:
+    out = [
+        '<section class="verdict" aria-labelledby="verdict">\n'
+        '<h2 id="verdict">Verdict: the layer with the best telemetry</h2>\n'
+    ]
+    if found is None:
+        out.append(
+            "<p>No verdict: no layer is measured on every scenario, or none passes a single "
+            "capability check.</p>\n"
+        )
+    else:
+        winner = found.winner
+        packages = ", ".join(_package(p) for p in found.packages)
+        adds = "built into" if found.native else "adds"
+        facts = [(f"{winner.layer} (verdict)", esc(counts(winner)))]
+        facts.append(
+            (f"Runner-up: {found.runner_up.layer}", esc(counts(found.runner_up)))
+            if found.runner_up
+            else ("Runner-up", "none: no other layer compared")
+        )
+        out.append(
+            f'<p><strong><a href="#{esc(winner.layer)}">{esc(layer_title(winner.layer))}</a>'
+            f"</strong>, {esc(adds)} {packages}.</p>\n"
+            + _facts(facts)
+            + f"<p>{esc(_decided(found))} Summed over "
+            + esc(", ".join(scenario_label(s) for s in found.scenarios))
+            + ".</p>\n"
+        )
+        if found.not_compared:
+            out.append(
+                f"<p>Not compared, not measured on every scenario: "
+                f"{esc(', '.join(found.not_compared))}.</p>\n"
+            )
+        if found.pre_release:
+            names = ", ".join(_package(p) for p in found.pre_release)
+            out.append(
+                f"<p><strong>Pre-release.</strong> {names}: expect changes between releases.</p>\n"
+            )
+    out.append(
+        "<p>Telemetry only: the verdict says nothing about overhead, maintenance, or combining "
+        f'layers. <a href="#{METHOD}">How this is chosen</a>.</p>\n</section>\n'
+    )
+    return "".join(out)
+
+
+def verdict_method() -> str:
+    order = "; ".join(layer_title(layer) for layer in LAYER_PREFERENCE)
+    return (
+        f'<section aria-labelledby="{METHOD}">\n<h2 id="{METHOD}">How the verdict is chosen</h2>\n'
+        "<ol>\n"
+        "<li>Only layers measured on every scenario of the subject are compared, so a layer "
+        "cannot win by having fewer scenarios measured.</li>\n"
+        "<li>The layer with the most capability passes, summed over those scenarios, wins. "
+        "Fail, missing, flaky and error do not count.</li>\n"
+        "<li>A tie goes to the layer with more conformance passes.</li>\n"
+        f"<li>A tie on both goes to the earlier layer in this order: {esc(order)}.</li>\n"
+        "</ol>\n"
+        "<p>The winner is flagged as a pre-release when a package it adds (for a native layer, "
+        "the subject itself) has a pre-release version, such as 1.3b0 or 2.0rc1. The verdict "
+        "covers telemetry only: not overhead, not maintenance, not layers used together. It is "
+        "computed from the committed results when the page is built.</p>\n</section>\n"
+    )
+
+
+def verdict_line(subject: str, found: Verdict | None) -> str:
+    href = f"{subject_file(subject)}#verdict"
+    if found is None:
+        return f'<p>Verdict: none (<a href="{esc(href)}">why</a>).</p>\n'
+    flag = ", pre-release" if found.pre_release else ""
+    return (
+        f'<p>Verdict: <a href="{esc(href)}">{esc(layer_title(found.winner.layer))}</a>, '
+        f"{esc(counts(found.winner))}{esc(flag)}.</p>\n"
+    )
+
+
 # --- the subject page (view 2: "I've chosen my SDK") -----------------------------------------
 
 
@@ -569,8 +666,10 @@ def subject_page(subject: str, entries: Sequence[Entry]) -> bytes:
         "from it at each layer, measured against a scripted mock model that knows the true "
         "values of every call.</p>\n",
         notice(),
+        verdict_section(verdict(entries)),
         f'<nav aria-label="Layers"><ul>{nav}</ul></nav>\n',
         legend(),
+        verdict_method(),
         '<section aria-labelledby="scenarios">\n<h2 id="scenarios">Scenarios</h2>\n',
         scenario_facts,
         "</section>\n",
@@ -642,6 +741,7 @@ def index_page(subjects: dict[str, list[Entry]]) -> bytes:
             f'<section aria-labelledby="s-{esc(subject)}">\n'
             f'<h2 id="s-{esc(subject)}"><a href="{esc(subject_file(subject))}">{esc(subject)}</a>'
             f"</h2>\n<p>{_package(first['package'])}, {esc(first['language'])}.</p>\n"
+            f"{verdict_line(subject, verdict(entries))}"
             f'<div class="scroll" role="region" aria-labelledby="s-{esc(subject)}-caption" '
             'tabindex="0">\n<table>\n'
             f'<caption id="s-{esc(subject)}-caption">Passing checks of {esc(subject)}, '

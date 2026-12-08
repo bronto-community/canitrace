@@ -1,15 +1,18 @@
 """The static site (ADR-0014): golden pages, escaping, determinism and the CLI."""
 
+import copy
 import os
+from dataclasses import replace
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
-from canitrace.results import load_results
+from canitrace.results import Entry, load_results
 from canitrace.site import MARKER, SiteError, build, write
 from canitrace.site import __main__ as cli
 from canitrace.site.pages import headline, render
+from canitrace.site.verdict import LAYER_PREFERENCE, is_pre_release, verdict
 from tests.results_helpers import HOSTILE, HOSTILE_ESCAPED, REPO, RESULTS, copy_results, showcase
 
 GOLDEN = REPO / "tests" / "fixtures" / "golden" / "site"
@@ -159,6 +162,117 @@ def test_footer_names_every_input(tmp_path: Path) -> None:
             for package in manifest["layer"]["packages"]:
                 assert package["name"] in footer
     assert openai[0].result["inputs"]["scorer"]["commit"] in footer
+
+
+# --- the verdict (ADR-0020) ---------------------------------------------------------------
+
+
+def _subject(subject: str) -> list[Entry]:
+    return [e for e in load_results(RESULTS) if e.subject_id == subject]
+
+
+def test_verdicts_of_the_committed_results() -> None:
+    found = {s: verdict(_subject(s)) for s in sorted({e.subject_id for e in load_results(RESULTS)})}
+    summary = {
+        s: (v.winner.layer, v.decided_by, v.runner_up and v.runner_up.layer, bool(v.pre_release))
+        for s, v in found.items()
+        if v is not None
+    }
+    assert summary == {
+        "anthropic-python": ("L3", "capability", "L0", True),
+        "langchain-python": ("L3", "capability", "L1", True),
+        "openai-python": ("L3", "capability", "L0", True),
+        "pydantic-ai-python": ("L1", "preference", "L2", False),
+    }
+    pydantic_ai = found["pydantic-ai-python"]
+    assert pydantic_ai is not None
+    assert pydantic_ai.runner_up is not None
+    # L1 and L2 tie on both axes; native comes first.
+    assert (pydantic_ai.winner.capability, pydantic_ai.winner.conformance) == (32, 29)
+    assert (pydantic_ai.runner_up.capability, pydantic_ai.runner_up.conformance) == (32, 29)
+    assert pydantic_ai.native
+    assert [p["name"] for p in pydantic_ai.packages] == ["pydantic-ai-slim"]
+    openai = found["openai-python"]
+    assert openai is not None
+    assert (openai.winner.capability, openai.winner.capability_of) == (36, 36)
+    assert (openai.winner.conformance, openai.winner.conformance_of) == (33, 33)
+
+
+def test_every_committed_layer_has_a_preference() -> None:
+    assert {e.layer for e in load_results(RESULTS)} <= set(LAYER_PREFERENCE)
+    assert LAYER_PREFERENCE.index("L3") < LAYER_PREFERENCE.index("OBI")
+
+
+def _with_capability(entry: Entry, outcome: str, count: int) -> Entry:
+    """The entry with the capability outcome of its first ``count`` passing checks replaced."""
+    result = copy.deepcopy(entry.result)
+    for check in [c for c in result["checks"] if c["capability"]["outcome"] == "pass"][:count]:
+        check["capability"] = {"outcome": outcome}
+    return replace(entry, result=result)
+
+
+def test_a_layer_with_fewer_scenarios_is_not_compared() -> None:
+    entries = _subject("pydantic-ai-python")
+    # L2 measured on chat.basic only: L1 wins, whatever L2 scores there.
+    fewer = [e for e in entries if e.layer != "L2" or e.scenario[0] == "chat.basic"]
+    found = verdict(fewer)
+    assert found is not None
+    assert (found.winner.layer, found.not_compared) == ("L1", ("L2",))
+    assert found.runner_up is not None
+    assert found.runner_up.layer == "L0"
+
+
+def test_capability_then_conformance_then_preference() -> None:
+    entries = _subject("pydantic-ai-python")
+    # One capability flaky at L1: L2 wins on capability; flaky does not count.
+    flaky = [_with_capability(e, "flaky", 1) if e.layer == "L1" else e for e in entries]
+    found = verdict(flaky)
+    assert found is not None
+    assert (found.winner.layer, found.decided_by) == ("L2", "capability")
+
+    # One conformance pass less at L1: L2 wins on conformance.
+    def less_conformance(entry: Entry) -> Entry:
+        result = copy.deepcopy(entry.result)
+        check = next(
+            c
+            for c in result["checks"]
+            if c["conformance"] and c["conformance"]["outcome"] == "pass"
+        )
+        check["conformance"] = {"outcome": "missing"}
+        return replace(entry, result=result)
+
+    fewer = [
+        less_conformance(e) if (e.layer, e.scenario[0]) == ("L1", "chat.basic") else e
+        for e in entries
+    ]
+    found = verdict(fewer)
+    assert found is not None
+    assert (found.winner.layer, found.decided_by) == ("L2", "conformance")
+
+
+def test_no_verdict_without_a_capability_pass() -> None:
+    entries = [e for e in _subject("openai-python") if e.layer in ("L0", "L1")]
+    assert verdict(entries) is None
+    assert "No verdict" in render(entries)["subjects/openai-python.html"].decode("utf-8")
+
+
+def test_pre_release_versions() -> None:
+    for version in ("1.3b0", "0.67b1", "2.0rc1", "1.0.dev3", "1.0a1", "1.0.0-beta.1", "3.0c2"):
+        assert is_pre_release(version), version
+    for version in ("2.79.0", "6.2.0", "1.0.post1", "1.0+abc", "2024.12.1"):
+        assert not is_pre_release(version), version
+
+
+def test_the_verdict_is_on_the_pages() -> None:
+    pages = build(RESULTS)
+    subject = pages["subjects/pydantic-ai-python.html"].decode("utf-8")
+    assert "Tied with L2 on capability and conformance passes; decided by layer" in subject
+    assert "Telemetry only" in subject
+    assert 'href="#verdict-method"' in subject
+    openai = pages["subjects/openai-python.html"].decode("utf-8")
+    assert "<strong>Pre-release.</strong>" in openai
+    index = pages["index.html"].decode("utf-8")
+    assert 'href="subjects/openai-python.html#verdict"' in index
 
 
 # --- determinism ----------------------------------------------------------------------------

@@ -46,6 +46,7 @@ dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margi
 dl.facts dt{font-weight:600}
 dl.facts dd{margin:0}
 ul.plain{list-style:none;padding:0;margin:0}
+.verdict{border:2px solid #6fb37f;background:#f3faf4;padding:.25rem 1rem;margin:1rem 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 section.check{border-top:1px solid var(--line);margin-top:1.5rem}
 :target{scroll-margin-top:1rem}
@@ -62,6 +63,14 @@ summary{cursor:pointer}
 <h1>langchain-python</h1>
 <p><code>langchain</code> 1.5.2 (pypi), python. What telemetry you get from it at each layer, measured against a scripted mock model that knows the true values of every call.</p>
 <p class="notice"><strong>Pre-alpha.</strong> These results come from a harness that is still being built. Nothing here should be cited.</p>
+<section class="verdict" aria-labelledby="verdict">
+<h2 id="verdict">Verdict: the layer with the best telemetry</h2>
+<p><strong><a href="#L3">L3: OpenTelemetry project instrumentation</a></strong>, adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-langchain</code> 1.3b0 (pypi), <code>opentelemetry-util-genai</code> 1.3b0 (pypi).</p>
+<dl class="facts"><dt>L3 (verdict)</dt><dd>36/36 capability, 33/33 conformance</dd><dt>Runner-up: L1</dt><dd>13/36 capability, 10/33 conformance</dd></dl>
+<p>Decided by capability passes. Summed over chat.basic v1, chat.cached v1, chat.error v1.</p>
+<p><strong>Pre-release.</strong> <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-langchain</code> 1.3b0 (pypi), <code>opentelemetry-util-genai</code> 1.3b0 (pypi): expect changes between releases.</p>
+<p>Telemetry only: the verdict says nothing about overhead, maintenance, or combining layers. <a href="#verdict-method">How this is chosen</a>.</p>
+</section>
 <nav aria-label="Layers"><ul><li><a href="#L0">L0: Native, default settings</a></li><li><a href="#L1">L1: Native, all telemetry options on</a></li><li><a href="#L3">L3: OpenTelemetry project instrumentation</a></li></ul></nav>
 <section aria-labelledby="legend">
 <h2 id="legend">How to read this</h2>
@@ -69,6 +78,16 @@ summary{cursor:pointer}
 <ul><li><strong>cap</strong>: Capability: the information is there and correct, under any known name.</li><li><strong>conf</strong>: Conformance: it is there under the semantic-convention name and type, on a GenAI span.</li></ul>
 <dl class="facts"><dt><span class="o o-pass"><span aria-hidden="true">✓</span> pass</span></dt><dd>Present and correct.</dd><dt><span class="o o-fail"><span aria-hidden="true">✗</span> fail</span></dt><dd>Present but wrong: the value, type or placement.</dd><dt><span class="o o-missing"><span aria-hidden="true">○</span> missing</span></dt><dd>Expected and not emitted.</dd><dt><span class="o o-not_applicable"><span aria-hidden="true">–</span> n/a</span></dt><dd>Declared not applicable to the subject in its reviewed catalogue entry; never inferred.</dd><dt><span class="o o-error"><span aria-hidden="true">!</span> error</span></dt><dd>The scorer could not evaluate the check, e.g. unreadable evidence.</dd><dt><span class="o o-flaky"><span aria-hidden="true">≈</span> flaky</span></dt><dd>The repeats disagree; the detail lists the outcome of each repeat.</dd><dt><span class="o o-none"><span aria-hidden="true">·</span> no spec</span></dt><dd>The check has no spec backing, so it has no conformance axis.</dd><dt><span class="absent"><span aria-hidden="true">—</span> not run</span></dt><dd>The check is not part of this scenario.</dd></dl>
 <p>Counts such as 9/12 are passes out of the checks scored on that axis; not-applicable checks are not scored. They are computed when the page is built.</p>
+</section>
+<section aria-labelledby="verdict-method">
+<h2 id="verdict-method">How the verdict is chosen</h2>
+<ol>
+<li>Only layers measured on every scenario of the subject are compared, so a layer cannot win by having fewer scenarios measured.</li>
+<li>The layer with the most capability passes, summed over those scenarios, wins. Fail, missing, flaky and error do not count.</li>
+<li>A tie goes to the layer with more conformance passes.</li>
+<li>A tie on both goes to the earlier layer in this order: L0: Native, default settings; L1: Native, all telemetry options on; L2: Instrumentation from the subject&#x27;s vendor; L3: OpenTelemetry project instrumentation; OBI.</li>
+</ol>
+<p>The winner is flagged as a pre-release when a package it adds (for a native layer, the subject itself) has a pre-release version, such as 1.3b0 or 2.0rc1. The verdict covers telemetry only: not overhead, not maintenance, not layers used together. It is computed from the committed results when the page is built.</p>
 </section>
 <section aria-labelledby="scenarios">
 <h2 id="scenarios">Scenarios</h2>
