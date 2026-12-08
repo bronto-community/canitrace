@@ -1,0 +1,81 @@
+# Pydantic AI in Python, calling an OpenAI chat model (ADR-0013). Regenerate the locks from the
+# repository root, L0 first, since the other layers are constrained to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/pydantic-ai-python/L0/requirements.in \
+#     -o subjects/pydantic-ai-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/pydantic-ai-python/L1/requirements.in \
+#     -o subjects/pydantic-ai-python/L1/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/pydantic-ai-python/L2/requirements.in \
+#     -o subjects/pydantic-ai-python/L2/requirements.txt
+#
+# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
+# a test keeps equal to the locks.
+#
+# Layers, researched 2026-12-08 (ADR-0013: chosen by dated research, never from memory):
+# - native: pydantic-ai-slim 2.79.0 with its openai extra (openai 3.65.0), the install its
+#   documentation gives for using one model provider without superfluous packages; pydantic-ai
+#   2.79.0 is the same code with every provider. Pydantic AI has built-in OpenTelemetry
+#   instrumentation on the OpenTelemetry API, off by default and turned on with
+#   Agent.instrument_all(InstrumentationSettings(...)) (L1). Its `version` setting chooses the
+#   format of message content (default 5; 6 is opt-in and changes message roles only); it is not a
+#   semantic conventions version, so no variant is measured.
+#   https://pypi.org/project/pydantic-ai-slim/2.79.0/
+#   https://pydantic.dev/docs/ai/overview/install/#slim-install
+#   https://github.com/pydantic/pydantic-ai
+# - vendor first-class: logfire 6.2.0, Pydantic's OpenTelemetry-based SDK, with
+#   logfire.instrument_pydantic_ai() (L2). Without a token and with send_to_logfire off it sends
+#   nothing to Logfire and exports OTLP/HTTP to OTEL_EXPORTER_OTLP_ENDPOINT with the standard
+#   OpenTelemetry exporters. It requires opentelemetry-sdk <1.46, so this subject's pipeline is
+#   1.45.3 in every layer.
+#   https://pypi.org/project/logfire/6.2.0/  https://github.com/pydantic/logfire
+#   https://pydantic.dev/docs/logfire/
+# - OpenTelemetry community: none. opentelemetry-python-genai and opentelemetry-python-contrib
+#   have no Pydantic AI instrumentation; the framework instruments itself.
+
+schema = "canitrace.subject/1"
+id = "pydantic-ai-python"
+title = "Pydantic AI (Python)"
+language = "python"
+package = { ecosystem = "pypi", name = "pydantic-ai-slim", version = "2.79.0" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+An Agent with an OpenAIChatModel, default settings: instrumentation is off. The driver still \
+sets up the OpenTelemetry SDK with OTLP export, as an application would, so anything Pydantic AI \
+emitted through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/requirements.txt"
+
+[layers.L1]
+description = """\
+Pydantic AI's built-in OpenTelemetry instrumentation turned on for every agent, \
+Agent.instrument_all(InstrumentationSettings(...)) on the providers the driver sets up as in L0. \
+Default settings: message content included, data format version 5."""
+packages = []
+config = {}
+lock = "L1/requirements.txt"
+
+[layers.L2]
+description = """\
+L0 plus Pydantic Logfire, the vendor's OpenTelemetry-based SDK: logfire.configure() and \
+logfire.instrument_pydantic_ai(), default settings. It sends nothing to Logfire and exports \
+OTLP/HTTP to the sandbox's collector; its console output is off."""
+packages = [{ ecosystem = "pypi", name = "logfire", version = "6.2.0" }]
+lock = "L2/requirements.txt"
+
+# Logfire reads its settings from LOGFIRE_* variables. Nothing goes to Logfire (no token is set
+# either); the standard OTLP endpoint from the sandbox wiring is its only destination. The console
+# exporter only prints spans and is off to keep stdout to the driver's report. The service name is
+# the one the driver gives in L0 and L1.
+[layers.L2.config]
+LOGFIRE_CONSOLE = "false"
+LOGFIRE_SEND_TO_LOGFIRE = "false"
+OTEL_SERVICE_NAME = "canitrace-driver"

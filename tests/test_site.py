@@ -125,9 +125,11 @@ def test_tables_are_labelled_for_assistive_technology() -> None:
 
 
 def test_headline_counts_are_computed_from_the_outcomes() -> None:
-    by_place = {(e.layer, e.scenario[0]): e.result for e in load_results(RESULTS)}
-    assert headline(by_place[("L3", "chat.basic")]) == "13/13 capability, 12/12 conformance"
-    assert headline(by_place[("L0", "chat.error")]) == "0/9 capability, 0/8 conformance"
+    by_place = {(e.subject_id, e.layer, e.scenario[0]): e.result for e in load_results(RESULTS)}
+    openai_l3 = by_place[("openai-python", "L3", "chat.basic")]
+    assert headline(openai_l3) == "13/13 capability, 12/12 conformance"
+    openai_l0 = by_place[("openai-python", "L0", "chat.error")]
+    assert headline(openai_l0) == "0/9 capability, 0/8 conformance"
 
 
 def test_not_applicable_is_not_scored(tmp_path: Path) -> None:
@@ -140,7 +142,8 @@ def test_footer_names_every_input(tmp_path: Path) -> None:
     entries = load_results(RESULTS)
     page = render(entries)["subjects/openai-python.html"].decode("utf-8")
     footer = page.split("<footer>", 1)[1]
-    for entry in entries:
+    openai = [e for e in entries if e.subject_id == "openai-python"]
+    for entry in openai:
         assert entry.result_sha256 in footer
         for evidence in entry.result["inputs"]["evidence"]:
             assert evidence in footer
@@ -149,7 +152,7 @@ def test_footer_names_every_input(tmp_path: Path) -> None:
             assert manifest["harness"]["commit"] in footer
             for package in manifest["layer"]["packages"]:
                 assert package["name"] in footer
-    assert entries[0].result["inputs"]["scorer"]["commit"] in footer
+    assert openai[0].result["inputs"]["scorer"]["commit"] in footer
 
 
 # --- determinism ----------------------------------------------------------------------------

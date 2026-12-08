@@ -1,0 +1,80 @@
+# LangChain in Python, calling an OpenAI chat model through langchain-openai (ADR-0013).
+# Regenerate the locks from the repository root, L0 first, since the other layers are constrained
+# to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langchain-python/L0/requirements.in -o subjects/langchain-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langchain-python/L1/requirements.in -o subjects/langchain-python/L1/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langchain-python/L3/requirements.in -o subjects/langchain-python/L3/requirements.txt
+#
+# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
+# a test keeps equal to the locks.
+#
+# Layers, researched 2026-12-08 (ADR-0013: chosen by dated research, never from memory):
+# - native: langchain 1.5.2 with langchain-openai 1.8.8 (langchain-core 1.9.2, openai 3.65.0).
+#   LangChain's own tracing is LangSmith: langsmith 0.16.9 is a dependency of langchain-core and
+#   its tracer is built into langchain-core. Turned on with LANGSMITH_TRACING, it can export
+#   OpenTelemetry instead of sending runs to LangSmith (LANGSMITH_OTEL_ENABLED,
+#   LANGSMITH_OTEL_ONLY), to OTEL_EXPORTER_OTLP_ENDPOINT, using the application's global tracer
+#   provider when there is one. Its otel extra asks only for the OpenTelemetry SDK and OTLP/HTTP
+#   exporter, which every layer has, so it installs nothing: L1, not L2. No LangSmith key is
+#   needed in this mode.
+#   https://pypi.org/project/langchain/1.5.2/  https://pypi.org/project/langchain-openai/1.8.8/
+#   https://pypi.org/project/langsmith/0.16.9/
+#   https://docs.langchain.com/langsmith/trace-with-opentelemetry
+# - vendor first-class: nothing beyond LangSmith, which is native here (above).
+# - OpenTelemetry community: opentelemetry-instrumentation-genai-langchain 1.3b0 with
+#   opentelemetry-util-genai 1.3b0, from https://github.com/open-telemetry/opentelemetry-python-genai
+#   (instrumentation/opentelemetry-instrumentation-genai-langchain). It registers an
+#   opentelemetry_instrumentor entry point, so it runs under opentelemetry-instrument.
+#   https://pypi.org/project/opentelemetry-instrumentation-genai-langchain/1.3b0/
+#   https://pypi.org/project/opentelemetry-util-genai/1.3b0/
+
+schema = "canitrace.subject/1"
+id = "langchain-python"
+title = "LangChain (Python)"
+language = "python"
+package = { ecosystem = "pypi", name = "langchain", version = "1.5.2" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+LangChain's ChatOpenAI with default settings: LangSmith tracing is off. The driver still sets \
+up the OpenTelemetry SDK with OTLP export, as an application would, so anything LangChain \
+emitted through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/requirements.txt"
+
+[layers.L1]
+description = """\
+LangChain's own tracing (LangSmith, built into langchain-core) turned on and exporting \
+OpenTelemetry only, through the application's tracer provider set up as in L0. Nothing is sent \
+to LangSmith and no LangSmith key is set."""
+packages = []
+config = { LANGSMITH_OTEL_ENABLED = "true", LANGSMITH_OTEL_ONLY = "true", LANGSMITH_TRACING = "true" }
+lock = "L1/requirements.txt"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's LangChain instrumentation (opentelemetry-python-genai), run \
+with its documented zero-code launcher, opentelemetry-instrument from opentelemetry-distro, \
+exporting OTLP/HTTP. Default settings; message content capture off, its default."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-langchain", version = "1.3b0" },
+  { ecosystem = "pypi", name = "opentelemetry-util-genai", version = "1.3b0" },
+]
+lock = "L3/requirements.txt"
+
+# The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
+# one the driver gives in L0 and L1. Content capture is set to its default, to make it explicit.
+[layers.L3.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_SERVICE_NAME = "canitrace-driver"

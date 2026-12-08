@@ -23,7 +23,7 @@ Doc = dict[str, Any]
 
 
 def test_catalogue_lists_its_subjects() -> None:
-    assert "openai-python" in subject_ids()
+    assert subject_ids() == ["langchain-python", "openai-python", "pydantic-ai-python"]
 
 
 @pytest.mark.parametrize("subject_id", subject_ids())
@@ -47,6 +47,46 @@ def test_openai_python_entry() -> None:
     l3 = subject.layers["L3"].config
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_langchain_python_entry() -> None:
+    subject = load_subject("langchain-python")
+    assert subject.package == Package("pypi", "langchain", subject.package.version)
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert sorted(subject.layers) == ["L0", "L1", "L3"]
+    assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
+    assert subject.layers["L0"].config == {}
+    # LangSmith's OpenTelemetry export, and only that: nothing goes to LangSmith.
+    assert subject.layers["L1"].config == {
+        "LANGSMITH_OTEL_ENABLED": "true",
+        "LANGSMITH_OTEL_ONLY": "true",
+        "LANGSMITH_TRACING": "true",
+    }
+    # L1 installs nothing: the otel extra resolves to packages L0 already has.
+    l0, l1 = (subject.layers[layer].lock.read_text("utf-8") for layer in ("L0", "L1"))
+    assert l1.split("\n", 2)[2] == l0.split("\n", 2)[2]  # all but the command line
+    names = [p.name for p in subject.layers["L3"].packages]
+    assert names == [
+        "opentelemetry-distro",
+        "opentelemetry-instrumentation-genai-langchain",
+        "opentelemetry-util-genai",
+    ]
+    l3 = subject.layers["L3"].config
+    assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
+    assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_pydantic_ai_python_entry() -> None:
+    subject = load_subject("pydantic-ai-python")
+    assert subject.package == Package("pypi", "pydantic-ai-slim", subject.package.version)
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert sorted(subject.layers) == ["L0", "L1", "L2"]
+    assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
+    assert subject.layers["L0"].config == subject.layers["L1"].config == {}
+    assert [p.name for p in subject.layers["L2"].packages] == ["logfire"]
+    # Logfire exports only to the sandbox's OTLP endpoint.
+    assert subject.layers["L2"].config["LOGFIRE_SEND_TO_LOGFIRE"] == "false"
+    assert not any(name.startswith("LOGFIRE_TOKEN") for name in subject.layers["L2"].config)
 
 
 @pytest.mark.parametrize("subject_id", subject_ids())

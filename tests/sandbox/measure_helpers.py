@@ -1,0 +1,79 @@
+"""Shared by the docker tests that measure catalogue subjects for real (ADR-0013)."""
+
+import json
+import os
+import re
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import canitrace
+from canitrace.catalogue import load_subject
+from canitrace.measure import Measurement, measure
+from canitrace.rubric import load_rubric
+from canitrace.runner.execute import harness_info, run
+
+GOLDEN_DIR = Path(__file__).parent.parent / "fixtures" / "golden" / "measure"
+SCENARIOS = ("chat.basic", "chat.cached", "chat.error")
+VOLATILE = re.compile(
+    r"([tT]imeUnixNano|\.traceId|\.spanId|\.parentSpanId|\[service\.instance\.id\]\.stringValue"
+    r"|dataPoints\[\]\.(sum|min|max|bucketCounts\[\])|dataPoints\[\]\.exemplars\[\]\..+)$"
+)
+"""Fields that may differ between repeats: times, ids, the SDK's random instance id, and the
+values of duration histograms. Anything else that varies is nondeterminism to look into."""
+
+type Measurements = dict[tuple[str, str], Measurement]
+
+
+def format_golden(table: dict[str, dict[str, Any]]) -> str:
+    """One line per check, so a changed outcome is a one-line diff."""
+    layers: list[str] = []
+    for layer, scenarios in sorted(table.items()):
+        blocks: list[str] = []
+        for scenario, checks in sorted(scenarios.items()):
+            rows = ",\n".join(f'      "{c}": {json.dumps(o)}' for c, o in sorted(checks.items()))
+            blocks.append(f'    "{scenario}": {{\n{rows}\n    }}')
+        layers.append(f'  "{layer}": {{\n' + ",\n".join(blocks) + "\n  }")
+    return "{\n" + ",\n".join(layers) + "\n}\n"
+
+
+def measure_cases(
+    subject_id: str, cases: list[tuple[str, str]], out: Path, repeats: int
+) -> Measurements:
+    subject = load_subject(subject_id)
+    harness = harness_info()
+    return {
+        (layer, scenario): measure(
+            subject,
+            layer,
+            scenario,
+            out=out,
+            rubric=load_rubric("1"),
+            scorer_version=canitrace.__version__,
+            scorer_commit=harness.commit,
+            run=partial(run, harness=harness),
+            repeats=repeats,
+        )
+        for layer, scenario in cases
+    }
+
+
+def golden_table(subject_id: str, measurements: Measurements) -> dict[str, Any]:
+    """The subject's golden; rewritten from the measurements if CANITRACE_UPDATE_GOLDEN=1."""
+    golden = GOLDEN_DIR / f"{subject_id}.json"
+    if os.environ.get("CANITRACE_UPDATE_GOLDEN") == "1":
+        table: dict[str, dict[str, Any]] = {}
+        for (layer, scenario), measurement in measurements.items():
+            table.setdefault(layer, {})[scenario] = measurement.summary["outcomes"]
+        golden.write_text(format_golden(table), "utf-8")
+    text = golden.read_text("utf-8")
+    assert text == format_golden(json.loads(text)), "the golden is not in its canonical layout"
+    return json.loads(text)
+
+
+def otlp_sizes(measurement: Measurement) -> list[dict[str, int]]:
+    """Per repeat, the size of each OTLP export by kind."""
+    return [
+        {a["kind"]: a["size_bytes"] for a in o.index["artifacts"] if a["kind"].startswith("otlp-")}
+        for o in measurement.outcomes
+    ]

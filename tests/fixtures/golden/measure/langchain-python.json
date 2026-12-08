@@ -1,0 +1,134 @@
+{
+  "L0": {
+    "chat.basic": {
+      "call.finish_reasons": ["missing", "missing"],
+      "call.operation": ["missing", "missing"],
+      "call.provider": ["missing", "missing"],
+      "call.request_model": ["missing", "missing"],
+      "call.response_id": ["missing", "missing"],
+      "call.response_model": ["missing", "missing"],
+      "metric.operation_duration": ["missing", "missing"],
+      "metric.token_usage": ["missing", "missing"],
+      "span.kind": ["missing", "missing"],
+      "span.name": ["missing", "missing"],
+      "span.single": ["missing", null],
+      "usage.input_tokens": ["missing", "missing"],
+      "usage.output_tokens": ["missing", "missing"]
+    },
+    "chat.cached": {
+      "call.finish_reasons": ["missing", "missing"],
+      "call.operation": ["missing", "missing"],
+      "call.provider": ["missing", "missing"],
+      "call.request_model": ["missing", "missing"],
+      "call.response_id": ["missing", "missing"],
+      "call.response_model": ["missing", "missing"],
+      "metric.operation_duration": ["missing", "missing"],
+      "metric.token_usage": ["missing", "missing"],
+      "span.kind": ["missing", "missing"],
+      "span.name": ["missing", "missing"],
+      "span.single": ["missing", null],
+      "usage.cache_read_input_tokens": ["missing", "missing"],
+      "usage.input_tokens": ["missing", "missing"],
+      "usage.output_tokens": ["missing", "missing"]
+    },
+    "chat.error": {
+      "call.operation": ["missing", "missing"],
+      "call.provider": ["missing", "missing"],
+      "call.request_model": ["missing", "missing"],
+      "error.type": ["missing", "missing"],
+      "metric.operation_duration": ["missing", "missing"],
+      "span.kind": ["missing", "missing"],
+      "span.name": ["missing", "missing"],
+      "span.single": ["missing", null],
+      "span.status_error": ["missing", "missing"]
+    }
+  },
+  "L1": {
+    "chat.basic": {
+      "call.finish_reasons": ["missing", "missing"],
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["fail", "missing"],
+      "call.request_model": ["pass", "pass"],
+      "call.response_id": ["missing", "missing"],
+      "call.response_model": ["missing", "missing"],
+      "metric.operation_duration": ["missing", "missing"],
+      "metric.token_usage": ["missing", "missing"],
+      "span.kind": ["fail", "fail"],
+      "span.name": ["fail", "fail"],
+      "span.single": ["pass", null],
+      "usage.input_tokens": ["pass", "pass"],
+      "usage.output_tokens": ["pass", "pass"]
+    },
+    "chat.cached": {
+      "call.finish_reasons": ["missing", "missing"],
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["fail", "missing"],
+      "call.request_model": ["pass", "pass"],
+      "call.response_id": ["missing", "missing"],
+      "call.response_model": ["missing", "missing"],
+      "metric.operation_duration": ["missing", "missing"],
+      "metric.token_usage": ["missing", "missing"],
+      "span.kind": ["fail", "fail"],
+      "span.name": ["fail", "fail"],
+      "span.single": ["pass", null],
+      "usage.cache_read_input_tokens": ["missing", "missing"],
+      "usage.input_tokens": ["pass", "pass"],
+      "usage.output_tokens": ["pass", "pass"]
+    },
+    "chat.error": {
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["fail", "missing"],
+      "call.request_model": ["pass", "pass"],
+      "error.type": ["missing", "missing"],
+      "metric.operation_duration": ["missing", "missing"],
+      "span.kind": ["fail", "fail"],
+      "span.name": ["fail", "fail"],
+      "span.single": ["pass", null],
+      "span.status_error": ["pass", "pass"]
+    }
+  },
+  "L3": {
+    "chat.basic": {
+      "call.finish_reasons": ["pass", "pass"],
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["pass", "pass"],
+      "call.request_model": ["pass", "pass"],
+      "call.response_id": ["pass", "pass"],
+      "call.response_model": ["pass", "pass"],
+      "metric.operation_duration": ["pass", "pass"],
+      "metric.token_usage": ["pass", "pass"],
+      "span.kind": ["pass", "pass"],
+      "span.name": ["pass", "pass"],
+      "span.single": ["pass", null],
+      "usage.input_tokens": ["pass", "pass"],
+      "usage.output_tokens": ["pass", "pass"]
+    },
+    "chat.cached": {
+      "call.finish_reasons": ["pass", "pass"],
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["pass", "pass"],
+      "call.request_model": ["pass", "pass"],
+      "call.response_id": ["pass", "pass"],
+      "call.response_model": ["pass", "pass"],
+      "metric.operation_duration": ["pass", "pass"],
+      "metric.token_usage": ["pass", "pass"],
+      "span.kind": ["pass", "pass"],
+      "span.name": ["pass", "pass"],
+      "span.single": ["pass", null],
+      "usage.cache_read_input_tokens": ["pass", "pass"],
+      "usage.input_tokens": ["pass", "pass"],
+      "usage.output_tokens": ["pass", "pass"]
+    },
+    "chat.error": {
+      "call.operation": ["pass", "pass"],
+      "call.provider": ["pass", "pass"],
+      "call.request_model": ["pass", "pass"],
+      "error.type": ["pass", "pass"],
+      "metric.operation_duration": ["pass", "pass"],
+      "span.kind": ["pass", "pass"],
+      "span.name": ["pass", "pass"],
+      "span.single": ["pass", null],
+      "span.status_error": ["pass", "pass"]
+    }
+  }
+}
