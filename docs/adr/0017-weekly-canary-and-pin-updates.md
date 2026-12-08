@@ -63,3 +63,11 @@ are updated by hand with the commands in each `subject.toml` until a lock-refres
 - Subject locks still age silently between hand updates; the lock-refresh tool is open work.
 - GitHub disables scheduled workflows after 60 days without repository activity in public
   repositories; the canary then has to be re-enabled.
+
+## Addendum: lock-refresh tool
+
+`tools/refresh_locks.py` now exists (`uv run python -m tools.refresh_locks [--subject ID]
+[--check]`, see ADR-0013). The stance above is unchanged: subject locks are still refreshed by
+hand, a maintainer runs the tool and re-measures; nothing runs it automatically. `--check` exits
+non-zero when a lock would change, so the weekly canary can use it later to report stale locks
+without changing any.
