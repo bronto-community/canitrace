@@ -35,6 +35,16 @@ Real responses, one per scenario, recorded by a maintainer with `tools/record_op
 real API key. Ids, fingerprints, timestamps and generated text are redacted before they are
 written.
 
+To record, put the key in a private file outside the checkout (works from every worktree):
+
+```
+mkdir -p ~/.config/canitrace && touch ~/.config/canitrace/secrets.env && chmod 600 ~/.config/canitrace/secrets.env
+echo 'OPENAI_API_KEY=...' >> ~/.config/canitrace/secrets.env
+uv run python -m tools.record_openai --model <a current chat model>
+```
+
+`$OPENAI_API_KEY` wins if set; `$CANITRACE_SECRETS_FILE` overrides the file location.
+
 - Recorded 2026-12-07 with `gpt-4.1-mini` (answered as `gpt-4.1-mini-2025-04-14`).
 - `chat.cached`: 2816 of 3018 prompt tokens were served from cache, and `prompt_tokens` includes
   them.

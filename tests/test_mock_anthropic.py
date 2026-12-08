@@ -80,7 +80,8 @@ def test_success_body_serves_the_truth(scenario_id: str) -> None:
     assert body["type"] == "message"
     assert body["role"] == "assistant"
     assert body["model"] == truth["response_model"]
-    assert body["content"] == [{"type": "text", "text": CONTENT, "citations": None}]
+    # No citations key: the real API leaves it out when null (ADR-0018).
+    assert body["content"] == [{"type": "text", "text": CONTENT}]
     assert [body["stop_reason"]] == truth["finish_reasons"]
     assert body["stop_sequence"] is None
     usage = body["usage"]

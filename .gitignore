@@ -13,3 +13,8 @@ build/
 
 # Default output of python -m canitrace.site (ADR-0014)
 /site/
+
+# Local secrets (API keys live in ~/.config/canitrace/secrets.env, outside the checkout)
+.env
+.env.*
+secrets.env

@@ -47,7 +47,11 @@ def _error(request: Request, kind: str, message: str) -> bytes:
 
 def _success(truth: Doc) -> bytes:
     """A Message. Anthropic reports input tokens without the cached ones, which the scenario's
-    ``input_tokens`` (the conventions' count) includes, so the cached tokens are taken out."""
+    ``input_tokens`` (the conventions' count) includes, so the cached tokens are taken out.
+
+    The text block has no ``citations`` and usage no ``server_tool_use``: the API reference
+    documents both as "or null", but the real API leaves them out when they are null (responses
+    recorded 2026-12-08, ADR-0018), and the SDK reads an absent one as None."""
     cache_read = truth.get("cache_read_input_tokens", 0)
     cache_creation = 0
     return _dumps(
@@ -56,7 +60,7 @@ def _success(truth: Doc) -> bytes:
             "type": "message",
             "role": "assistant",
             "model": truth["response_model"],
-            "content": [{"type": "text", "text": CONTENT, "citations": None}],
+            "content": [{"type": "text", "text": CONTENT}],
             "stop_reason": truth["finish_reasons"][0],
             "stop_sequence": None,
             "stop_details": None,
@@ -69,7 +73,6 @@ def _success(truth: Doc) -> bytes:
                 "cache_read_input_tokens": cache_read,
                 "cache_creation": {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
                 "output_tokens_details": {"thinking_tokens": 0},
-                "server_tool_use": None,
                 "service_tier": "standard",
                 "inference_geo": "global",
                 "speed": "standard",

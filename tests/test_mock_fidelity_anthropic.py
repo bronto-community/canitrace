@@ -38,6 +38,10 @@ NULLABLE = {
     ".usage.service_tier",
     ".usage.speed",
 }
+# Documented as "or null", but the real API leaves them out when they are null, as the responses
+# recorded 2026-12-08 show; the mock does too. Only the comparison with the documented examples
+# (B) accepts their absence; the comparison with recorded responses (C) stays exact.
+OMITTED_WHEN_NULL = frozenset({".content[].citations", ".usage.server_tool_use"})
 
 
 def _scenario(scenario_id: str) -> dict[str, Any]:
@@ -104,22 +108,31 @@ def test_sdk_request_is_journaled_with_its_identity(tmp_path: Path) -> None:
 # --- B: the API reference's examples ------------------------------------------------------
 
 
-def _same_structure(reply: object, example: object, path: str = "") -> list[str]:
-    """Differences in keys and types; a documented-nullable field may be null on either side."""
+def _same_structure(
+    reply: object, example: object, path: str = "", may_omit: frozenset[str] = frozenset()
+) -> list[str]:
+    """Differences in keys and types; a documented-nullable field may be null on either side,
+    and a field in ``may_omit`` may be absent from the reply."""
     if path in NULLABLE and (reply is None or example is None):
         return []
     if isinstance(example, dict) and isinstance(reply, dict):
         theirs = cast(dict[str, object], example)
         ours = cast(dict[str, object], reply)
-        problems = [f"{path}.{k}: missing" for k in sorted(set(theirs) - set(ours))]
+        problems = [
+            f"{path}.{k}: missing"
+            for k in sorted(set(theirs) - set(ours))
+            if f"{path}.{k}" not in may_omit
+        ]
         problems += [f"{path}.{k}: not documented" for k in sorted(set(ours) - set(theirs))]
         for key in sorted(set(theirs) & set(ours)):
-            problems += _same_structure(ours[key], theirs[key], f"{path}.{key}")
+            problems += _same_structure(ours[key], theirs[key], f"{path}.{key}", may_omit)
         return problems
     if isinstance(example, list) and isinstance(reply, list):
         items = cast(list[object], example)
         return [
-            p for r in cast(list[object], reply) for p in _same_structure(r, items[0], f"{path}[]")
+            p
+            for r in cast(list[object], reply)
+            for p in _same_structure(r, items[0], f"{path}[]", may_omit)
         ]
     reply_type, example_type = type(reply), type(cast(object, example))
     if reply_type is not example_type:
@@ -135,7 +148,7 @@ def _documented(name: str) -> Any:
 def test_reply_has_the_structure_of_the_documented_example(scenario_id: str) -> None:
     reply, _ = respond(_scenario(scenario_id), _request())
     example = _documented("error.json" if reply.status >= 400 else "message.json")
-    assert _same_structure(json.loads(reply.body), example) == []
+    assert _same_structure(json.loads(reply.body), example, may_omit=OMITTED_WHEN_NULL) == []
 
 
 def test_violation_replies_have_the_documented_error_structure() -> None:
@@ -150,7 +163,7 @@ def test_structure_check_catches_a_broken_reply() -> None:
     body = json.loads(reply.body)
     del body["usage"]["cache_read_input_tokens"]
     body["usage"]["output_tokens"] = "7"
-    assert _same_structure(body, _documented("message.json")) == [
+    assert _same_structure(body, _documented("message.json"), may_omit=OMITTED_WHEN_NULL) == [
         ".usage.cache_read_input_tokens: missing",
         ".usage.output_tokens: str, documented int",
     ]
@@ -167,6 +180,10 @@ def test_redact_removes_identifying_and_generated_values() -> None:
     assert redacted["content"][0]["text"] == REDACTED
     assert redacted["usage"] == original["usage"]
     assert original["id"] != redacted["id"], "redact must not change its input"
+    thinking = {"type": "thinking", "thinking": "plan", "signature": "opaque"}
+    assert redact({"content": [thinking]})["content"] == [
+        {"type": "thinking", "thinking": REDACTED, "signature": REDACTED}
+    ]
     error = redact({"type": "error", "error": {"type": "x", "message": "org"}, "request_id": "r"})
     assert error == {
         "type": "error",
