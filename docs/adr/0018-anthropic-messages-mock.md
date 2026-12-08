@@ -100,3 +100,17 @@ Streaming is not scripted for OpenAI either, so it is not added here.
 - Equivalents are a judgement encoded in the scenario documents; each one must be justified by
   the conventions, as here.
 - Fidelity C for Anthropic is outstanding until a maintainer records responses.
+
+## Amendment, 2026-12-08: what the recorded responses showed
+
+Responses recorded from `claude-haiku-5-5` (fidelity C, `tests/fixtures/anthropic/recorded/`)
+differ from the API reference's example in one way: a text block has no `citations` key and
+`usage` no `server_tool_use` key when they are null; the reference documents both as "or null"
+and its example carries them. The mock follows the real API and leaves both out; `anthropic`
+2.18.0 reads an absent one as None. Fidelity B accepts their absence and nothing else; C stays
+exact.
+
+The chat.cached recording turns thinking off (`thinking: {"type": "disabled"}`). Its long cached
+system prompt is the recorder's, not the subject's, and a model that thinks by default spent all
+of the subject's `max_tokens` thinking about it. The subject's own request (chat.basic's) got a
+plain text reply, which is the structure the mock serves.

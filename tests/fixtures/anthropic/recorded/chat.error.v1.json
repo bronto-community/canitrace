@@ -1,0 +1,17 @@
+{
+  "body": {
+    "error": {
+      "message": "REDACTED",
+      "type": "not_found_error"
+    },
+    "request_id": "req_REDACTED",
+    "type": "error"
+  },
+  "request": {
+    "message_count": 1,
+    "model": "canitrace-model-that-does-not-exist"
+  },
+  "scenario": "chat.error",
+  "status": 404,
+  "version": 1
+}

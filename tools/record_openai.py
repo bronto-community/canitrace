@@ -4,7 +4,10 @@ A maintainer runs this by hand with a real API key; CI never does. For each scen
 request of the scenario's shape to the real API and writes the response, redacted, to
 ``tests/fixtures/openai/recorded/<scenario>.v<version>.json``.
 
-    OPENAI_API_KEY=... uv run python tools/record_openai.py --model <a current chat model>
+    uv run python -m tools.record_openai --model <a current chat model>
+
+The key comes from $OPENAI_API_KEY or, if unset, from ~/.config/canitrace/secrets.env
+(or $CANITRACE_SECRETS_FILE); see tools/secrets_file.py. That file must be chmod 600.
 
 Redaction replaces the response id, system fingerprint, ``created`` timestamp, generated text
 (content and refusal) and error messages (which can name an organisation). Response headers are
@@ -24,13 +27,14 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import os
 import sys
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, cast
+
+from tools import secrets_file
 
 Doc = dict[str, Any]
 
@@ -114,9 +118,16 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     args = parser.parse_args(argv)
-    api_key = os.environ.get("OPENAI_API_KEY")
+    try:
+        api_key = secrets_file.api_key("OPENAI_API_KEY")
+    except secrets_file.SecretsFileError as exc:
+        print(f"record_openai: {exc}", file=sys.stderr)
+        return 2
     if not api_key:
-        print("record_openai: set OPENAI_API_KEY", file=sys.stderr)
+        print(
+            f"record_openai: set OPENAI_API_KEY or add it to {secrets_file.secrets_path()}",
+            file=sys.stderr,
+        )
         return 2
     args.out.mkdir(parents=True, exist_ok=True)
     for scenario_id, version in SCENARIOS:
