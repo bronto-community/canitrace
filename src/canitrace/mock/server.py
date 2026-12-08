@@ -14,18 +14,26 @@ from io import BufferedIOBase
 from typing import Any, BinaryIO, cast, override
 from urllib.parse import urlsplit
 
-from canitrace.mock import anthropic_messages, openai_chat
+from canitrace.mock import anthropic_messages, bedrock_converse, openai_chat
 from canitrace.mock.openai_chat import MAX_BODY_BYTES, Reply, Request, journal_line
 
 Doc = dict[str, Any]
 
 type Respond = Callable[[Doc, Request], tuple[Reply, Doc]]
+type Served = Callable[[str, str], bool]
 
-PROTOCOLS: dict[str, tuple[tuple[str, str], Respond]] = {
-    openai_chat.API: (openai_chat.ROUTE, openai_chat.respond),
-    anthropic_messages.API: (anthropic_messages.ROUTE, anthropic_messages.respond),
+
+def _route(route: tuple[str, str]) -> Served:
+    return lambda method, path: (method, path) == route
+
+
+PROTOCOLS: dict[str, tuple[Served, Respond]] = {
+    openai_chat.API: (_route(openai_chat.ROUTE), openai_chat.respond),
+    anthropic_messages.API: (_route(anthropic_messages.ROUTE), anthropic_messages.respond),
+    bedrock_converse.API: (bedrock_converse.served, bedrock_converse.respond),
 }
-"""Each API the mock speaks: the one route it serves and its pure core (ADR-0011, ADR-0018)."""
+"""Each API the mock speaks: which requests are for its one operation, and its pure core
+(ADR-0011, ADR-0018). Bedrock's route has the model in its path (ADR-0022)."""
 
 SOCKET_TIMEOUT_SECONDS = 10
 
@@ -49,7 +57,7 @@ class MockServer(ThreadingHTTPServer):
         if scenario.get("api") not in PROTOCOLS:
             raise ValueError(f"the mock does not speak {scenario.get('api')!r}")
         self.scenario = scenario
-        self._route, self._respond = PROTOCOLS[scenario["api"]]
+        self._served, self._respond = PROTOCOLS[scenario["api"]]
         self.journal = journal
         self._lock = threading.Lock()
         self._seq = 0
@@ -61,7 +69,7 @@ class MockServer(ThreadingHTTPServer):
     @property
     def url(self) -> str:
         """Base URL of the server, without a path. OpenAI clients take ``url + "/v1"``,
-        Anthropic clients the URL itself."""
+        Anthropic and Bedrock clients the URL itself."""
         host, port = self.server_address[:2]
         host = str(host)
         return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
@@ -106,7 +114,7 @@ class MockServer(ThreadingHTTPServer):
             if self._closed:
                 return None
             self._seq += 1
-            if (method, path) == self._route:
+            if self._served(method, path):
                 self._calls += 1
             request = Request(self._seq, method, path, headers, body, self._calls)
             reply, entry = self._respond(self.scenario, request)

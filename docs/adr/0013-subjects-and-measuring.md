@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
-  anthropic-python)
+  anthropic-python; bedrock-python)
 
 ## Context
 
@@ -167,6 +167,16 @@ Sources: the PyPI pages of `anthropic`, `opentelemetry-instrumentation-genai-ant
 `anthropic/_utils/_logs.py`, the instrumentation's README), github.com/anthropics/anthropic-sdk-python
 and github.com/open-telemetry/opentelemetry-python-genai. `opentelemetry-instrumentation-anthropic`
 (OpenLLMetry, 0.63.1) is third-party (L4) and not measured.
+
+For bedrock-python the research is dated 2026-12-08. The subject is `boto3` 1.44.20
+(2026-12-07), the AWS SDK for Python, calling Amazon Bedrock Runtime's Converse API with
+`amazon.nova-micro-v1:0`, which the mock speaks for it (ADR-0022). boto3 has no telemetry and no
+telemetry option, so it has L0 and no L1. AWS's `aws-opentelemetry-distro` 0.24.0 is a
+distribution of the OpenTelemetry project's packages, not instrumentation of its own, so there is
+no L2. L3 is `opentelemetry-instrumentation-genai-bedrock` 1.3b0 from opentelemetry-python-genai;
+the project's other Bedrock instrumentation, the extension in `opentelemetry-instrumentation-botocore`
+0.67b1, is what the zero-code bundle installs and is measured as L3-auto. ADR-0022 has the
+reasoning and the sources.
 
 **L4 known, not measured.** Third-party instrumentation exists for both frameworks, from
 observability projects and vendors other than the frameworks' own. ADR-0009 lists L4 in the

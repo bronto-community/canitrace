@@ -1,4 +1,5 @@
-"""One scenario, several provider APIs: documents, truth, wiring and scoring (ADR-0018)."""
+"""One scenario, several provider APIs: documents, truth, wiring and scoring (ADR-0018,
+ADR-0022)."""
 
 import json
 from pathlib import Path
@@ -15,10 +16,18 @@ from canitrace.rubric import (
     scenario_apis,
     scenario_file,
     scenario_versions,
+    unreported_keys,
 )
 from canitrace.runner.evidence import scenario_document
-from canitrace.runner.plan import DUMMY_API_KEY, RESERVED_ENV, make_plan, subject_env
-from canitrace.scoring import Repeat, score, true_values
+from canitrace.runner.plan import (
+    AWS_REGION,
+    DUMMY_API_KEY,
+    DUMMY_AWS_ACCESS_KEY_ID,
+    RESERVED_ENV,
+    make_plan,
+    subject_env,
+)
+from canitrace.scoring import Repeat, ScoringError, score, true_values
 from canitrace.site.pages import expected
 from tests import otlp_build as b
 from tests.runner_helpers import make_inputs, make_spec
@@ -26,14 +35,15 @@ from tests.test_scoring import COMMIT, RUBRIC, evidence_index, manifest
 
 Doc = dict[str, Any]
 ANTHROPIC = "anthropic.messages"
+BEDROCK = "aws.bedrock.converse"
 
 # --- documents ----------------------------------------------------------------------------
 
 
 def test_every_scenario_has_a_document_for_each_api() -> None:
     for scenario_id, version in scenario_versions().items():
-        assert scenario_apis(scenario_id, version) == [ANTHROPIC, DEFAULT_API]
-        for api in (ANTHROPIC, DEFAULT_API):
+        assert scenario_apis(scenario_id, version) == [ANTHROPIC, BEDROCK, DEFAULT_API]
+        for api in (ANTHROPIC, BEDROCK, DEFAULT_API):
             document = load_scenario(scenario_id, version, api)
             assert (document["id"], document["version"], document["api"]) == (
                 scenario_id,
@@ -86,6 +96,36 @@ def test_anthropic_truth_follows_the_conventions() -> None:
     assert true_values(load_scenario("chat.cached", 1)["truth"], "finish_reasons") == [["stop"]]
 
 
+def test_bedrock_truth_follows_the_conventions() -> None:
+    cached = load_scenario("chat.cached", 1, BEDROCK)["truth"]
+    # semconv 1.41.0: gen_ai.usage.input_tokens includes cached tokens; Bedrock's inputTokens
+    # leaves them out (the mock serves 30), its cacheReadInputTokens has them.
+    assert (cached["input_tokens"], cached["cache_read_input_tokens"]) == (1310, 1280)
+    assert cached["provider"] == "aws.bedrock"
+    assert true_values(cached, "finish_reasons") == [["end_turn"], ["stop"]]
+    # Converse has no response id and does not name the model that answered.
+    assert unreported_keys(cached) == {"response_id", "response_model"}
+    assert not {"response_id", "response_model"} & set(cached)
+
+
+def test_a_truth_key_cannot_be_both_given_and_unreported(tmp_path: Path) -> None:
+    import canitrace.rubric
+
+    document = dict(load_scenario("chat.basic", 1, BEDROCK))
+    document["truth"] = {**document["truth"], "response_id": "x"}
+    resource = tmp_path / scenario_file("chat.basic", 1, BEDROCK)
+    resource.write_text(json.dumps(document), "utf-8")
+    original = canitrace.rubric.files
+    canitrace.rubric.load_scenario.cache_clear()
+    try:
+        canitrace.rubric.files = lambda _package: tmp_path  # type: ignore[assignment]
+        with pytest.raises(DocumentError, match="both given and unreported"):
+            load_scenario("chat.basic", 1, BEDROCK)
+    finally:
+        canitrace.rubric.files = original
+        canitrace.rubric.load_scenario.cache_clear()
+
+
 @pytest.mark.parametrize("api", ["other.api", DEFAULT_API])
 def test_manifest_scenario_names_only_a_non_default_api(api: str) -> None:
     document = json.loads(
@@ -106,6 +146,23 @@ def test_anthropic_wiring() -> None:
     assert "OPENAI_BASE_URL" not in env
     assert env["CANITRACE_REQUEST_MODEL"] == "mock-chat"
     assert {"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"} <= RESERVED_ENV
+
+
+def test_bedrock_wiring() -> None:
+    env = dict(subject_env(make_spec(scenario_api=BEDROCK)))
+    assert env["AWS_ENDPOINT_URL_BEDROCK_RUNTIME"] == "http://mock:8080"
+    assert env["AWS_ACCESS_KEY_ID"] == DUMMY_AWS_ACCESS_KEY_ID
+    assert env["AWS_DEFAULT_REGION"] == AWS_REGION == "us-east-1"
+    assert "AWS_SECRET_ACCESS_KEY" in env
+    assert not {"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"} & set(env)
+    assert env["CANITRACE_REQUEST_MODEL"] == "amazon.nova-micro-v1:0"
+    wiring = {
+        "AWS_ACCESS_KEY_ID",
+        "AWS_DEFAULT_REGION",
+        "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_SECRET_ACCESS_KEY",
+    }
+    assert wiring <= RESERVED_ENV
 
 
 def test_openai_wiring_is_unchanged() -> None:
@@ -189,6 +246,47 @@ def test_openai_provider_fails_an_anthropic_run() -> None:
     assert _outcome(result, "call.provider") == ("fail", "fail")
 
 
+def _bedrock_repeat(attributes: dict[str, object]) -> list[Repeat]:
+    run = manifest("chat.basic", 0, 1)
+    run["scenario"]["api"] = BEDROCK
+    traces = b.traces(b.span("chat amazon.nova-micro-v1:0", attributes))
+    return [Repeat.from_otlp(run, evidence_index(run, traces, b""), traces, b"")]
+
+
+_BEDROCK_SPAN: dict[str, object] = {
+    "gen_ai.operation.name": "chat",
+    "gen_ai.provider.name": "aws.bedrock",
+    "gen_ai.request.model": "amazon.nova-micro-v1:0",
+    "gen_ai.response.finish_reasons": ["stop"],
+}
+
+
+def test_checks_on_unreported_values_are_scored_not_applicable_when_declared() -> None:
+    declared = frozenset({"call.response_id", "call.response_model"})
+    result = score(
+        _bedrock_repeat(_BEDROCK_SPAN),
+        rubric=RUBRIC,
+        scorer_version="0.0.0",
+        scorer_commit=COMMIT,
+        not_applicable=declared,
+    )
+    assert _outcome(result, "call.response_id") == ("not_applicable", "not_applicable")
+    assert _outcome(result, "call.response_model") == ("not_applicable", "not_applicable")
+    assert _outcome(result, "call.finish_reasons") == ("pass", "pass")
+    assert _outcome(result, "span.name") == ("pass", "pass")
+
+
+def test_scoring_refuses_unreported_values_not_declared_not_applicable() -> None:
+    with pytest.raises(ScoringError, match=r"call\.response_id: the API does not report"):
+        score(
+            _bedrock_repeat(_BEDROCK_SPAN),
+            rubric=RUBRIC,
+            scorer_version="0.0.0",
+            scorer_commit=COMMIT,
+            not_applicable=frozenset({"call.response_model"}),
+        )
+
+
 # --- the site -----------------------------------------------------------------------------
 
 
@@ -198,3 +296,12 @@ def test_site_shows_the_apis_truth_and_its_equivalents() -> None:
     assert expected(check, ("chat.basic", 1), ANTHROPIC) == (
         'gen_ai.response.finish_reasons = ["end_turn"] or ["stop"]'
     )
+
+
+def test_site_says_what_the_api_does_not_report() -> None:
+    check = next(c for c in RUBRIC["checks"] if c["id"] == "call.response_model")
+    assert expected(check, ("chat.basic", 1), BEDROCK) == (
+        "nothing: the API does not report response_model"
+    )
+    name = next(c for c in RUBRIC["checks"] if c["id"] == "span.name")
+    assert expected(name, ("chat.basic", 1), BEDROCK) == "name chat amazon.nova-micro-v1:0"

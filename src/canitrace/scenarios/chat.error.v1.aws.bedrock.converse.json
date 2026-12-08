@@ -1,0 +1,14 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.error",
+  "version": 1,
+  "api": "aws.bedrock.converse",
+  "description": "One chat completion that the provider rejects with HTTP 429, with retries turned off.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "aws.bedrock",
+    "request_model": "amazon.nova-micro-v1:0",
+    "error": true
+  }
+}

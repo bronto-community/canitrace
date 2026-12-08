@@ -14,7 +14,14 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from canitrace.results import Entry
-from canitrace.rubric import DEFAULT_API, load_rubric, load_scenario, manifest_api
+from canitrace.rubric import (
+    DEFAULT_API,
+    load_rubric,
+    load_scenario,
+    manifest_api,
+    truth_keys,
+    unreported_keys,
+)
 from canitrace.site.verdict import LAYER_PREFERENCE, Standing, Verdict, passes, verdict
 
 Doc = dict[str, Any]
@@ -234,6 +241,9 @@ def expected(check: Doc, scenario: Scenario, api: str = DEFAULT_API) -> str:
     expect = probe["expect"]
     known = truth(scenario, api)
     kind = probe["type"]
+    unreported = sorted(truth_keys(check) & unreported_keys(known))
+    if unreported:
+        return f"nothing: the API does not report {', '.join(unreported)}"
     if kind == "span_attribute":
         if "truth" in expect:
             key = expect["truth"]

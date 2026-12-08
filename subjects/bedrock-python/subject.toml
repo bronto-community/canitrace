@@ -1,0 +1,151 @@
+# The AWS SDK for Python (boto3) calling Amazon Bedrock Runtime's Converse API, which the mock
+# speaks for it (ADR-0022). Regenerate the locks from the repository root, L0 first, since the
+# other layers are constrained to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/bedrock-python/L0/requirements.in -o subjects/bedrock-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/bedrock-python/L3/requirements.in -o subjects/bedrock-python/L3/requirements.txt
+#
+# L3-auto's requirements.in is generated, not written (ADR-0019); regenerate it first, then its lock:
+#
+#   uv run python tools/bootstrap_requirements.py bedrock-python
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/bedrock-python/L3-auto/requirements.in -o subjects/bedrock-python/L3-auto/requirements.txt
+#
+# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
+# a test keeps equal to the locks.
+#
+# Layers, researched 2026-12-08 (ADR-0013: chosen by dated research, never from memory):
+# - native: boto3 1.44.20 and botocore 1.44.20 (2026-12-07) have no OpenTelemetry support and no
+#   telemetry setting. Their only diagnostic output is standard library logging, which an
+#   application turns on in code (boto3.set_stream_logger); there is no environment variable or
+#   client option for it, so there is nothing to turn on in an L1. Hence L0 only, which emits
+#   nothing. https://pypi.org/project/boto3/1.44.20/  https://github.com/boto/boto3
+# - vendor first-class: none measured. AWS's aws-opentelemetry-distro 0.24.0 (2026-11-21, Beta)
+#   is a distribution of the OpenTelemetry project's packages: its Bedrock GenAI telemetry is
+#   opentelemetry-instrumentation-botocore, which it pins at 0.66b2 (the release L3-auto measures
+#   at 0.67b1). Its own Bedrock patches (amazon/opentelemetry/distro/patches/_bedrock_patches.py)
+#   add only aws.bedrock.* attributes for agents, knowledge bases and guardrails, nothing for
+#   Converse. It also pins the OpenTelemetry SDK at 1.45.2 and defaults to X-Ray propagation and
+#   ids. ADR-0022 has the reasoning; it is not an instrumentation package of AWS's own (L2).
+#   https://pypi.org/project/aws-opentelemetry-distro/0.24.0/ (the wheel's metadata and source)
+#   https://github.com/aws-observability/aws-otel-python-instrumentation
+# - OpenTelemetry community: two packages of the OpenTelemetry project instrument Bedrock.
+#   L3 is opentelemetry-instrumentation-genai-bedrock 1.3b0 (2026-10-23, Beta) with
+#   opentelemetry-util-genai 1.3b0, from opentelemetry-python-genai, where the project's GenAI
+#   instrumentations now live: Converse, ConverseStream, InvokeModel (and streaming),
+#   embeddings, agents and knowledge bases, by wrapping botocore's BaseClient._make_api_call,
+#   with an opentelemetry_instrumentor entry point (bedrock) for opentelemetry-instrument.
+#   https://pypi.org/project/opentelemetry-instrumentation-genai-bedrock/1.3b0/
+#   https://github.com/open-telemetry/opentelemetry-python-genai
+#   (instrumentation/opentelemetry-instrumentation-genai-bedrock)
+#   The other, opentelemetry-instrumentation-botocore 0.67b1 (2026-12-04) from
+#   opentelemetry-python-contrib, has a Bedrock extension (Converse, ConverseStream, InvokeModel
+#   for Titan, Nova and Claude) inside its general AWS SDK instrumentation. It is what
+#   opentelemetry-bootstrap installs for botocore, so L3-auto measures it (ADR-0022).
+#   https://pypi.org/project/opentelemetry-instrumentation-botocore/0.67b1/
+#
+# L3-auto, researched 2026-12-08 (ADR-0019): the OpenTelemetry project's zero-code bundle as its
+# documentation installs it (pip install opentelemetry-distro opentelemetry-exporter-otlp;
+# opentelemetry-bootstrap -a install), nothing added by hand. opentelemetry-distro 0.67b1 is the
+# release paired with L0's OpenTelemetry SDK. Its table maps botocore to
+# opentelemetry-instrumentation-botocore, so the bundle has Bedrock instrumentation.
+#   https://opentelemetry.io/docs/zero-code/python/
+#   https://pypi.org/project/opentelemetry-distro/0.67b1/
+#
+# OBI, researched 2026-12-08 (ADR-0021, ADR-0022): OpenTelemetry eBPF Instrumentation v1.0.0
+# (2026-10-30) as a privileged sidecar next to the unchanged L0 image. It recognises Bedrock by
+# the X-Amzn-Bedrock-Input-Token-Count response header (InvokeModel's) or a
+# bedrock-runtime.*.amazonaws.com host, neither of which a Converse call to the mock has (nor,
+# for the header, a Converse call to the real API), so it is expected to see only HTTP.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+#   (pkg/ebpf/common/http/bedrock.go; pkg/config/payload_extraction.go)
+#   https://hub.docker.com/r/otel/ebpf-instrument
+
+schema = "canitrace.subject/1"
+id = "bedrock-python"
+title = "Amazon Bedrock via the AWS SDK for Python (boto3)"
+language = "python"
+package = { ecosystem = "pypi", name = "boto3", version = "1.44.20" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+api = "aws.bedrock.converse"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+
+[[not_applicable]]
+check = "call.response_id"
+reason = "Bedrock's Converse response has no response id (only the request id of every AWS call), so no telemetry can carry one."
+
+[[not_applicable]]
+check = "call.response_model"
+reason = "Bedrock's Converse response does not name the model that answered, so no telemetry can carry it."
+
+[layers.L0]
+description = """\
+boto3 with default settings. It has no telemetry of its own. The driver sets up the \
+OpenTelemetry SDK with OTLP export, as an application would, so anything boto3 emitted through \
+the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/requirements.txt"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's Amazon Bedrock instrumentation \
+(opentelemetry-python-genai), run zero-code under opentelemetry-instrument, exporting \
+OTLP/HTTP. Default settings, content capture off."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-bedrock", version = "1.3b0" },
+]
+lock = "L3/requirements.txt"
+
+# The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
+# one the driver gives in L0. Content capture is set to its default, to make it explicit.
+[layers.L3.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle exactly as shipped: L0 plus opentelemetry-distro, \
+the OTLP exporter and every instrumentation opentelemetry-bootstrap lists for it, botocore's \
+with its Bedrock extension among them, run under opentelemetry-instrument, exporting OTLP/HTTP."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.46.1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-boto3sqs", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-botocore", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-exceptions", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-grpc", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-logging", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-requests", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-sqlite3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-threading", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
+]
+lock = "L3-auto/requirements.txt"
+
+# The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
+# OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+boto3 as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
+HTTP payload extraction for OpenAI, Anthropic and Bedrock on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/requirements.txt"

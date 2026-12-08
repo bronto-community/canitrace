@@ -182,7 +182,11 @@ def test_obi_config() -> None:
     assert config["discovery"]["min_process_age"] == "0s"
     assert config["ebpf"]["buffer_sizes"]["http"] > 0
     genai = config["ebpf"]["payload_extraction"]["http"]["genai"]
-    assert genai == {"openai": {"enabled": True}, "anthropic": {"enabled": True}}
+    assert genai == {
+        "openai": {"enabled": True},
+        "anthropic": {"enabled": True},
+        "bedrock": {"enabled": True},
+    }
     for signal_ in ("otel_traces_export", "otel_metrics_export"):
         assert config[signal_]["endpoint"] == "http://collector:4318"
         assert config[signal_]["protocol"] == "http/protobuf"

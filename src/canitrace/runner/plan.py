@@ -23,6 +23,10 @@ OTLP_GRPC_PORT = 4317
 HEALTH_PORT = 13133
 DUMMY_API_KEY = "sk-canitrace-dummy-key-not-a-secret"
 """Deliberately fake: the mock ignores it and never journals it."""
+DUMMY_AWS_ACCESS_KEY_ID = "AKIDCANITRACEDUMMY"
+DUMMY_AWS_SECRET_ACCESS_KEY = "canitrace-dummy-secret-not-a-secret"  # noqa: S105 (fake)
+"""Deliberately fake AWS credentials: the SDK signs with them, the mock checks no signature."""
+AWS_REGION = "us-east-1"
 
 EVIDENCE_DIR = "/evidence"
 SRC_DIR = "/opt/canitrace/src"
@@ -43,6 +47,10 @@ RESERVED_ENV = frozenset(
     {
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_BASE_URL",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_DEFAULT_REGION",
+        "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_SECRET_ACCESS_KEY",
         "HOME",
         "OPENAI_API_KEY",
         "OPENAI_BASE_URL",
@@ -229,7 +237,17 @@ def _provider_wiring(api: str) -> list[tuple[str, str]]:
     """Where the subject's provider SDK finds the mock, by its own environment variables.
 
     The OpenAI SDK appends paths to a base URL ending in /v1, the Anthropic SDK to the bare host.
+    The AWS SDKs read a per-service endpoint (``AWS_ENDPOINT_URL_<SERVICE>``), credentials and a
+    region from the environment; they sign every request (SigV4), which the mock does not check
+    (ADR-0022).
     """
+    if api == "aws.bedrock.converse":
+        return [
+            ("AWS_ACCESS_KEY_ID", DUMMY_AWS_ACCESS_KEY_ID),
+            ("AWS_DEFAULT_REGION", AWS_REGION),
+            ("AWS_ENDPOINT_URL_BEDROCK_RUNTIME", f"http://mock:{MOCK_PORT}"),
+            ("AWS_SECRET_ACCESS_KEY", DUMMY_AWS_SECRET_ACCESS_KEY),
+        ]
     if api == "anthropic.messages":
         return [
             ("ANTHROPIC_API_KEY", DUMMY_API_KEY),
