@@ -62,6 +62,12 @@ wheel of each pinned version, so the same file installs on linux/amd64 (CI) and 
 A test keeps each lock in step with its `requirements.in` and requires hashes. The image digest
 and the lock's SHA-256 go into every run manifest, as the runner already does.
 
+*Addendum (lock refresh).* `uv run python -m tools.refresh_locks [--subject ID] [--check]`
+regenerates every lock with the command recorded in its own header plus `--upgrade` (L0 first,
+L3-auto's `requirements.in` regenerated through Docker first), prints the package changes per
+subject (pre-release and major bumps flagged) and, without `--check`, writes them. Direct pins in
+`requirements.in` stay: only what they pull in moves. A changed lock needs a re-measure.
+
 ### Choosing what each layer installs
 
 What a layer installs is chosen by dated research into what exists for the subject on that date,
