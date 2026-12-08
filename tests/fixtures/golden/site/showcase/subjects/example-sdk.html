@@ -55,6 +55,21 @@ footer{border-top:1px solid var(--line);margin-top:3rem;padding-bottom:2rem;font
 details{margin:.5rem 0}
 summary{cursor:pointer}
 @media (max-width:40rem){dl.facts{grid-template-columns:1fr}dl.facts dd{margin-left:1rem}}
+.verdict h2{color:#0f4d1d}
+.win{font-weight:700;border-bottom:3px solid #2e8540}
+.sc{display:inline-block;padding:0 .35rem;border-radius:.25rem;font-weight:600}
+.sc-none{background:#eee;color:#333}
+.sc-0{background:hsl(0 70% 86%);color:hsl(0 80% 14%);box-shadow:inset 0 0 0 1px hsl(0 45% 55%)}
+.sc-1{background:hsl(12 70% 86%);color:hsl(12 80% 14%);box-shadow:inset 0 0 0 1px hsl(12 45% 55%)}
+.sc-2{background:hsl(24 70% 86%);color:hsl(24 80% 14%);box-shadow:inset 0 0 0 1px hsl(24 45% 55%)}
+.sc-3{background:hsl(36 70% 86%);color:hsl(36 80% 14%);box-shadow:inset 0 0 0 1px hsl(36 45% 55%)}
+.sc-4{background:hsl(48 70% 86%);color:hsl(48 80% 14%);box-shadow:inset 0 0 0 1px hsl(48 45% 55%)}
+.sc-5{background:hsl(60 70% 86%);color:hsl(60 80% 14%);box-shadow:inset 0 0 0 1px hsl(60 45% 55%)}
+.sc-6{background:hsl(72 70% 86%);color:hsl(72 80% 14%);box-shadow:inset 0 0 0 1px hsl(72 45% 55%)}
+.sc-7{background:hsl(84 70% 86%);color:hsl(84 80% 14%);box-shadow:inset 0 0 0 1px hsl(84 45% 55%)}
+.sc-8{background:hsl(96 70% 86%);color:hsl(96 80% 14%);box-shadow:inset 0 0 0 1px hsl(96 45% 55%)}
+.sc-9{background:hsl(108 70% 86%);color:hsl(108 80% 14%);box-shadow:inset 0 0 0 1px hsl(108 45% 55%)}
+.sc-10{background:hsl(120 70% 86%);color:hsl(120 80% 14%);box-shadow:inset 0 0 0 1px hsl(120 45% 55%)}
 </style>
 </head>
 <body>
@@ -65,8 +80,8 @@ summary{cursor:pointer}
 <p class="notice"><strong>Pre-alpha.</strong> These results come from a harness that is still being built. Nothing here should be cited.</p>
 <section class="verdict" aria-labelledby="verdict">
 <h2 id="verdict">Verdict: the layer with the best telemetry</h2>
-<p><strong><a href="#L2">L2: Instrumentation from the subject&#x27;s vendor</a></strong>, adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-openai</code> 1.3b0 (pypi).</p>
-<dl class="facts"><dt>L2 (verdict)</dt><dd>9/12 capability, 8/11 conformance</dd><dt>Runner-up</dt><dd>none: no other layer compared</dd></dl>
+<p><strong><a class="win" href="#L2">L2: Instrumentation from the subject&#x27;s vendor</a></strong>, adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-openai</code> 1.3b0 (pypi).</p>
+<dl class="facts"><dt>L2 (verdict)</dt><dd><span class="sc sc-8" title="9 of 12 capability checks pass">9/12</span> capability, <span class="sc sc-7" title="8 of 11 conformance checks pass">8/11</span> conformance</dd><dt>Runner-up</dt><dd>none: no other layer compared</dd></dl>
 <p>The only layer compared. Summed over chat.basic v1.</p>
 <p><strong>Pre-release.</strong> <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-openai</code> 1.3b0 (pypi): expect changes between releases.</p>
 <p>Telemetry only: the verdict says nothing about overhead, maintenance, or combining layers. <a href="#verdict-method">How this is chosen</a>.</p>
@@ -96,7 +111,7 @@ summary{cursor:pointer}
 <section aria-labelledby="L2">
 <h2 id="L2">L2: Instrumentation from the subject&#x27;s vendor</h2>
 <p>Adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-openai</code> 1.3b0 (pypi).</p>
-<ul aria-label="Passing checks at L2"><li><strong>chat.basic v1</strong>: 9/12 capability, 8/11 conformance</li></ul>
+<ul aria-label="Passing checks at L2"><li><strong>chat.basic v1</strong>: <span class="sc sc-8" title="9 of 12 capability checks pass">9/12</span> capability, <span class="sc sc-7" title="8 of 11 conformance checks pass">8/11</span> conformance</li></ul>
 <div class="scroll" role="region" aria-labelledby="L2-caption" tabindex="0">
 <table>
 <caption id="L2-caption">Checks at L2 by scenario. Each cell shows capability, then conformance, and links to the detail.</caption>

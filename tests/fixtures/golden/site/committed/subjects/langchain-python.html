@@ -55,6 +55,21 @@ footer{border-top:1px solid var(--line);margin-top:3rem;padding-bottom:2rem;font
 details{margin:.5rem 0}
 summary{cursor:pointer}
 @media (max-width:40rem){dl.facts{grid-template-columns:1fr}dl.facts dd{margin-left:1rem}}
+.verdict h2{color:#0f4d1d}
+.win{font-weight:700;border-bottom:3px solid #2e8540}
+.sc{display:inline-block;padding:0 .35rem;border-radius:.25rem;font-weight:600}
+.sc-none{background:#eee;color:#333}
+.sc-0{background:hsl(0 70% 86%);color:hsl(0 80% 14%);box-shadow:inset 0 0 0 1px hsl(0 45% 55%)}
+.sc-1{background:hsl(12 70% 86%);color:hsl(12 80% 14%);box-shadow:inset 0 0 0 1px hsl(12 45% 55%)}
+.sc-2{background:hsl(24 70% 86%);color:hsl(24 80% 14%);box-shadow:inset 0 0 0 1px hsl(24 45% 55%)}
+.sc-3{background:hsl(36 70% 86%);color:hsl(36 80% 14%);box-shadow:inset 0 0 0 1px hsl(36 45% 55%)}
+.sc-4{background:hsl(48 70% 86%);color:hsl(48 80% 14%);box-shadow:inset 0 0 0 1px hsl(48 45% 55%)}
+.sc-5{background:hsl(60 70% 86%);color:hsl(60 80% 14%);box-shadow:inset 0 0 0 1px hsl(60 45% 55%)}
+.sc-6{background:hsl(72 70% 86%);color:hsl(72 80% 14%);box-shadow:inset 0 0 0 1px hsl(72 45% 55%)}
+.sc-7{background:hsl(84 70% 86%);color:hsl(84 80% 14%);box-shadow:inset 0 0 0 1px hsl(84 45% 55%)}
+.sc-8{background:hsl(96 70% 86%);color:hsl(96 80% 14%);box-shadow:inset 0 0 0 1px hsl(96 45% 55%)}
+.sc-9{background:hsl(108 70% 86%);color:hsl(108 80% 14%);box-shadow:inset 0 0 0 1px hsl(108 45% 55%)}
+.sc-10{background:hsl(120 70% 86%);color:hsl(120 80% 14%);box-shadow:inset 0 0 0 1px hsl(120 45% 55%)}
 </style>
 </head>
 <body>
@@ -65,8 +80,8 @@ summary{cursor:pointer}
 <p class="notice"><strong>Pre-alpha.</strong> These results come from a harness that is still being built. Nothing here should be cited.</p>
 <section class="verdict" aria-labelledby="verdict">
 <h2 id="verdict">Verdict: the layer with the best telemetry</h2>
-<p><strong><a href="#L3">L3: OpenTelemetry project instrumentation</a></strong>, adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-langchain</code> 1.3b0 (pypi), <code>opentelemetry-util-genai</code> 1.3b0 (pypi).</p>
-<dl class="facts"><dt>L3 (verdict)</dt><dd>36/36 capability, 33/33 conformance</dd><dt>Runner-up: L1</dt><dd>13/36 capability, 10/33 conformance</dd></dl>
+<p><strong><a class="win" href="#L3">L3: OpenTelemetry project instrumentation</a></strong>, adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-langchain</code> 1.3b0 (pypi), <code>opentelemetry-util-genai</code> 1.3b0 (pypi).</p>
+<dl class="facts"><dt>L3 (verdict)</dt><dd><span class="sc sc-10" title="36 of 36 capability checks pass">36/36</span> capability, <span class="sc sc-10" title="33 of 33 conformance checks pass">33/33</span> conformance</dd><dt>Runner-up: L1</dt><dd><span class="sc sc-4" title="13 of 36 capability checks pass">13/36</span> capability, <span class="sc sc-3" title="10 of 33 conformance checks pass">10/33</span> conformance</dd></dl>
 <p>Decided by capability passes. Summed over chat.basic v1, chat.cached v1, chat.error v1.</p>
 <p><strong>Pre-release.</strong> <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-langchain</code> 1.3b0 (pypi), <code>opentelemetry-util-genai</code> 1.3b0 (pypi): expect changes between releases.</p>
 <p>Telemetry only: the verdict says nothing about overhead, maintenance, or combining layers. <a href="#verdict-method">How this is chosen</a>.</p>
@@ -96,7 +111,7 @@ summary{cursor:pointer}
 <section aria-labelledby="L0">
 <h2 id="L0">L0: Native, default settings</h2>
 <p>Adds no packages.</p>
-<ul aria-label="Passing checks at L0"><li><strong>chat.basic v1</strong>: 0/13 capability, 0/12 conformance</li><li><strong>chat.cached v1</strong>: 0/14 capability, 0/13 conformance</li><li><strong>chat.error v1</strong>: 0/9 capability, 0/8 conformance</li></ul>
+<ul aria-label="Passing checks at L0"><li><strong>chat.basic v1</strong>: <span class="sc sc-0" title="0 of 13 capability checks pass">0/13</span> capability, <span class="sc sc-0" title="0 of 12 conformance checks pass">0/12</span> conformance</li><li><strong>chat.cached v1</strong>: <span class="sc sc-0" title="0 of 14 capability checks pass">0/14</span> capability, <span class="sc sc-0" title="0 of 13 conformance checks pass">0/13</span> conformance</li><li><strong>chat.error v1</strong>: <span class="sc sc-0" title="0 of 9 capability checks pass">0/9</span> capability, <span class="sc sc-0" title="0 of 8 conformance checks pass">0/8</span> conformance</li></ul>
 <div class="scroll" role="region" aria-labelledby="L0-caption" tabindex="0">
 <table>
 <caption id="L0-caption">Checks at L0 by scenario. Each cell shows capability, then conformance, and links to the detail.</caption>
@@ -383,7 +398,7 @@ summary{cursor:pointer}
 <section aria-labelledby="L1">
 <h2 id="L1">L1: Native, all telemetry options on</h2>
 <p>Adds no packages.</p>
-<ul aria-label="Passing checks at L1"><li><strong>chat.basic v1</strong>: 5/13 capability, 4/12 conformance</li><li><strong>chat.cached v1</strong>: 5/14 capability, 4/13 conformance</li><li><strong>chat.error v1</strong>: 3/9 capability, 2/8 conformance</li></ul>
+<ul aria-label="Passing checks at L1"><li><strong>chat.basic v1</strong>: <span class="sc sc-4" title="5 of 13 capability checks pass">5/13</span> capability, <span class="sc sc-3" title="4 of 12 conformance checks pass">4/12</span> conformance</li><li><strong>chat.cached v1</strong>: <span class="sc sc-4" title="5 of 14 capability checks pass">5/14</span> capability, <span class="sc sc-3" title="4 of 13 conformance checks pass">4/13</span> conformance</li><li><strong>chat.error v1</strong>: <span class="sc sc-3" title="3 of 9 capability checks pass">3/9</span> capability, <span class="sc sc-2" title="2 of 8 conformance checks pass">2/8</span> conformance</li></ul>
 <div class="scroll" role="region" aria-labelledby="L1-caption" tabindex="0">
 <table>
 <caption id="L1-caption">Checks at L1 by scenario. Each cell shows capability, then conformance, and links to the detail.</caption>
@@ -670,7 +685,7 @@ summary{cursor:pointer}
 <section aria-labelledby="L3">
 <h2 id="L3">L3: OpenTelemetry project instrumentation</h2>
 <p>Adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-langchain</code> 1.3b0 (pypi), <code>opentelemetry-util-genai</code> 1.3b0 (pypi).</p>
-<ul aria-label="Passing checks at L3"><li><strong>chat.basic v1</strong>: 13/13 capability, 12/12 conformance</li><li><strong>chat.cached v1</strong>: 14/14 capability, 13/13 conformance</li><li><strong>chat.error v1</strong>: 9/9 capability, 8/8 conformance</li></ul>
+<ul aria-label="Passing checks at L3"><li><strong>chat.basic v1</strong>: <span class="sc sc-10" title="13 of 13 capability checks pass">13/13</span> capability, <span class="sc sc-10" title="12 of 12 conformance checks pass">12/12</span> conformance</li><li><strong>chat.cached v1</strong>: <span class="sc sc-10" title="14 of 14 capability checks pass">14/14</span> capability, <span class="sc sc-10" title="13 of 13 conformance checks pass">13/13</span> conformance</li><li><strong>chat.error v1</strong>: <span class="sc sc-10" title="9 of 9 capability checks pass">9/9</span> capability, <span class="sc sc-10" title="8 of 8 conformance checks pass">8/8</span> conformance</li></ul>
 <div class="scroll" role="region" aria-labelledby="L3-caption" tabindex="0">
 <table>
 <caption id="L3-caption">Checks at L3 by scenario. Each cell shows capability, then conformance, and links to the detail.</caption>
@@ -957,7 +972,7 @@ summary{cursor:pointer}
 <section aria-labelledby="L3-auto">
 <h2 id="L3-auto">L3-auto: OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped</h2>
 <p>Adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-exporter-otlp</code> 1.46.1 (pypi), <code>opentelemetry-instrumentation-asyncio</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-dbapi</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-exceptions</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-grpc</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-httpx</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-logging</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-openai-v2</code> 2.4b0 (pypi), <code>opentelemetry-instrumentation-requests</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-sqlite3</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-threading</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-tortoiseorm</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-urllib</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-urllib3</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-wsgi</code> 0.67b1 (pypi).</p>
-<ul aria-label="Passing checks at L3-auto"><li><strong>chat.basic v1</strong>: 0/13 capability, 0/12 conformance</li><li><strong>chat.cached v1</strong>: 0/14 capability, 0/13 conformance</li><li><strong>chat.error v1</strong>: 0/9 capability, 0/8 conformance</li></ul>
+<ul aria-label="Passing checks at L3-auto"><li><strong>chat.basic v1</strong>: <span class="sc sc-0" title="0 of 13 capability checks pass">0/13</span> capability, <span class="sc sc-0" title="0 of 12 conformance checks pass">0/12</span> conformance</li><li><strong>chat.cached v1</strong>: <span class="sc sc-0" title="0 of 14 capability checks pass">0/14</span> capability, <span class="sc sc-0" title="0 of 13 conformance checks pass">0/13</span> conformance</li><li><strong>chat.error v1</strong>: <span class="sc sc-0" title="0 of 9 capability checks pass">0/9</span> capability, <span class="sc sc-0" title="0 of 8 conformance checks pass">0/8</span> conformance</li></ul>
 <div class="scroll" role="region" aria-labelledby="L3-auto-caption" tabindex="0">
 <table>
 <caption id="L3-auto-caption">Checks at L3-auto by scenario. Each cell shows capability, then conformance, and links to the detail.</caption>

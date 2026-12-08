@@ -11,7 +11,7 @@ import pytest
 from canitrace.results import Entry, load_results
 from canitrace.site import MARKER, SiteError, build, write
 from canitrace.site import __main__ as cli
-from canitrace.site.pages import headline, render
+from canitrace.site.pages import headline, render, score, score_class
 from canitrace.site.verdict import LAYER_PREFERENCE, is_pre_release, verdict
 from tests.results_helpers import HOSTILE, HOSTILE_ESCAPED, REPO, RESULTS, copy_results, showcase
 
@@ -324,3 +324,21 @@ def test_cli_reports_an_invalid_results_tree(
     assert cli.main(["--results", str(tmp_path / "none"), "--out", str(tmp_path / "site")]) == 1
     assert "no results directory" in capsys.readouterr().err
     assert not (tmp_path / "site").exists()
+
+
+def test_score_class_grades_by_ratio() -> None:
+    assert score_class(0, 12) == "sc-0"
+    assert score_class(12, 12) == "sc-10"
+    assert score_class(0, 0) == "sc-none"
+    assert score_class(1, 100) == "sc-1"
+    assert score_class(99, 100) == "sc-9"
+    assert score_class(6, 12) == "sc-5"
+    ranks = [int(score_class(n, 13).removeprefix("sc-")) for n in range(14)]
+    assert ranks == sorted(ranks)
+
+
+def test_score_keeps_the_numbers_as_text_with_a_reading() -> None:
+    html_ = score(8, 13, "capability")
+    assert ">8/13<" in html_
+    assert 'title="8 of 13 capability checks pass"' in html_
+    assert "sc-none" in score(0, 0)

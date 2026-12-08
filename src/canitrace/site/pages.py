@@ -59,7 +59,44 @@ LAYERS = {
 }
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
-STYLE = """
+SCORE_STEPS = 10
+
+
+def score_class(passed: int, total: int) -> str:
+    """CSS class for a score: red at 0, green at all, graded between; neutral without a total."""
+    if total <= 0:
+        return "sc-none"
+    if passed <= 0:
+        return "sc-0"
+    if passed >= total:
+        return f"sc-{SCORE_STEPS}"
+    return f"sc-{min(SCORE_STEPS - 1, max(1, round(passed / total * SCORE_STEPS)))}"
+
+
+def _score_css() -> str:
+    # Hue runs red (0) to green (120) through amber; dark text on a light tint keeps AA contrast.
+    rules = [".sc{display:inline-block;padding:0 .35rem;border-radius:.25rem;font-weight:600}"]
+    rules.append(".sc-none{background:#eee;color:#333}")
+    for step in range(SCORE_STEPS + 1):
+        hue = round(120 * step / SCORE_STEPS)
+        rules.append(
+            f".sc-{step}{{background:hsl({hue} 70% 86%);color:hsl({hue} 80% 14%);"
+            f"box-shadow:inset 0 0 0 1px hsl({hue} 45% 55%)}}"
+        )
+    return "\n".join(rules)
+
+
+def score(passed: int, total: int, axis: str = "") -> str:
+    """A pass count as text, tinted by ratio, with the plain reading as its title."""
+    noun = f"{axis} checks" if axis else "checks"
+    return (
+        f'<span class="sc {score_class(passed, total)}" title="{passed} of {total} {noun} pass">'
+        f"{passed}/{total}</span>"
+    )
+
+
+STYLE = (
+    """
 :root{--fg:#1b1b1b;--muted:#4a4a4a;--line:#c4c4c4;--head:#f0f0f0;--link:#0b5394}
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);
@@ -110,7 +147,12 @@ footer{border-top:1px solid var(--line);margin-top:3rem;padding-bottom:2rem;font
 details{margin:.5rem 0}
 summary{cursor:pointer}
 @media (max-width:40rem){dl.facts{grid-template-columns:1fr}dl.facts dd{margin-left:1rem}}
+.verdict h2{color:#0f4d1d}
+.win{font-weight:700;border-bottom:3px solid #2e8540}
 """
+    + _score_css()
+    + "\n"
+)
 
 
 def esc(value: object) -> str:
@@ -435,6 +477,21 @@ def counts(standing: Standing) -> str:
     )
 
 
+def counts_html(standing: Standing) -> str:
+    return (
+        f"{score(standing.capability, standing.capability_of, 'capability')} capability, "
+        f"{score(standing.conformance, standing.conformance_of, 'conformance')} conformance"
+    )
+
+
+def headline_html(result: Doc) -> str:
+    cap, cap_of, conf, conf_of = tally(result)
+    return (
+        f"{score(cap, cap_of, 'capability')} capability, "
+        f"{score(conf, conf_of, 'conformance')} conformance"
+    )
+
+
 def layer_title(layer: str) -> str:
     return f"{layer}: {LAYERS[layer]}" if layer in LAYERS else layer
 
@@ -465,14 +522,15 @@ def verdict_section(found: Verdict | None) -> str:
         winner = found.winner
         packages = ", ".join(_package(p) for p in found.packages)
         adds = "built into" if found.native else "adds"
-        facts = [(f"{winner.layer} (verdict)", esc(counts(winner)))]
+        facts = [(f"{winner.layer} (verdict)", counts_html(winner))]
         facts.append(
-            (f"Runner-up: {found.runner_up.layer}", esc(counts(found.runner_up)))
+            (f"Runner-up: {found.runner_up.layer}", counts_html(found.runner_up))
             if found.runner_up
             else ("Runner-up", "none: no other layer compared")
         )
         out.append(
-            f'<p><strong><a href="#{esc(winner.layer)}">{esc(layer_title(winner.layer))}</a>'
+            f'<p><strong><a class="win" href="#{esc(winner.layer)}">'
+            f"{esc(layer_title(winner.layer))}</a>"
             f"</strong>, {esc(adds)} {packages}.</p>\n"
             + _facts(facts)
             + f"<p>{esc(_decided(found))} Summed over "
@@ -521,8 +579,9 @@ def verdict_line(subject: str, found: Verdict | None) -> str:
         return f'<p>Verdict: none (<a href="{esc(href)}">why</a>).</p>\n'
     flag = ", pre-release" if found.pre_release else ""
     return (
-        f'<p>Verdict: <a href="{esc(href)}">{esc(layer_title(found.winner.layer))}</a>, '
-        f"{esc(counts(found.winner))}{esc(flag)}.</p>\n"
+        f'<p>Verdict: <a class="win" href="{esc(href)}">'
+        f"{esc(layer_title(found.winner.layer))}</a>, "
+        f"{counts_html(found.winner)}{esc(flag)}.</p>\n"
     )
 
 
@@ -685,7 +744,7 @@ def subject_page(subject: str, entries: Sequence[Entry]) -> bytes:
         )
         counts = "".join(
             f"<li><strong>{esc(scenario_label(s))}</strong>: "
-            f"{esc(headline(by_scenario[s].result))}</li>"
+            f"{headline_html(by_scenario[s].result)}</li>"
             for s in scenarios
             if s in by_scenario
         )
@@ -729,7 +788,7 @@ def index_page(subjects: dict[str, list[Entry]]) -> bytes:
         for layer in sorted({e.layer for e in entries}):
             by_scenario = {e.scenario: e for e in entries if e.layer == layer}
             cells = "".join(
-                f"<td>{esc(headline(by_scenario[s].result))}</td>"
+                f"<td>{headline_html(by_scenario[s].result)}</td>"
                 if s in by_scenario
                 else '<td class="absent">not measured</td>'
                 for s in scenarios
