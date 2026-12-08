@@ -9,6 +9,10 @@ all repeats into one ``canitrace.result/1``. The layout under ``out``::
         result.json         the validated, canonical result
         summary.json        how the repeats compare; informational, not a versioned document
 
+A subject's Dockerfile may copy from the build context ``shared``: the files every subject of its
+language shares, ``subjects/_shared/<language>/`` (a driver helper, for example). Only a subject
+whose Dockerfile names that context gets it, and its files count towards the image's content tag.
+
 The image builder and the runner are parameters, so tests replace them.
 """
 
@@ -21,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from canitrace.catalogue import Layer, Subject
+from canitrace.catalogue import DOCKERFILE, Layer, Subject
 from canitrace.documents import canonical_json, digest
 from canitrace.rubric import checks_for, load_scenario, scenario_versions
 from canitrace.runner import evidence
@@ -40,6 +44,8 @@ RESULT_FILE = "result.json"
 SUMMARY_FILE = "summary.json"
 DEFAULT_REPEATS = 3
 DEFAULT_TIMEOUT = 120
+SHARED_DIR = "_shared"
+SHARED_CONTEXT = "shared"
 _INDEX = re.compile(r"\[[0-9]+\]")
 
 type BuildImage = Callable[[Subject, Layer], str]
@@ -53,13 +59,24 @@ class MeasureError(RuntimeError):
 # --- the subject image --------------------------------------------------------------------
 
 
-def _subject_files(subject: Subject) -> Iterator[Path]:
-    for path in sorted(subject.directory.rglob("*")):
-        relative = path.relative_to(subject.directory)
+def _files(directory: Path) -> Iterator[Path]:
+    for path in sorted(directory.rglob("*")):
+        relative = path.relative_to(directory)
         if path.is_file() and not any(
             part.startswith(".") or part == "__pycache__" for part in relative.parts
         ):
             yield path
+
+
+def shared_context(subject: Subject) -> Path | None:
+    """The shared files of the subject's language, if its Dockerfile copies from them."""
+    dockerfile = (subject.directory / DOCKERFILE).read_text("utf-8")
+    if f"--from={SHARED_CONTEXT} " not in dockerfile:
+        return None
+    directory = subject.directory.parent / SHARED_DIR / subject.language
+    if not directory.is_dir():
+        raise MeasureError(f"{subject.id} copies from {directory}, which does not exist")
+    return directory
 
 
 def image_inputs_sha256(subject: Subject, layer: Layer) -> str:
@@ -67,9 +84,14 @@ def image_inputs_sha256(subject: Subject, layer: Layer) -> str:
     hasher = hashlib.sha256()
     hasher.update(pinned_images()[subject.runtime_image].reference.encode() + b"\0")
     hasher.update(layer.id.encode() + b"\0")
-    for path in _subject_files(subject):
+    for path in _files(subject.directory):
         name = path.relative_to(subject.directory).as_posix().encode()
         hasher.update(name + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    shared = shared_context(subject)
+    if shared is not None:
+        for path in _files(shared):
+            name = f"{SHARED_CONTEXT}/{path.relative_to(shared).as_posix()}".encode()
+            hasher.update(name + b"\0" + hashlib.sha256(path.read_bytes()).digest())
     return hasher.hexdigest()
 
 
@@ -83,6 +105,8 @@ def ensure_subject_image(subject: Subject, layer: Layer, docker: Docker = subpro
     tag = subject_image_tag(subject, layer)
     if docker(["docker", "image", "inspect", tag], timeout=COMMAND_SECONDS).code == 0:
         return tag
+    shared = shared_context(subject)
+    contexts = [] if shared is None else [f"--build-context={SHARED_CONTEXT}={shared}"]
     built = docker(
         [
             "docker",
@@ -96,6 +120,7 @@ def ensure_subject_image(subject: Subject, layer: Layer, docker: Docker = subpro
             f"--build-arg=PYTHON_IMAGE={pinned_images()[subject.runtime_image].reference}",
             f"--build-arg=LAYER={layer.id}",
             f"--tag={tag}",
+            *contexts,
             str(subject.directory),
         ],
         timeout=BUILD_SECONDS,

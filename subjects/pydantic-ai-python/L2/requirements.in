@@ -1,0 +1,6 @@
+# pydantic-ai-python, layer L2: L0 plus Pydantic Logfire, the vendor's OpenTelemetry-based SDK,
+# exporting to the sandbox's OTLP endpoint and not to Logfire. The constraint keeps every package
+# L0 has at L0's version, so only the layer's packages differ. See ADR-0013.
+-r ../L0/requirements.in
+-c ../L0/requirements.txt
+logfire==6.2.0

@@ -1,0 +1,8 @@
+# langchain-python, layer L0: LangChain with its OpenAI chat model integration, plus the
+# application's OpenTelemetry SDK and OTLP/HTTP exporter (the same in every layer, so only the
+# layer's own packages differ). See ADR-0013.
+langchain==1.5.2
+langchain-openai==1.8.8
+openai==3.65.0
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1

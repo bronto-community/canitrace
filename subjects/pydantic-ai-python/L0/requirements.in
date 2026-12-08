@@ -1,0 +1,10 @@
+# pydantic-ai-python, layer L0: Pydantic AI as its documentation installs it for one model
+# provider (the slim package with the openai extra), plus the application's OpenTelemetry SDK and
+# OTLP/HTTP exporter (the same in every layer, so only the layer's own packages differ).
+# The SDK is 1.45.3, not 1.46.1 as in other subjects: logfire 6.2.0 (L2) requires
+# opentelemetry-sdk <1.46, and every layer keeps L0's versions. Pydantic AI itself uses only the
+# OpenTelemetry API. See ADR-0013.
+pydantic-ai-slim[openai]==2.79.0
+openai==3.65.0
+opentelemetry-sdk==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3

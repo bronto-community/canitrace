@@ -13,10 +13,12 @@ import pytest
 from canitrace.catalogue import Layer, Subject, load_subject
 from canitrace.documents import canonical_json, digest, validate
 from canitrace.measure import (
+    SHARED_DIR,
     MeasureError,
     Measurement,
     ensure_subject_image,
     measure,
+    shared_context,
     subject_image_tag,
     varying_fields,
 )
@@ -324,6 +326,57 @@ def test_image_tag_follows_the_content(tmp_path: Path) -> None:
     assert subject_image_tag(subject, l3) == tag
     (subject.directory / "driver.py").write_text("changed\n", "utf-8")
     assert subject_image_tag(subject, l3) != tag
+
+
+def _copy_with_shared(tmp_path: Path, subject_id: str) -> Subject:
+    catalogue = SUBJECT.directory.parent
+    shutil.copytree(
+        catalogue / subject_id,
+        tmp_path / subject_id,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    shutil.copytree(
+        catalogue / SHARED_DIR, tmp_path / SHARED_DIR, ignore=shutil.ignore_patterns("__pycache__")
+    )
+    return load_subject(subject_id, tmp_path)
+
+
+def test_shared_files_count_only_for_subjects_that_copy_them(tmp_path: Path) -> None:
+    framework = _copy_with_shared(tmp_path, "langchain-python")
+    sdk = _copy(tmp_path)
+    shared = tmp_path / SHARED_DIR / "python"
+    assert shared_context(framework) == shared
+    assert shared_context(sdk) is None
+    tags = (
+        subject_image_tag(framework, framework.layers["L3"]),
+        subject_image_tag(sdk, sdk.layers["L3"]),
+    )
+    (shared / "canitrace_driver.py").write_text("changed\n", "utf-8")
+    assert subject_image_tag(framework, framework.layers["L3"]) != tags[0]
+    assert subject_image_tag(sdk, sdk.layers["L3"]) == tags[1]
+
+
+def test_a_missing_shared_directory_is_refused(tmp_path: Path) -> None:
+    framework = _copy_with_shared(tmp_path, "pydantic-ai-python")
+    shutil.rmtree(tmp_path / SHARED_DIR)
+    with pytest.raises(MeasureError, match="does not exist"):
+        subject_image_tag(framework, framework.layers["L1"])
+
+
+def test_shared_files_are_a_named_build_context() -> None:
+    def missing(argv: Sequence[str]) -> Result:
+        return Result(1, b"", b"No such image")
+
+    framework = load_subject("pydantic-ai-python")
+    docker = FakeDocker({("docker", "image", "inspect"): missing})
+    ensure_subject_image(framework, framework.layers["L2"], docker)
+    build = docker.calls[-1]
+    shared = framework.directory.parent / SHARED_DIR / "python"
+    assert f"--build-context=shared={shared}" in build
+    assert build[-1] == str(framework.directory)
+    docker = FakeDocker({("docker", "image", "inspect"): missing})
+    ensure_subject_image(SUBJECT, SUBJECT.layers["L3"], docker)
+    assert not any(a.startswith("--build-context") for a in docker.calls[-1])
 
 
 def test_an_existing_image_is_not_rebuilt() -> None:

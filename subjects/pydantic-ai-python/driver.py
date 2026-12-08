@@ -1,0 +1,113 @@
+"""Driver for pydantic-ai-python: runs one canitrace scenario against the mock (ADR-0013).
+
+One ``Agent.run_sync`` per scenario with an ``OpenAIChatModel``, whose ``max_retries=0`` model
+setting turns off the OpenAI client's retries so a 429 stays one request. The sandbox wiring comes
+from the environment: OPENAI_BASE_URL and OPENAI_API_KEY (the mock), OTEL_EXPORTER_OTLP_ENDPOINT
+(the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL (what to do) and CANITRACE_LAYER
+(baked into the image). The pipeline, the exit codes and the flush at exit are shared with the
+other Python framework drivers (``canitrace_driver``, from subjects/_shared/python).
+
+- L0 sets up the OpenTelemetry SDK, as an application would, and nothing else.
+- L1 also turns on Pydantic AI's built-in instrumentation for every agent,
+  ``Agent.instrument_all(InstrumentationSettings(...))`` on L0's providers, default settings.
+- L2 is Pydantic Logfire, the vendor's OpenTelemetry-based SDK: ``logfire.configure()`` with
+  the layer's configuration (no sending to Logfire, OTLP to the sandbox's collector through the
+  standard OTEL_EXPORTER_OTLP_ENDPOINT) and ``logfire.instrument_pydantic_ai()``. Logfire builds
+  the SDK and its exporters, so failed exports are seen through the errors they log.
+"""
+
+import os
+import sys
+
+from canitrace_driver import PROMPT, SetupError, Telemetry, main, report, setup_sdk, watch_errors
+from pydantic_ai import Agent
+from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.models.instrumented import InstrumentationSettings
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.settings import ModelSettings
+
+
+def _instrumented() -> bool:
+    """Whether agents get instrumentation by default. Private, the only place it is kept."""
+    return isinstance(Agent._instrument_default, InstrumentationSettings)
+
+
+def native() -> Telemetry:
+    """L0's SDK and Pydantic AI's own instrumentation on its providers, default settings."""
+    telemetry = setup_sdk()
+    tracer_provider, meter_provider, _ = telemetry.providers
+    Agent.instrument_all(
+        InstrumentationSettings(tracer_provider=tracer_provider, meter_provider=meter_provider)
+    )
+    if not _instrumented():
+        raise SetupError("Pydantic AI instrumentation is not on")
+    return telemetry
+
+
+class _Logfire:
+    """Logfire's own flush and shutdown, which cover every provider it set up."""
+
+    def __init__(self, logfire: object) -> None:
+        self._logfire = logfire
+
+    def force_flush(self, timeout_millis: int = 30_000) -> bool:
+        return self._logfire.force_flush(timeout_millis)  # type: ignore[attr-defined]
+
+    def shutdown(self) -> None:
+        self._logfire.shutdown()  # type: ignore[attr-defined]
+
+
+def logfire_sdk() -> Telemetry:
+    """Logfire, configured to export only to OTEL_EXPORTER_OTLP_ENDPOINT, and its integration."""
+    import logfire
+
+    watch_errors("logfire")
+    logfire.configure()
+    if logfire.DEFAULT_LOGFIRE_INSTANCE.config.send_to_logfire is not False:
+        raise SetupError("Logfire would send to Logfire")
+    logfire.instrument_pydantic_ai()
+    if not _instrumented():
+        raise SetupError("Logfire did not instrument Pydantic AI")
+    return Telemetry((_Logfire(logfire),))
+
+
+def agent(name: str) -> Agent:
+    provider = OpenAIProvider(
+        base_url=os.environ["OPENAI_BASE_URL"], api_key=os.environ["OPENAI_API_KEY"]
+    )
+    settings = ModelSettings(max_retries=0, timeout=30)
+    return Agent(OpenAIChatModel(name, provider=provider, settings=settings))
+
+
+def chat(name: str) -> int:
+    result = agent(name).run_sync(PROMPT)
+    response = result.response
+    report(
+        outcome="completed",
+        id=response.provider_response_id,
+        model=response.model_name,
+        finish_reason=response.finish_reason,
+        input_tokens=response.usage.input_tokens,
+        output_tokens=response.usage.output_tokens,
+    )
+    return 0
+
+
+def chat_rate_limited(name: str) -> int:
+    try:
+        agent(name).run_sync(PROMPT)
+    except ModelHTTPError as error:
+        if error.status_code != 429:
+            raise
+        report(outcome="rate_limited", status=error.status_code, error=type(error).__name__)
+        return 0
+    report(outcome="unexpected_success")
+    return 1
+
+
+LAYERS = {"L0": setup_sdk, "L1": native, "L2": logfire_sdk}
+SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
+
+if __name__ == "__main__":
+    sys.exit(main(LAYERS, SCENARIOS))

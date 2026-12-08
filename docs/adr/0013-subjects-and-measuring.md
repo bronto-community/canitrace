@@ -1,14 +1,16 @@
 # ADR-0013: Subjects and measuring
 
 - Status: accepted
-- Date: 2026-12-07
+- Date: 2026-12-07, amended 2026-12-08 (framework subjects)
 
 ## Context
 
 ADR-0009 to ADR-0012 give us the vocabulary, the documents, the rubric, the mock and the sealed
 runner. Nothing yet says how a real SDK becomes a subject, what each layer installs and turns on,
 how repeats are run and compared, or where a result is written. The first subject is the official
-OpenAI Python SDK (`openai` on PyPI), measured at L0, L1 and L3.
+OpenAI Python SDK (`openai` on PyPI), measured at L0, L1 and L3. The next two are agent and LLM
+application frameworks that call that SDK: LangChain (`langchain-python`, L0, L1, L3) and
+Pydantic AI (`pydantic-ai-python`, L0, L1, L2).
 
 ## Decision
 
@@ -24,6 +26,11 @@ Each subject is a directory `subjects/<id>/` at the top of the repository:
 - a `Dockerfile`, `FROM` the pinned runtime image, taking `PYTHON_IMAGE` and `LAYER`;
 - a driver that runs one scenario, and whatever starts it;
 - per layer, `<layer>/requirements.in` and the lock `<layer>/requirements.txt`.
+
+Code that several subjects of one language share lives in `subjects/_shared/<language>/` (a
+directory without a `subject.toml`, so not a subject). A subject's Dockerfile copies from it as
+the named build context `shared` (`COPY --from=shared ...`); only subjects whose Dockerfile does
+get the context, and for them its files count towards the image's content tag.
 
 `subjects/` sits outside the Python package because a subject is not harness code: it holds
 Dockerfiles, locks and drivers, later in other languages (an npm subject has a `package-lock.json`
@@ -72,6 +79,59 @@ continues the frozen `opentelemetry-instrumentation-openai-v2` (L3). Sources: th
 both packages and their repositories, github.com/openai/openai-python and
 github.com/open-telemetry/opentelemetry-python-genai.
 
+For langchain-python the research is dated 2026-12-08. The subject is `langchain` 1.5.2 calling
+OpenAI through `langchain-openai` 1.8.8 (`ChatOpenAI.invoke`, non-streamed, `max_retries=0`).
+
+- LangChain's own tracing is LangSmith. `langsmith` (0.16.9) is a dependency of
+  `langchain-core` and its tracer is part of `langchain-core`; `LANGSMITH_TRACING` turns it on,
+  and `LANGSMITH_OTEL_ENABLED` with `LANGSMITH_OTEL_ONLY` makes it export OpenTelemetry spans,
+  through the application's global tracer provider when there is one, and send nothing to
+  LangSmith. No LangSmith key is needed in that mode. Its `otel` extra asks only for the
+  OpenTelemetry SDK and OTLP/HTTP exporter, which every layer has as the application's
+  pipeline, so the layer's lock is L0's. This is **L1**: options of software the subject already
+  installs, not an instrumentation package added to it (L2). Had the extra pulled in a package
+  of the vendor's own, it would have been L2.
+- The OpenTelemetry community's instrumentation is
+  `opentelemetry-instrumentation-genai-langchain` 1.3b0 with `opentelemetry-util-genai` 1.3b0,
+  from opentelemetry-python-genai (**L3**). It registers an entry point for
+  `opentelemetry-instrument`, so it runs zero-code as openai-python's L3 does.
+- There is no L2: the vendor publishes nothing beyond LangSmith.
+
+Sources: the PyPI pages of `langchain`, `langchain-openai`, `langsmith` and both OpenTelemetry
+packages, docs.langchain.com/langsmith/trace-with-opentelemetry, and the source of the installed
+`langsmith` (its OpenTelemetry client picks up an existing global tracer provider).
+
+For pydantic-ai-python the research is dated 2026-12-08. The subject is `pydantic-ai-slim`
+2.79.0 with its `openai` extra, the install its documentation gives for one provider without
+superfluous packages (`pydantic-ai` is the same code with every provider). The driver runs
+`Agent(OpenAIChatModel(...)).run_sync(...)` with the model setting `max_retries=0`, which turns
+off the OpenAI client's two default retries, so a 429 is one request; Pydantic AI raises
+`ModelHTTPError` (`ModelRateLimitError`) with status 429.
+
+- Pydantic AI instruments itself on the OpenTelemetry API, off by default:
+  `Agent.instrument_all(InstrumentationSettings(...))` turns it on (**L1**). Its `version`
+  setting (default 5, 2 to 4 deprecated, 6 opt-in) chooses the format of message content, not a
+  semantic conventions version; 6 only changes message roles, which no check reads, so no
+  variant is measured.
+- Pydantic's own Logfire SDK, `logfire` 6.2.0, is built on the OpenTelemetry SDK and has
+  `logfire.instrument_pydantic_ai()` (**L2**). With `LOGFIRE_SEND_TO_LOGFIRE=false` and no
+  token it needs no account and sends nothing to Logfire; it exports with the standard
+  OpenTelemetry OTLP/HTTP exporters to `OTEL_EXPORTER_OTLP_ENDPOINT`. Its console output is
+  turned off, which changes no telemetry. Logfire requires `opentelemetry-sdk <1.46`, so this
+  subject's application pipeline is 1.45.3 in every layer instead of 1.46.1; Pydantic AI uses
+  only the OpenTelemetry API.
+- There is no L3: neither opentelemetry-python-genai nor opentelemetry-python-contrib has
+  Pydantic AI instrumentation.
+
+Sources: the PyPI pages of `pydantic-ai-slim` and `logfire`,
+pydantic.dev/docs/ai/overview/install/#slim-install, pydantic.dev/docs/logfire/, the source of the
+installed packages, and the instrumentation directories of both OpenTelemetry repositories.
+
+**L4 known, not measured.** Third-party instrumentation exists for both frameworks, from
+observability projects and vendors other than the frameworks' own. ADR-0009 lists L4 in the
+catalogue and never runs it; the catalogue has no field for it yet, so nothing is listed. L4
+results would need their own decision on neutrality (ADR-0007) before any is measured.
+
 ### What the layers mean for an SDK without telemetry
 
 The application's telemetry pipeline is the OpenTelemetry SDK with a tracer, meter and logger
@@ -100,6 +160,28 @@ packages are in every lock but not in the layer's packages. At exit the driver c
   instrumentation always follows the newest conventions it implements and has no opt-in setting,
   so there is no variant to measure.
 
+### What the layers mean for a framework
+
+A framework's L0 is the same as an SDK's: the framework with default settings and the
+application's OpenTelemetry SDK set up by the driver. Neither framework emits anything at L0.
+Its L1 turns on the telemetry the framework itself has, on that same SDK; its L2 and L3 add the
+vendor's or the community's package, set up as their documentation shows. Every driver checks
+that the layer's telemetry is in place before it runs the scenario (exit 3 otherwise): LangSmith
+tracing on, in OpenTelemetry-only mode, with its exporter created; the opentelemetry-instrument
+providers and the LangChain instrumentor; Pydantic AI's instrumentation settings on every agent;
+Logfire not sending to Logfire. LangSmith hands runs to OpenTelemetry from a background thread,
+so the driver waits for it (`wait_for_all_tracers`) before flushing; errors LangSmith or Logfire
+log while exporting count as failed exports.
+
+A framework may emit more than the model call: Pydantic AI emits an `invoke_agent` span around
+the `chat` span. The rubric's call span is a span with a model marker whose
+`gen_ai.operation.name`, if any, is the scenario's, so agent spans do not count for `span.*`
+checks. Attribute checks (`call.*`, `usage.*`, `error.type`) read every span, not only call
+spans. For the subjects measured so far no check passes on an agent span alone (Pydantic AI's
+`invoke_agent` span has no model marker and reports usage as `gen_ai.aggregated_usage.*`), but
+a framework that put a call attribute only on an agent or chain span would pass. Restricting
+attribute checks to call spans changes scoring, so it waits for the next rubric version.
+
 ### The driver and the wiring
 
 The runner tells the subject what to do through reserved variables next to the existing wiring:
@@ -112,6 +194,13 @@ isolated mode ignores, so L3 keeps only the part of `-I` that leaves the script'
 driver makes one chat completion with `max_retries=0`, so a 429 is one request, matching the
 scenario's `calls`. For `chat.error` it expects `RateLimitError` and exits 0; any other outcome
 exits non-zero. It prints facts the mock served on stdout, never message content.
+
+The framework drivers share their pipeline, exit codes and flush in
+`subjects/_shared/python/canitrace_driver.py`, installed into the image's site-packages (the
+drivers run isolated, so neither their directory nor `PYTHONPATH` is on `sys.path`). Each driver
+keeps what is its own: the layers' set-up and checks, and the calls. The openai-python driver
+predates it and keeps its own copy, so its published results still name the image they were
+measured with; it moves to the shared module when it is next measured.
 
 ### Measuring
 
@@ -144,7 +233,9 @@ must be stable without it.
 For openai-python the varying fields are span, log and metric timestamps, trace and span ids
 (also in log records and metric exemplars), the OpenTelemetry SDK's random
 `service.instance.id`, and the values of the duration histogram (sum, min, max, exemplar values).
-The docker tests fail if anything else varies.
+langchain-python's L1 also varies in `gen_ai.completion`, the run's output as content, which
+embeds LangChain's per-run message id. pydantic-ai-python also varies in its per-run UUIDv7 ids
+(`gen_ai.agent.call.id`, `gen_ai.conversation.id`). The docker tests fail if anything else varies.
 
 ### Tests
 
@@ -155,7 +246,9 @@ L0, L1 and L3 on all three scenarios with two repeats, validate each result, req
 and no unexpected variation, and compare the outcomes with a small golden table
 (`tests/fixtures/golden/measure/openai-python.json`, check to capability and conformance
 outcome), never with digests. `CANITRACE_UPDATE_GOLDEN=1` rewrites it after a reviewed change. The
-CI `sandbox` job runs them.
+framework subjects have the same tests, one golden each, plus checks that L0 exports nothing and
+that each instrumented layer's spans come from its own instrumentation scope. The CI `sandbox`
+job runs them.
 
 ### Deferred
 
@@ -175,8 +268,21 @@ CI `sandbox` job runs them.
   whose locks and declarations disagree.
 - A measurement is one command; its evidence and result sit together and say what ran.
 - Each measurement costs N sandbox runs (a few seconds each) plus an image build the first time.
-  The docker tests take about 90 seconds locally with cached images.
+  The docker tests took about 90 seconds locally with cached images for openai-python alone; with
+  the two framework subjects the whole docker suite takes about 6 minutes locally (frameworks
+  about 4), more in CI where every image is built cold. The framework tests measure a subject only
+  when a test asks for it, so the CI job can be split by subject with `-k`.
 - A broken instrumentation install is a finding in itself, and a subject that cannot run
   produces no result rather than a misleading one.
 - Layers follow what exists, so a subject's layers change when the ecosystem does; redoing the
   research is part of keeping a subject current.
+
+### Known flaky outcomes
+
+A check whose outcome varies between measurements because of a reported upstream bug is listed in
+`tests/known_flaky.py` with its allowed outcomes and the upstream report. The golden comparisons
+accept any allowed outcome for it, and nothing else; the committed result keeps what was measured,
+`flaky` included, so the site shows it. An entry is removed once the fix is released and
+measured. The first entry: LangSmith's OTel export (langchain-python L1) can leave the error span
+of chat.error with status OK when the span's start and end are exported in separate batches
+(langchain-ai/langsmith-python#147, open).

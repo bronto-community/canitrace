@@ -9,86 +9,39 @@ To update the golden after a reviewed change, rerun with CANITRACE_UPDATE_GOLDEN
 
 import hashlib
 import json
-import os
-import re
-from functools import partial
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-import canitrace
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from canitrace.measure import Measurement, measure
-from canitrace.rubric import load_rubric
-from canitrace.runner.execute import harness_info, run
+from tests.sandbox.measure_helpers import (
+    SCENARIOS,
+    VOLATILE,
+    Measurements,
+    golden_table,
+    measure_cases,
+)
 
 pytestmark = pytest.mark.docker
 
-GOLDEN = Path(__file__).parent.parent / "fixtures" / "golden" / "measure" / "openai-python.json"
 REPEATS = 2
-CASES = [
-    (layer, scenario)
-    for layer in ("L0", "L1", "L3")
-    for scenario in ("chat.basic", "chat.cached", "chat.error")
-]
-VOLATILE = re.compile(
-    r"([tT]imeUnixNano|\.traceId|\.spanId|\[service\.instance\.id\]\.stringValue"
-    r"|dataPoints\[\]\.(sum|min|max|bucketCounts\[\])|dataPoints\[\]\.exemplars\[\]\..+)$"
-)
-"""Fields that may differ between repeats: times, ids, the SDK's random instance id, and the
-values of duration histograms. Anything else that varies is nondeterminism to look into."""
-
-
-def format_golden(table: dict[str, dict[str, Any]]) -> str:
-    """One line per check, so a changed outcome is a one-line diff."""
-    layers: list[str] = []
-    for layer, scenarios in sorted(table.items()):
-        blocks: list[str] = []
-        for scenario, checks in sorted(scenarios.items()):
-            rows = ",\n".join(f'      "{c}": {json.dumps(o)}' for c, o in sorted(checks.items()))
-            blocks.append(f'    "{scenario}": {{\n{rows}\n    }}')
-        layers.append(f'  "{layer}": {{\n' + ",\n".join(blocks) + "\n  }")
-    return "{\n" + ",\n".join(layers) + "\n}\n"
+CASES = [(layer, scenario) for layer in ("L0", "L1", "L3") for scenario in SCENARIOS]
 
 
 @pytest.fixture(scope="module")
-def measurements(tmp_path_factory: pytest.TempPathFactory) -> dict[tuple[str, str], Measurement]:
-    subject = load_subject("openai-python")
-    harness = harness_info()
-    out = tmp_path_factory.mktemp("measurements")
-    return {
-        (layer, scenario): measure(
-            subject,
-            layer,
-            scenario,
-            out=out,
-            rubric=load_rubric("1"),
-            scorer_version=canitrace.__version__,
-            scorer_commit=harness.commit,
-            run=partial(run, harness=harness),
-            repeats=REPEATS,
-        )
-        for layer, scenario in CASES
-    }
+def measurements(tmp_path_factory: pytest.TempPathFactory) -> Measurements:
+    return measure_cases("openai-python", CASES, tmp_path_factory.mktemp("measurements"), REPEATS)
 
 
 @pytest.fixture(scope="module")
-def golden(measurements: dict[tuple[str, str], Measurement]) -> dict[str, Any]:
-    if os.environ.get("CANITRACE_UPDATE_GOLDEN") == "1":
-        table: dict[str, dict[str, Any]] = {}
-        for (layer, scenario), measurement in measurements.items():
-            table.setdefault(layer, {})[scenario] = measurement.summary["outcomes"]
-        GOLDEN.write_text(format_golden(table), "utf-8")
-    text = GOLDEN.read_text("utf-8")
-    assert text == format_golden(json.loads(text)), "the golden is not in its canonical layout"
-    return json.loads(text)
+def golden(measurements: Measurements) -> dict[str, Any]:
+    return golden_table("openai-python", measurements)
 
 
 @pytest.mark.parametrize(("layer", "scenario"), CASES)
 def test_result_is_valid_and_canonical(
-    measurements: dict[tuple[str, str], Measurement], layer: str, scenario: str
+    measurements: Measurements, layer: str, scenario: str
 ) -> None:
     measurement = measurements[layer, scenario]
     written = (measurement.directory / "result.json").read_bytes()
@@ -99,7 +52,7 @@ def test_result_is_valid_and_canonical(
 
 @pytest.mark.parametrize(("layer", "scenario"), CASES)
 def test_outcomes_match_the_golden(
-    measurements: dict[tuple[str, str], Measurement],
+    measurements: Measurements,
     golden: dict[str, Any],
     layer: str,
     scenario: str,
@@ -108,9 +61,7 @@ def test_outcomes_match_the_golden(
 
 
 @pytest.mark.parametrize(("layer", "scenario"), CASES)
-def test_repeats_agree(
-    measurements: dict[tuple[str, str], Measurement], layer: str, scenario: str
-) -> None:
+def test_repeats_agree(measurements: Measurements, layer: str, scenario: str) -> None:
     summary = measurements[layer, scenario].summary
     assert summary["flaky_checks"] == []
     # measure() already refused a mock journal that differs between repeats.
@@ -119,7 +70,7 @@ def test_repeats_agree(
         assert not unexpected, f"{signal} varies beyond times and ids: {unexpected}"
 
 
-def test_native_layers_emit_nothing(measurements: dict[tuple[str, str], Measurement]) -> None:
+def test_native_layers_emit_nothing(measurements: Measurements) -> None:
     """The SDK has no OpenTelemetry support: L0, and L1 with its debug logging, export nothing."""
     for (layer, _), measurement in measurements.items():
         if layer in ("L0", "L1"):
@@ -128,7 +79,7 @@ def test_native_layers_emit_nothing(measurements: dict[tuple[str, str], Measurem
                 assert sizes["otlp-traces"] == sizes["otlp-metrics"] == sizes["otlp-logs"] == 0
 
 
-def test_l1_turns_on_the_sdk_debug_log(measurements: dict[tuple[str, str], Measurement]) -> None:
+def test_l1_turns_on_the_sdk_debug_log(measurements: Measurements) -> None:
     """L1's setting takes effect: the SDK logs its requests to stderr, and nothing else."""
     for (layer, _), measurement in measurements.items():
         for outcome in measurement.outcomes:
@@ -136,7 +87,7 @@ def test_l1_turns_on_the_sdk_debug_log(measurements: dict[tuple[str, str], Measu
             assert logged == (layer == "L1")
 
 
-def test_runs_record_the_image_and_lock(measurements: dict[tuple[str, str], Measurement]) -> None:
+def test_runs_record_the_image_and_lock(measurements: Measurements) -> None:
     subject = load_subject("openai-python")
     for (layer, _), measurement in measurements.items():
         lock = subject.layers[layer].lock.read_bytes()
