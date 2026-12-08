@@ -12,6 +12,7 @@ from canitrace.runner.plan import (
     PlanError,
     collector_config,
     make_plan,
+    parse_pins,
     pinned_images,
     subject_env,
 )
@@ -202,3 +203,33 @@ def test_images_are_pinned_by_digest() -> None:
         assert re.fullmatch(r"sha256:[0-9a-f]{64}", image.digest)
         assert image.reference == f"{image.name}:{image.tag}@{image.digest}"
     assert images["collector"].name == "otel/opentelemetry-collector-contrib"
+
+
+DIGEST = "sha256:" + "0" * 64
+
+
+def test_pins_parse_name_tag_digest_and_key() -> None:
+    text = f"# comment\n\nFROM ghcr.io/org/img:1.2-slim@{DIGEST} AS base-image\n"
+    image = parse_pins(text)["base-image"]
+    assert (image.name, image.tag, image.digest) == ("ghcr.io/org/img", "1.2-slim", DIGEST)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "FROM python:3.14-slim AS python",  # no digest
+        f"FROM python@{DIGEST} AS python",  # no tag
+        f"FROM python:3.14-slim@{DIGEST}",  # no key
+        f"FROM --platform=linux/amd64 python:3.14-slim@{DIGEST} AS python",
+        "RUN true",
+    ],
+)
+def test_pins_refuse_anything_but_a_full_pin(line: str) -> None:
+    with pytest.raises(ValueError, match="not a pin"):
+        parse_pins(line)
+
+
+def test_pins_refuse_a_key_twice() -> None:
+    line = f"FROM python:3.14-slim@{DIGEST} AS python\n"
+    with pytest.raises(ValueError, match="pinned twice"):
+        parse_pins(line * 2)

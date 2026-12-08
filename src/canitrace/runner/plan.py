@@ -5,14 +5,13 @@ subject image, the built mock image, paths) come in as ``Inputs``. Every plan is
 the hardening policy before it is returned.
 """
 
-import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from canitrace.rubric import load_scenario
 from canitrace.runner import policy
@@ -144,11 +143,34 @@ class Image:
         return f"{self.name}:{self.tag}@{self.digest}"
 
 
+_PIN = re.compile(
+    r"FROM\s+(?P<name>[^\s:@]+):(?P<tag>[^\s@]+)@(?P<digest>sha256:[0-9a-f]{64})"
+    r"\s+AS\s+(?P<key>[a-z][a-z0-9-]*)"
+)
+
+
+def parse_pins(text: str) -> dict[str, Image]:
+    """``FROM name:tag@digest AS key`` lines of ``images.Dockerfile``; anything else but comments
+    and blank lines is refused, so a pin that loses its digest fails loudly."""
+    images: dict[str, Image] = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        match = _PIN.fullmatch(stripped)
+        if match is None:
+            raise ValueError(f"images.Dockerfile:{number}: not a pin by tag and digest: {stripped}")
+        key = match["key"]
+        if key in images:
+            raise ValueError(f"images.Dockerfile:{number}: {key} is pinned twice")
+        images[key] = Image(name=match["name"], tag=match["tag"], digest=match["digest"])
+    return images
+
+
 @cache
 def pinned_images() -> dict[str, Image]:
-    """The mock's Python image and the collector image, from ``images.json``."""
-    raw = json.loads(files("canitrace.runner").joinpath("images.json").read_text("utf-8"))
-    return {key: Image(**value) for key, value in cast(dict[str, dict[str, str]], raw).items()}
+    """The mock's Python image and the collector image, from ``images.Dockerfile``."""
+    return parse_pins(files("canitrace.runner").joinpath("images.Dockerfile").read_text("utf-8"))
 
 
 def env_value(value: Config) -> str:
