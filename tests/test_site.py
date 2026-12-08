@@ -179,23 +179,25 @@ def test_verdicts_of_the_committed_results() -> None:
         if v is not None
     }
     assert summary == {
-        "anthropic-python": ("L3", "capability", "L0", True),
-        "langchain-python": ("L3", "capability", "L1", True),
-        "openai-python": ("L3", "capability", "L0", True),
-        "pydantic-ai-python": ("L1", "preference", "L2", False),
+        "anthropic-python": ("L3", "capability", "OBI", True),
+        "langchain-python": ("L3", "preference", "OBI", True),
+        "openai-python": ("L3", "preference", "OBI", True),
+        "pydantic-ai-python": ("OBI", "capability", "L1", False),
     }
     pydantic_ai = found["pydantic-ai-python"]
     assert pydantic_ai is not None
     assert pydantic_ai.runner_up is not None
-    # L1 and L2 tie on both axes; native comes first.
-    assert (pydantic_ai.winner.capability, pydantic_ai.winner.conformance) == (32, 29)
+    # OBI passes every check; L1 misses operation.duration and error.type.
+    assert (pydantic_ai.winner.capability, pydantic_ai.winner.conformance) == (36, 33)
     assert (pydantic_ai.runner_up.capability, pydantic_ai.runner_up.conformance) == (32, 29)
-    assert pydantic_ai.native
-    assert [p["name"] for p in pydantic_ai.packages] == ["pydantic-ai-slim"]
+    assert not pydantic_ai.native
     openai = found["openai-python"]
     assert openai is not None
     assert (openai.winner.capability, openai.winner.capability_of) == (36, 36)
     assert (openai.winner.conformance, openai.winner.conformance_of) == (33, 33)
+    # L3 and OBI tie on both axes; OpenTelemetry's package comes before OBI.
+    assert openai.runner_up is not None
+    assert (openai.runner_up.capability, openai.runner_up.conformance) == (36, 33)
 
 
 def test_every_committed_layer_has_a_preference() -> None:
@@ -212,7 +214,8 @@ def _with_capability(entry: Entry, outcome: str, count: int) -> Entry:
 
 
 def test_a_layer_with_fewer_scenarios_is_not_compared() -> None:
-    entries = _subject("pydantic-ai-python")
+    # Without OBI, which passes every check here, L1 and L2 tie.
+    entries = [e for e in _subject("pydantic-ai-python") if e.layer != "OBI"]
     # L2 measured on chat.basic only: L1 wins, whatever L2 scores there.
     fewer = [e for e in entries if e.layer != "L2" or e.scenario[0] == "chat.basic"]
     found = verdict(fewer)
@@ -223,7 +226,8 @@ def test_a_layer_with_fewer_scenarios_is_not_compared() -> None:
 
 
 def test_capability_then_conformance_then_preference() -> None:
-    entries = _subject("pydantic-ai-python")
+    # Without OBI, which passes every check here, L1 and L2 tie.
+    entries = [e for e in _subject("pydantic-ai-python") if e.layer != "OBI"]
     # One capability flaky at L1: L2 wins on capability; flaky does not count.
     flaky = [_with_capability(e, "flaky", 1) if e.layer == "L1" else e for e in entries]
     found = verdict(flaky)
@@ -265,8 +269,8 @@ def test_pre_release_versions() -> None:
 
 def test_the_verdict_is_on_the_pages() -> None:
     pages = build(RESULTS)
-    subject = pages["subjects/pydantic-ai-python.html"].decode("utf-8")
-    assert "Tied with L2 on capability and conformance passes; decided by layer" in subject
+    subject = pages["subjects/openai-python.html"].decode("utf-8")
+    assert "Tied with OBI on capability and conformance passes; decided by layer" in subject
     assert "Telemetry only" in subject
     assert 'href="#verdict-method"' in subject
     openai = pages["subjects/openai-python.html"].decode("utf-8")
