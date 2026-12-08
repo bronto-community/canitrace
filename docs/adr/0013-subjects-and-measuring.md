@@ -1,7 +1,7 @@
 # ADR-0013: Subjects and measuring
 
 - Status: accepted
-- Date: 2026-12-07, amended 2026-12-08 (framework subjects)
+- Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans)
 
 ## Context
 
@@ -176,11 +176,15 @@ log while exporting count as failed exports.
 A framework may emit more than the model call: Pydantic AI emits an `invoke_agent` span around
 the `chat` span. The rubric's call span is a span with a model marker whose
 `gen_ai.operation.name`, if any, is the scenario's, so agent spans do not count for `span.*`
-checks. Attribute checks (`call.*`, `usage.*`, `error.type`) read every span, not only call
-spans. For the subjects measured so far no check passes on an agent span alone (Pydantic AI's
-`invoke_agent` span has no model marker and reports usage as `gen_ai.aggregated_usage.*`), but
-a framework that put a call attribute only on an agent or chain span would pass. Restricting
-attribute checks to call spans changes scoring, so it waits for the next rubric version.
+checks. Attribute checks (`call.*`, `usage.*`, `error.type`) first read every span, so a
+framework that put a call attribute only on an agent or chain span would have passed a check the
+rubric describes as "on the call span". The scorer now reads attribute checks on call spans
+only, the same spans the `span.*` checks use; an attribute found only on another span is `fail`
+with the note "present only on non-call span <name>", not `missing`. This is a scorer fix within
+rubric version 1 (ADR-0015), not a new rubric version.
+Rescoring the committed evidence of all 27 results with the fixed scorer gave identical results
+(Pydantic AI's `invoke_agent` span has no model marker and reports usage as
+`gen_ai.aggregated_usage.*`, so no check had passed on an agent span alone).
 
 ### The driver and the wiring
 

@@ -147,7 +147,24 @@ def _call_spans(spans: Sequence[Span], rubric: Doc, truth: Truth) -> list[Span]:
     ]
 
 
-def _span_attribute(spans: Sequence[Span], probe: Doc, truth: Truth) -> tuple[Verdict, Verdict]:
+def _off_call_spans(
+    spans: Sequence[Span], calls: Sequence[Span], names: Sequence[str]
+) -> Verdict | None:
+    """A fail naming the first non-call span that carries one of the names, if any does."""
+    for span in spans:
+        if any(span is call for call in calls):
+            continue
+        for name in names:
+            if name in span.attributes:
+                where = f"non-call span {_short(span.name)}"
+                return Verdict("fail", _note(f"{name} present only on {where}"))
+    return None
+
+
+def _span_attribute(
+    spans: Sequence[Span], calls: Sequence[Span], probe: Doc, truth: Truth
+) -> tuple[Verdict, Verdict]:
+    """Score an attribute on the call spans; one found only on another span fails both axes."""
     attribute: str = probe["attribute"]
     value_type: str = probe["value_type"]
     present = "present" in probe["expect"]
@@ -164,11 +181,10 @@ def _span_attribute(spans: Sequence[Span], probe: Doc, truth: Truth) -> tuple[Ve
 
     wanted = "a value" if present else _short(expected)
 
-    found = [
-        (n, s.attributes[n]) for s in spans for n in (attribute, *aliases) if n in s.attributes
-    ]
+    names = (attribute, *aliases)
+    found = [(n, s.attributes[n]) for s in calls for n in names if n in s.attributes]
     if not found:
-        capability = MISSING
+        capability = _off_call_spans(spans, calls, names) or MISSING
     else:
         hit = next(((n, v) for n, v in found if lenient(v)), None)
         if hit:
@@ -179,7 +195,7 @@ def _span_attribute(spans: Sequence[Span], probe: Doc, truth: Truth) -> tuple[Ve
             capability = Verdict("fail", _note(f"{name}={_short(value)}, expected {wanted}"))
 
     problems: list[str] = []
-    for span in spans:
+    for span in calls:
         if attribute not in span.attributes:
             continue
         value = span.attributes[attribute]
@@ -191,8 +207,9 @@ def _span_attribute(spans: Sequence[Span], probe: Doc, truth: Truth) -> tuple[Ve
             problems.append(f"{attribute}={_short(value)}, expected {wanted}")
         else:
             return capability, Verdict("pass", _note(f"{attribute} {value_type}"))
-    conformance = Verdict("fail", _note(problems[0])) if problems else MISSING
-    return capability, conformance
+    if problems:
+        return capability, Verdict("fail", _note(problems[0]))
+    return capability, _off_call_spans(spans, calls, (attribute,)) or MISSING
 
 
 def _span_shape(spans: Sequence[Span], probe: Doc, truth: Truth) -> Verdict:
@@ -326,9 +343,9 @@ def _evaluate(check: Doc, repeat: Repeat, rubric: Doc, truth: Truth) -> tuple[Ve
     if isinstance(repeat.spans, Unreadable):
         failed = Verdict("error", _note(f"traces {repeat.spans.reason}"))
         return failed, failed
-    if probe["type"] == "span_attribute":
-        return _span_attribute(repeat.spans, probe, truth)
     calls = _call_spans(repeat.spans, rubric, truth)
+    if probe["type"] == "span_attribute":
+        return _span_attribute(repeat.spans, calls, probe, truth)
     verdict = _span_count(calls, truth) if probe["type"] == "span_count" else None
     verdict = verdict or _span_shape(calls, probe, truth)
     return verdict, verdict
