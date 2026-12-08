@@ -276,3 +276,13 @@ job runs them.
   produces no result rather than a misleading one.
 - Layers follow what exists, so a subject's layers change when the ecosystem does; redoing the
   research is part of keeping a subject current.
+
+### Known flaky outcomes
+
+A check whose outcome varies between measurements because of a reported upstream bug is listed in
+`tests/known_flaky.py` with its allowed outcomes and the upstream report. The golden comparisons
+accept any allowed outcome for it, and nothing else; the committed result keeps what was measured,
+`flaky` included, so the site shows it. An entry is removed once the fix is released and
+measured. The first entry: LangSmith's OTel export (langchain-python L1) can leave the error span
+of chat.error with status OK when the span's start and end are exported in separate batches
+(langchain-ai/langsmith-python#147, open).

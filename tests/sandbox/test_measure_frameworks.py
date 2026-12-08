@@ -18,6 +18,7 @@ import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
+from tests.known_flaky import flaky_unexpected, mask
 from tests.sandbox.measure_helpers import (
     SCENARIOS,
     VOLATILE,
@@ -97,13 +98,14 @@ def test_outcomes_match_the_golden(
     measurements: Subjects, subject: str, layer: str, scenario: str
 ) -> None:
     outcomes = measurements[subject][layer, scenario].summary["outcomes"]
-    assert outcomes == measurements.golden(subject)[layer][scenario]
+    expected = measurements.golden(subject)[layer][scenario]
+    assert mask(subject, layer, scenario, outcomes) == mask(subject, layer, scenario, expected)
 
 
 @pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
 def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenario: str) -> None:
     summary = measurements[subject][layer, scenario].summary
-    assert summary["flaky_checks"] == []
+    assert flaky_unexpected(subject, layer, scenario, summary["flaky_checks"]) == []
     # measure() already refused a mock journal that differs between repeats.
     for signal, fields in summary["otlp_varying"].items():
         unexpected = [

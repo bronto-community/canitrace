@@ -3,6 +3,7 @@
 import json
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,6 +19,7 @@ from canitrace.results import (
     load_results,
 )
 from canitrace.results import __main__ as cli
+from tests.known_flaky import mask
 from tests.results_helpers import REPO, RESULTS, committed, copy_results, write_entry
 
 GOLDEN = REPO / "tests" / "fixtures" / "golden" / "measure"
@@ -37,7 +39,17 @@ def test_committed_results_agree_with_the_golden_outcomes() -> None:
             for c in entry.result["checks"]
         }
     goldens = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in GOLDEN.glob("*.json")}
-    assert by_subject == goldens
+    assert _masked(by_subject) == _masked(goldens)
+
+
+def _masked(tables: dict[str, Any]) -> dict[str, Any]:
+    return {
+        subject: {
+            layer: {s: mask(subject, layer, s, outcomes) for s, outcomes in scenarios.items()}
+            for layer, scenarios in layers.items()
+        }
+        for subject, layers in tables.items()
+    }
 
 
 def test_committed_results_name_their_inputs() -> None:

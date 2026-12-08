@@ -130,6 +130,12 @@ def test_headline_counts_are_computed_from_the_outcomes() -> None:
     assert headline(openai_l3) == "13/13 capability, 12/12 conformance"
     openai_l0 = by_place[("openai-python", "L0", "chat.error")]
     assert headline(openai_l0) == "0/9 capability, 0/8 conformance"
+    langchain_l1 = by_place[("langchain-python", "L1", "chat.basic")]
+    assert headline(langchain_l1) == "5/13 capability, 4/12 conformance"
+    langchain_l3 = by_place[("langchain-python", "L3", "chat.basic")]
+    assert headline(langchain_l3) == "13/13 capability, 12/12 conformance"
+    pydantic_ai_l1 = by_place[("pydantic-ai-python", "L1", "chat.basic")]
+    assert headline(pydantic_ai_l1) == "12/13 capability, 11/12 conformance"
 
 
 def test_not_applicable_is_not_scored(tmp_path: Path) -> None:
@@ -166,7 +172,8 @@ def test_building_twice_gives_identical_bytes(tmp_path: Path) -> None:
         for d in (tmp_path / "one", tmp_path / "two")
     ]
     assert files[0] == files[1]
-    assert len(files[0]) == 3
+    subjects = {e.subject_id for e in load_results(RESULTS)}
+    assert len(files[0]) == 2 + len(subjects), "index, build marker and one page per subject"
 
 
 # --- writing and the CLI --------------------------------------------------------------------
