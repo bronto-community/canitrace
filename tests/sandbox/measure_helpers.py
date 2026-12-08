@@ -17,9 +17,11 @@ GOLDEN_DIR = Path(__file__).parent.parent / "fixtures" / "golden" / "measure"
 SCENARIOS = ("chat.basic", "chat.cached", "chat.error")
 VOLATILE = re.compile(
     r"([tT]imeUnixNano|\.traceId|\.spanId|\.parentSpanId|\[service\.instance\.id\]\.stringValue"
+    r"|\[process\.pid\]\.intValue"
     r"|dataPoints\[\]\.(sum|min|max|bucketCounts\[\])|dataPoints\[\]\.exemplars\[\]\..+)$"
 )
-"""Fields that may differ between repeats: times, ids, the SDK's random instance id, and the
+"""Fields that may differ between repeats: times, ids, the SDK's random instance id, the
+process id (Logfire records it, and it is stable under Docker Desktop but not on Linux), and the
 values of duration histograms. Anything else that varies is nondeterminism to look into."""
 
 type Measurements = dict[tuple[str, str], Measurement]
