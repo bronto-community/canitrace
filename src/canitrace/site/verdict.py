@@ -26,7 +26,7 @@ from canitrace.results import Entry
 Doc = dict[str, Any]
 Scenario = tuple[str, int]
 
-LAYER_PREFERENCE = ("L0", "L1", "L2", "L3", "OBI")
+LAYER_PREFERENCE = ("L0", "L1", "L2", "L3", "L3-auto", "OBI")
 """Layer ids in the order a tie on both counts is broken, earliest first.
 
 Native (L0, L1) before the vendor's own instrumentation (L2) before OpenTelemetry instrumentation

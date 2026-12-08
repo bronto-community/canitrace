@@ -69,7 +69,8 @@ never from memory: its native options (L0, L1), first-class instrumentation from
 (L2), and instrumentation from the OpenTelemetry community (L3). Each subject records the date
 and the sources of that research in its `subject.toml`. A layer nothing exists for is left out.
 Deprecated or frozen packages are not measured, even when they still install: a result for them
-would describe software nobody should start using. When the research is redone and a package is
+would describe software nobody should start using. (L3-auto measures the zero-code bundle as
+shipped, deprecated packages included; ADR-0019.) When the research is redone and a package is
 replaced, the subject's results for that layer are measured again and replace the old ones.
 
 For openai-python the research is dated 2026-12-07. `openai` 3.65.0 emits no OpenTelemetry

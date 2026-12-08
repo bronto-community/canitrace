@@ -14,12 +14,24 @@ other Python framework drivers (``canitrace_driver``, from subjects/_shared/pyth
   the layer's configuration (no sending to Logfire, OTLP to the sandbox's collector through the
   standard OTEL_EXPORTER_OTLP_ENDPOINT) and ``logfire.instrument_pydantic_ai()``. Logfire builds
   the SDK and its exporters, so failed exports are seen through the errors they log.
+- L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), launched by
+  launch.sh under opentelemetry-instrument. The driver checks only the SDK: which
+  instrumentations the bundle brings is what is measured.
 """
 
 import os
 import sys
 
-from canitrace_driver import PROMPT, SetupError, Telemetry, main, report, setup_sdk, watch_errors
+from canitrace_driver import (
+    PROMPT,
+    SetupError,
+    Telemetry,
+    main,
+    report,
+    setup_sdk,
+    watch_errors,
+    zero_code_bundle,
+)
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models.instrumented import InstrumentationSettings
@@ -106,7 +118,7 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
-LAYERS = {"L0": setup_sdk, "L1": native, "L2": logfire_sdk}
+LAYERS = {"L0": setup_sdk, "L1": native, "L2": logfire_sdk, "L3-auto": zero_code_bundle}
 SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
 
 if __name__ == "__main__":

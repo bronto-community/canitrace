@@ -9,6 +9,12 @@
 #   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
 #     subjects/langchain-python/L3/requirements.in -o subjects/langchain-python/L3/requirements.txt
 #
+# L3-auto's requirements.in is generated, not written (ADR-0019); regenerate it first, then its lock:
+#
+#   uv run python tools/bootstrap_requirements.py langchain-python
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langchain-python/L3-auto/requirements.in -o subjects/langchain-python/L3-auto/requirements.txt
+#
 # Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
 # a test keeps equal to the locks.
 #
@@ -31,6 +37,18 @@
 #   opentelemetry_instrumentor entry point, so it runs under opentelemetry-instrument.
 #   https://pypi.org/project/opentelemetry-instrumentation-genai-langchain/1.3b0/
 #   https://pypi.org/project/opentelemetry-util-genai/1.3b0/
+#
+# L3-auto, researched 2026-12-08 (ADR-0019): the OpenTelemetry project's zero-code bundle as its
+# documentation installs it (pip install opentelemetry-distro opentelemetry-exporter-otlp;
+# opentelemetry-bootstrap -a install), nothing added by hand, deprecated packages included.
+# opentelemetry-distro 0.67b1 is the release paired with L0's OpenTelemetry SDK.
+# opentelemetry-bootstrap finds openai (a dependency of langchain-openai) and lists the deprecated
+# opentelemetry-instrumentation-openai-v2 (2.4b0); nothing for LangChain itself.
+# Its table maps `openai >= 1.26.0, < 3` while openai is 3.65.0; bootstrap lists it anyway, as
+# its version check never skips a library (ADR-0019). The bundle is measured as it behaves.
+#   https://opentelemetry.io/docs/zero-code/python/
+#   https://pypi.org/project/opentelemetry-distro/0.67b1/
+#   https://pypi.org/project/opentelemetry-instrumentation-openai-v2/2.4b0/
 
 schema = "canitrace.subject/1"
 id = "langchain-python"
@@ -77,4 +95,36 @@ lock = "L3/requirements.txt"
 [layers.L3.config]
 OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
 OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle exactly as shipped: L0 plus opentelemetry-distro, \
+the OTLP exporter and every instrumentation opentelemetry-bootstrap lists for it (none for \
+LangChain; the deprecated openai-v2 for openai), run under opentelemetry-instrument, exporting \
+OTLP/HTTP."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.46.1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-exceptions", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-grpc", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-httpx", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-logging", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-openai-v2", version = "2.4b0" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-requests", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-sqlite3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-threading", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-tortoiseorm", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
+]
+lock = "L3-auto/requirements.txt"
+
+# The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
+# OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
 OTEL_SERVICE_NAME = "canitrace-driver"

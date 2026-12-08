@@ -14,13 +14,15 @@ import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects
+from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, span_scopes
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "openai-python"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3", "L3-auto") for scenario in SCENARIOS
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 
 
@@ -76,6 +78,15 @@ def test_l1_turns_on_the_sdk_debug_log(measurements: Subjects, subject: str) -> 
         for outcome in measurement.outcomes:
             logged = b"openai._base_client" in outcome.execution.stderr
             assert logged == (layer == "L1")
+
+
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_zero_code_bundle_traces_only_http(measurements: Subjects, subject: str) -> None:
+    """L3-auto (ADR-0019): the bundle installs openai-v2, but it does not load with openai 3
+    (it imports httpx, openai 3 uses httpx2), so only the httpx instrumentation's spans arrive."""
+    for scenario in SCENARIOS:
+        for outcome in measurements[subject]["L3-auto", scenario].outcomes:
+            assert span_scopes(outcome) == {"opentelemetry.instrumentation.httpx"}, scenario
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])

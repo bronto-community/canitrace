@@ -22,12 +22,16 @@ from tests.sandbox.measure_helpers import (
     VOLATILE,
     Subjects,
     otlp_sizes,
+    span_scopes,
 )
 
 pytestmark = pytest.mark.docker
 
 REPEATS = 2
-LAYERS = {"langchain-python": ("L0", "L1", "L3"), "pydantic-ai-python": ("L0", "L1", "L2")}
+LAYERS = {
+    "langchain-python": ("L0", "L1", "L3", "L3-auto"),
+    "pydantic-ai-python": ("L0", "L1", "L2", "L3-auto"),
+}
 CASES = [
     (s, layer, scenario)
     for s, layers in LAYERS.items()
@@ -48,6 +52,11 @@ SCOPES = {
     ("langchain-python", "L3"): {"opentelemetry.instrumentation.genai.langchain"},
     ("pydantic-ai-python", "L1"): {"pydantic-ai"},
     ("pydantic-ai-python", "L2"): {"pydantic-ai"},
+    # The zero-code bundle (ADR-0019) has nothing for either framework, and its openai-v2 does
+    # not load (langchain: it needs a module util-genai 1.x dropped; pydantic-ai: httpx, which
+    # openai 3 replaced with httpx2), so only the httpx instrumentation's spans arrive.
+    ("langchain-python", "L3-auto"): {"opentelemetry.instrumentation.httpx"},
+    ("pydantic-ai-python", "L3-auto"): {"opentelemetry.instrumentation.httpx"},
 }
 """The instrumentation scopes each instrumented layer's spans come from, and no others."""
 
@@ -104,12 +113,7 @@ def test_spans_come_from_the_layers_instrumentation(
 ) -> None:
     for scenario in SCENARIOS:
         for outcome in measurements[subject][layer, scenario].outcomes:
-            found: set[str] = set()
-            traces = (outcome.run_dir / "otlp-traces.jsonl").read_text("utf-8")
-            for line in traces.splitlines():
-                for resource in json.loads(line)["resourceSpans"]:
-                    found |= {s["scope"]["name"] for s in resource["scopeSpans"]}
-            assert found == SCOPES[subject, layer], scenario
+            assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
 
 @pytest.mark.parametrize("subject", LAYERS)

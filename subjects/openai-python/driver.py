@@ -8,7 +8,9 @@ L0 and L1 set up the OpenTelemetry SDK here, as an application would; L1 differs
 its configuration (OPENAI_LOG=debug). L3 is launched by launch.sh under opentelemetry-instrument,
 the instrumentation's documented zero-code path: opentelemetry-distro sets up the same SDK
 (OTLP/HTTP, from the layer's configuration) and the instrumentation before this module runs. The
-driver then only checks that this happened, and flushes.
+driver then only checks that this happened, and flushes. L3-auto is the OpenTelemetry project's
+zero-code bundle as shipped (ADR-0019), launched the same way; the driver checks only the SDK,
+since which instrumentations the bundle brings is what is measured.
 
 Exit codes: 0 when the scenario went as scripted (for chat.error: the SDK raised RateLimitError),
 1 for any other outcome, 2 for an unknown scenario or layer, 3 when telemetry was not set up as
@@ -91,13 +93,11 @@ class _ErrorLog(logging.Handler):
         export_failures.append(f"{record.name}: {record.getMessage()}")
 
 
-def zero_code_telemetry() -> tuple[TracerProvider, MeterProvider, LoggerProvider]:
-    """The SDK and instrumentation opentelemetry-instrument set up, checked to be in place.
+def zero_code_sdk() -> tuple[TracerProvider, MeterProvider, LoggerProvider]:
+    """The SDK opentelemetry-instrument set up, checked to be in place (L3-auto as is).
 
     The exporters are the distro's, so failures are seen through the errors they log.
     """
-    from opentelemetry.instrumentation.genai.openai import OpenAIInstrumentor
-
     logging.getLogger("opentelemetry").addHandler(_ErrorLog(logging.ERROR))
     tracer, meter, logger = (
         trace.get_tracer_provider(),
@@ -110,15 +110,24 @@ def zero_code_telemetry() -> tuple[TracerProvider, MeterProvider, LoggerProvider
         and isinstance(logger, LoggerProvider)
     ):
         raise SetupError(f"zero-code did not set up the SDK: {tracer}, {meter}, {logger}")
+    return tracer, meter, logger
+
+
+def zero_code_telemetry() -> tuple[TracerProvider, MeterProvider, LoggerProvider]:
+    """L3: the SDK and the instrumentation opentelemetry-instrument set up, checked."""
+    from opentelemetry.instrumentation.genai.openai import OpenAIInstrumentor
+
+    providers = zero_code_sdk()
     if not OpenAIInstrumentor().is_instrumented_by_opentelemetry:
         raise SetupError("zero-code did not instrument openai")
-    return tracer, meter, logger
+    return providers
 
 
 LAYERS: dict[str, Callable[[], tuple[TracerProvider, MeterProvider, LoggerProvider]]] = {
     "L0": setup_telemetry,
     "L1": setup_telemetry,
     "L3": zero_code_telemetry,
+    "L3-auto": zero_code_sdk,
 }
 
 
