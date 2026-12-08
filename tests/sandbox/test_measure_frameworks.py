@@ -11,8 +11,6 @@ To update the goldens after a reviewed change, rerun with CANITRACE_UPDATE_GOLDE
 import hashlib
 import json
 import re
-from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -22,9 +20,7 @@ from tests.known_flaky import flaky_unexpected, mask
 from tests.sandbox.measure_helpers import (
     SCENARIOS,
     VOLATILE,
-    Measurements,
-    golden_table,
-    measure_cases,
+    Subjects,
     otlp_sizes,
 )
 
@@ -56,30 +52,10 @@ SCOPES = {
 """The instrumentation scopes each instrumented layer's spans come from, and no others."""
 
 
-class Subjects:
-    """Each subject is measured when a test first asks for it, so ``-k <subject>`` measures only
-    that subject (CI can split the sandbox job by subject)."""
-
-    def __init__(self, out: Path) -> None:
-        self._out = out
-        self._measured: dict[str, Measurements] = {}
-        self._goldens: dict[str, dict[str, Any]] = {}
-
-    def __getitem__(self, subject: str) -> Measurements:
-        if subject not in self._measured:
-            cases = [(layer, scenario) for s, layer, scenario in CASES if s == subject]
-            self._measured[subject] = measure_cases(subject, cases, self._out, REPEATS)
-        return self._measured[subject]
-
-    def golden(self, subject: str) -> dict[str, Any]:
-        if subject not in self._goldens:
-            self._goldens[subject] = golden_table(subject, self[subject])
-        return self._goldens[subject]
-
-
 @pytest.fixture(scope="module")
 def measurements(tmp_path_factory: pytest.TempPathFactory) -> Subjects:
-    return Subjects(tmp_path_factory.mktemp("measurements"))
+    cases = {s: [(layer, scenario) for t, layer, scenario in CASES if t == s] for s in LAYERS}
+    return Subjects(tmp_path_factory.mktemp("measurements"), cases, REPEATS)
 
 
 @pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)

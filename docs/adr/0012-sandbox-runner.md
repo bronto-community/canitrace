@@ -119,9 +119,43 @@ commit and dirty flag say which code ran. The runner therefore runs from a git c
 
 ### CI
 
-A separate `sandbox` job runs the tests marked `docker` (the probe and the timeout case) on a
-GitHub-hosted runner, with `CANITRACE_REQUIRE_DOCKER=1` so a missing daemon fails rather than
-skips. The `check` job runs everything else.
+The tests marked `docker` run on GitHub-hosted runners with `CANITRACE_REQUIRE_DOCKER=1`, so a
+missing daemon fails rather than skips. The `check` jobs run everything else.
+
+### CI layout
+
+A single `sandbox` job took about 6.5 minutes with three subjects (December 2026): 6¼ minutes of
+it were the docker tests, about 1½ minutes for openai-python and 2¼ for each framework subject,
+and 10 seconds for the runner and probe. Nearly all of a subject's time is its sandbox runs (3
+layers × 3 scenarios × 2 repeats, a few seconds each) plus three cold image builds. The time
+grew linearly with the catalogue, so the docker tests are split:
+
+- `subjects` prints the catalogue's subject ids (`canitrace.catalogue.subject_ids()`) as JSON.
+- `sandbox (runner)` runs the docker tests of no subject (`pytest --without-subjects`).
+- `sandbox (<subject>)` is a matrix over that list, one job per subject
+  (`pytest --subject <id>`), with `fail-fast: false`. A test belongs to a subject when it is
+  parametrized with `subject` (`tests/conftest.py`); a subject that selects no tests fails with
+  pytest's exit code 5, so a new subject cannot pass CI untested. Adding a subject needs no
+  workflow edit.
+- `sandbox` needs all of them, runs `if: always()` and fails unless every one succeeded, so a
+  required check can name it whatever the matrix holds.
+
+The wall-clock time is now that of the slowest subject plus the listing job, about 3½ minutes,
+until the matrix outgrows the account's concurrent-job limit.
+
+Rejected for now:
+
+- **Caching subject images or build layers** (`actions/cache`, buildx `type=gha`). Cache
+  entries written by a pull request are scoped to its merge ref, and main reads only its own, so
+  a pull request could not poison main's runs; but the gain is small (builds are a minor part of
+  a subject's job; the images are 300–400 MB each, so saving and restoring them costs about what
+  the hash-checked install does) and a cache would hide registry rot from the weekly run, which
+  exists to catch it. If builds come to dominate, the safe shape is: restore everywhere, save only
+  on pushes to main, keyed by the image's content tag.
+- **Skipping unaffected subjects on pull requests.** With the matrix it saves runner minutes,
+  not wall-clock time, and a wrong mapping from changed files to subjects (the shared context,
+  the helpers, the rubric) would pass a pull request that breaks main. Worth revisiting when the
+  matrix outgrows the concurrent-job limit.
 
 ### Deferred
 

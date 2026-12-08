@@ -270,8 +270,9 @@ job runs them.
 - Each measurement costs N sandbox runs (a few seconds each) plus an image build the first time.
   The docker tests took about 90 seconds locally with cached images for openai-python alone; with
   the two framework subjects the whole docker suite takes about 6 minutes locally (frameworks
-  about 4), more in CI where every image is built cold. The framework tests measure a subject only
-  when a test asks for it, so the CI job can be split by subject with `-k`.
+  about 4), more in CI where every image is built cold. Every subject's tests are parametrized
+  with `subject` and measure it only when a test asks for it, so CI runs one job per subject
+  (`--subject`, ADR-0012) and the wall-clock time stays that of the slowest subject.
 - A broken instrumentation install is a finding in itself, and a subject that cannot run
   produces no result rather than a misleading one.
 - Layers follow what exists, so a subject's layers change when the ecosystem does; redoing the

@@ -9,60 +9,49 @@ To update the golden after a reviewed change, rerun with CANITRACE_UPDATE_GOLDEN
 
 import hashlib
 import json
-from typing import Any
 
 import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from tests.sandbox.measure_helpers import (
-    SCENARIOS,
-    VOLATILE,
-    Measurements,
-    golden_table,
-    measure_cases,
-)
+from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects
 
 pytestmark = pytest.mark.docker
 
+SUBJECT = "openai-python"
 REPEATS = 2
-CASES = [(layer, scenario) for layer in ("L0", "L1", "L3") for scenario in SCENARIOS]
+CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3") for scenario in SCENARIOS]
+"""Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 
 
 @pytest.fixture(scope="module")
-def measurements(tmp_path_factory: pytest.TempPathFactory) -> Measurements:
-    return measure_cases("openai-python", CASES, tmp_path_factory.mktemp("measurements"), REPEATS)
+def measurements(tmp_path_factory: pytest.TempPathFactory) -> Subjects:
+    cases = {SUBJECT: [(layer, scenario) for _, layer, scenario in CASES]}
+    return Subjects(tmp_path_factory.mktemp("measurements"), cases, REPEATS)
 
 
-@pytest.fixture(scope="module")
-def golden(measurements: Measurements) -> dict[str, Any]:
-    return golden_table("openai-python", measurements)
-
-
-@pytest.mark.parametrize(("layer", "scenario"), CASES)
+@pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
 def test_result_is_valid_and_canonical(
-    measurements: Measurements, layer: str, scenario: str
+    measurements: Subjects, subject: str, layer: str, scenario: str
 ) -> None:
-    measurement = measurements[layer, scenario]
+    measurement = measurements[subject][layer, scenario]
     written = (measurement.directory / "result.json").read_bytes()
     assert validate(json.loads(written)) == "result"
     assert written == canonical_json(measurement.result)
     assert len(measurement.result["inputs"]["evidence"]) == REPEATS
 
 
-@pytest.mark.parametrize(("layer", "scenario"), CASES)
+@pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
 def test_outcomes_match_the_golden(
-    measurements: Measurements,
-    golden: dict[str, Any],
-    layer: str,
-    scenario: str,
+    measurements: Subjects, subject: str, layer: str, scenario: str
 ) -> None:
-    assert measurements[layer, scenario].summary["outcomes"] == golden[layer][scenario]
+    outcomes = measurements[subject][layer, scenario].summary["outcomes"]
+    assert outcomes == measurements.golden(subject)[layer][scenario]
 
 
-@pytest.mark.parametrize(("layer", "scenario"), CASES)
-def test_repeats_agree(measurements: Measurements, layer: str, scenario: str) -> None:
-    summary = measurements[layer, scenario].summary
+@pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
+def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenario: str) -> None:
+    summary = measurements[subject][layer, scenario].summary
     assert summary["flaky_checks"] == []
     # measure() already refused a mock journal that differs between repeats.
     for signal, fields in summary["otlp_varying"].items():
@@ -70,27 +59,30 @@ def test_repeats_agree(measurements: Measurements, layer: str, scenario: str) ->
         assert not unexpected, f"{signal} varies beyond times and ids: {unexpected}"
 
 
-def test_native_layers_emit_nothing(measurements: Measurements) -> None:
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_native_layers_emit_nothing(measurements: Subjects, subject: str) -> None:
     """The SDK has no OpenTelemetry support: L0, and L1 with its debug logging, export nothing."""
-    for (layer, _), measurement in measurements.items():
+    for (layer, _), measurement in measurements[subject].items():
         if layer in ("L0", "L1"):
             for outcome in measurement.outcomes:
                 sizes = {a["kind"]: a["size_bytes"] for a in outcome.index["artifacts"]}
                 assert sizes["otlp-traces"] == sizes["otlp-metrics"] == sizes["otlp-logs"] == 0
 
 
-def test_l1_turns_on_the_sdk_debug_log(measurements: Measurements) -> None:
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_l1_turns_on_the_sdk_debug_log(measurements: Subjects, subject: str) -> None:
     """L1's setting takes effect: the SDK logs its requests to stderr, and nothing else."""
-    for (layer, _), measurement in measurements.items():
+    for (layer, _), measurement in measurements[subject].items():
         for outcome in measurement.outcomes:
             logged = b"openai._base_client" in outcome.execution.stderr
             assert logged == (layer == "L1")
 
 
-def test_runs_record_the_image_and_lock(measurements: Measurements) -> None:
-    subject = load_subject("openai-python")
-    for (layer, _), measurement in measurements.items():
-        lock = subject.layers[layer].lock.read_bytes()
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_runs_record_the_image_and_lock(measurements: Subjects, subject: str) -> None:
+    catalogue = load_subject(subject)
+    for (layer, _), measurement in measurements[subject].items():
+        lock = catalogue.layers[layer].lock.read_bytes()
         manifests = [o.manifest for o in measurement.outcomes]
         assert len({m["environment"]["image_digest"] for m in manifests}) == 1
         assert {m["lock"]["sha256"] for m in manifests} == {hashlib.sha256(lock).hexdigest()}

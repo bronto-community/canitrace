@@ -40,15 +40,40 @@ jobs:
       - run: uv run pytest -m "not docker"
       - run: uv run zizmor --offline .github/workflows/
 
-  sandbox:
-    # Runs the real sandbox (ADR-0012): builds the probe subject and runs it through the runner
-    # in Docker, then measures the catalogue's subjects end to end (ADR-0013). Subject images are
-    # built here from their hashed locks, so the build needs the network; the runs are sealed.
-    # Pull request code runs here with Docker access on a throwaway runner, so the job gets no
-    # secrets and only read access (ADR-0006).
-    name: sandbox
+  subjects:
+    # Lists the catalogue's subjects for the sandbox matrix below, so a new subject gets its own
+    # sandbox job without a workflow edit (ADR-0012, CI layout).
+    name: subjects
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.list.outputs.ids }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - id: list
+        run: |
+          ids=$(uv run python -c 'import json; from canitrace.catalogue import subject_ids; print(json.dumps(subject_ids()))')
+          echo "subjects: $ids"
+          test "$ids" != "[]"
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+
+  # The real sandbox (ADR-0012), split so that the wall-clock time does not grow with the
+  # catalogue: one job for the runner and the probe, and one per subject that builds the
+  # subject's images from their hashed locks and measures it end to end (ADR-0013). The builds
+  # need the network; the runs are sealed. Pull request code runs here with Docker access on a
+  # throwaway runner, so the jobs get no secrets and only read access (ADR-0006). Images are
+  # built fresh in every run, never cached (ADR-0012, CI layout).
+  sandbox-runner:
+    name: sandbox (runner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,10 +84,51 @@ jobs:
           python-version: "3.14"
       - run: uv sync --locked
       - run: docker version
-      - run: uv run pytest -m docker
+      - run: uv run pytest -m docker --without-subjects
         env:
           CANITRACE_REQUIRE_DOCKER: "1"
 
+  sandbox-subject:
+    name: sandbox (${{ matrix.subject }})
+    needs: subjects
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        subject: ${{ fromJSON(needs.subjects.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: docker version
+      # Exit code 5 (no tests selected) fails the job: every subject needs docker tests.
+      - run: uv run pytest -m docker --subject "$SUBJECT"
+        env:
+          CANITRACE_REQUIRE_DOCKER: "1"
+          SUBJECT: ${{ matrix.subject }}
+
+  sandbox:
+    # One stable check over all sandbox jobs, whatever the catalogue holds: it fails unless every
+    # one of them succeeded (a skipped or cancelled job counts as a failure).
+    name: sandbox
+    if: always()
+    needs: [subjects, sandbox-runner, sandbox-subject]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "sandbox jobs: $RESULTS"
+          for result in $RESULTS; do
+            test "$result" = success
+          done
 
   site:
     # Builds the static site from the committed results (ADR-0014) and keeps it as a workflow

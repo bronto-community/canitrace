@@ -60,6 +60,30 @@ def measure_cases(
     }
 
 
+class Subjects:
+    """The measurements of each subject, made when a test first asks for that subject, so a run
+    that selects one subject (``--subject``, see tests/conftest.py) measures only that one."""
+
+    def __init__(self, out: Path, cases: dict[str, list[tuple[str, str]]], repeats: int) -> None:
+        self._out = out
+        self._cases = cases
+        self._repeats = repeats
+        self._measured: dict[str, Measurements] = {}
+        self._goldens: dict[str, dict[str, Any]] = {}
+
+    def __getitem__(self, subject: str) -> Measurements:
+        if subject not in self._measured:
+            self._measured[subject] = measure_cases(
+                subject, self._cases[subject], self._out, self._repeats
+            )
+        return self._measured[subject]
+
+    def golden(self, subject: str) -> dict[str, Any]:
+        if subject not in self._goldens:
+            self._goldens[subject] = golden_table(subject, self[subject])
+        return self._goldens[subject]
+
+
 def golden_table(subject_id: str, measurements: Measurements) -> dict[str, Any]:
     """The subject's golden; rewritten from the measurements if CANITRACE_UPDATE_GOLDEN=1."""
     golden = GOLDEN_DIR / f"{subject_id}.json"
