@@ -1,7 +1,6 @@
 # A subject image for openai-python (ADR-0013): the pinned Python image, one layer's locked
-# requirements installed by hash, the driver and its launcher. PYTHON_IMAGE is the pinned
-# reference from src/canitrace/runner/images.json and LAYER the layer id; canitrace.measure passes
-# both.
+# requirements installed by hash, the driver and its launcher. PYTHON_IMAGE is the pinned reference
+# from src/canitrace/runner/images.Dockerfile and LAYER the layer id; canitrace.measure passes both.
 ARG PYTHON_IMAGE
 FROM ${PYTHON_IMAGE}
 ARG LAYER

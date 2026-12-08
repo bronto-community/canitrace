@@ -13,7 +13,7 @@
     "language": { "$ref": "#/$defs/slug" },
     "package": { "$ref": "#/$defs/package" },
     "runtime": {
-      "description": "The runtime the subject image is built on: its name and the key of its pinned image in runner/images.json.",
+      "description": "The runtime the subject image is built on: its name and the key of its pinned image in runner/images.Dockerfile.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "image"],

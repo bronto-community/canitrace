@@ -5,7 +5,9 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Weekly run on an unchanged tree: catches rot in tools, runners and registries early.
+    # The weekly canary (ADR-0008, ADR-0017): every job on an unchanged main, images built fresh
+    # from the pins, so rot in tools, runners, registries and pins shows up within a week. The
+    # canary job below reports the outcome in one tracking issue.
     - cron: "17 6 * * 1"
   workflow_dispatch:
 
@@ -13,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The event is part of the group so that a push to main never cancels the canary.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -183,3 +186,42 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  canary:
+    # Reports the weekly run (ADR-0017): a failure opens one tracking issue or comments on the
+    # open one; a later success comments and closes it. Only this job may write issues; it checks
+    # nothing out and runs no repository code.
+    name: canary
+    if: always() && github.event_name == 'schedule'
+    needs: [check, sandbox, site]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # opens, comments on and closes the tracking issue
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Weekly canary failed
+        run: |
+          echo "canary jobs: $RESULTS"
+          failed=false
+          for result in $RESULTS; do
+            test "$result" = success || failed=true
+          done
+          issue=$(gh issue list --state open --author "app/github-actions" --search "\"$TITLE\" in:title" \
+            --json number,title --jq "map(select(.title == \"$TITLE\")) | first | .number // empty")
+          if [ "$failed" = true ]; then
+            body="The weekly canary on main failed: $RUN_URL (jobs: $RESULTS)."
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "$body"
+            else
+              gh issue create --title "$TITLE" --body "$body
+          The canary runs every job of the ci workflow on an unchanged main with fresh image builds
+          (ADR-0017). The next passing run closes this issue."
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "The weekly canary passed again: $RUN_URL."
+          fi

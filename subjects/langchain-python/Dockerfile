@@ -1,7 +1,8 @@
 # A subject image for langchain-python (ADR-0013): the pinned Python image, one layer's locked
 # requirements installed by hash, the driver, its launcher and the shared driver module.
-# PYTHON_IMAGE is the pinned reference from src/canitrace/runner/images.json and LAYER the layer
-# id; canitrace.measure passes both, and subjects/_shared/python as the build context "shared".
+# PYTHON_IMAGE is the pinned reference from src/canitrace/runner/images.Dockerfile and LAYER the
+# layer id; canitrace.measure passes both, and subjects/_shared/python as the build context
+# "shared".
 ARG PYTHON_IMAGE
 FROM ${PYTHON_IMAGE}
 ARG LAYER

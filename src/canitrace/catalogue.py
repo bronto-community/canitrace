@@ -55,7 +55,7 @@ class Subject:
     package: Package
     runtime_name: str
     runtime_image: str
-    """The key of the runtime's pinned image in ``runner/images.json``."""
+    """The key of the runtime's pinned image in ``runner/images.Dockerfile``."""
     lock_format: str
     scenarios: tuple[str, ...]
     layers: Mapping[str, Layer]

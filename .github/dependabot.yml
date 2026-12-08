@@ -1,3 +1,8 @@
+# Reviewed, weekly updates of our own pins with a seven-day cool-down (ADR-0006, ADR-0017):
+# at most one pull request per ecosystem and group each week. Never auto-merged.
+# The subjects' locks (subjects/*/L*/requirements.txt) are not listed on purpose: they are
+# measured inputs whose versions subject.toml declares and whose layers share L0's pins, which
+# Dependabot cannot keep in step (ADR-0017).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,6 +14,9 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # canitrace's own lock. A runtime update also needs src/canitrace/runner/mock_image/
+  # requirements.txt regenerated (`uv export`, see its header); a test fails until it is.
   - package-ecosystem: uv
     directory: /
     schedule:
@@ -18,3 +26,21 @@ updates:
     groups:
       dev:
         dependency-type: development
+      runtime:
+        dependency-type: production
+
+  # The collector and Python images, pinned by tag and digest in images.Dockerfile. A new
+  # Python minor is a deliberate change of the measured runtime, so only patch tags and digest
+  # refreshes are proposed for it.
+  - package-ecosystem: docker
+    directory: /src/canitrace/runner
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
