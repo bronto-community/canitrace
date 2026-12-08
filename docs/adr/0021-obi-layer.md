@@ -207,3 +207,11 @@ mocks' new headers.
   eBPF programs fails the run instead of producing a result.
 - Other runtimes need an executable glob and a gate in their language (or a static one) before
   they can offer OBI.
+
+## Amendment, 2026-12-08: Bedrock payload extraction
+
+With bedrock-python (ADR-0022) the configuration also turns on `genai.bedrock`, for every subject,
+so that every provider a mock speaks is on, as one deployment would have them. OBI's Bedrock
+detection needs an InvokeModel response header or an AWS host, which no other mock sends, so it
+cannot change another subject's outcomes; their committed results keep the configuration their
+manifests name.

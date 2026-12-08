@@ -1,0 +1,18 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.basic",
+  "version": 1,
+  "api": "aws.bedrock.converse",
+  "description": "One non-streamed chat completion that ends normally.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "aws.bedrock",
+    "request_model": "amazon.nova-micro-v1:0",
+    "finish_reasons": ["end_turn"],
+    "equivalents": { "finish_reasons": [["stop"]] },
+    "input_tokens": 23,
+    "output_tokens": 7,
+    "unreported": ["response_id", "response_model"]
+  }
+}

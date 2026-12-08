@@ -3,6 +3,7 @@
 import json
 import re
 import tomllib
+from collections.abc import Mapping
 from functools import cache
 from importlib.resources import files
 from typing import Any, cast
@@ -34,7 +35,18 @@ def load_scenario(scenario_id: str, version: int, api: str = DEFAULT_API) -> Doc
     validate(scenario)
     if (scenario["id"], scenario["version"], scenario["api"]) != (scenario_id, version, api):
         raise DocumentError([f"{resource.name}: id, version or api does not match the file name"])
+    unreported = unreported_keys(scenario["truth"])
+    if sorted(unreported) != list(scenario["truth"].get("unreported", [])):
+        raise DocumentError([f"{resource.name}: unreported must be sorted"])
+    if unreported & set(scenario["truth"]):
+        raise DocumentError([f"{resource.name}: a truth key is both given and unreported"])
     return scenario
+
+
+def unreported_keys(truth: Mapping[str, Any]) -> frozenset[str]:
+    """Truth keys the scenario's API does not report, so no telemetry can carry them
+    (ADR-0022). A check that needs one is not applicable to every subject speaking that API."""
+    return frozenset(truth.get("unreported", ()))
 
 
 def scenario_apis(scenario_id: str, version: int) -> list[str]:
@@ -100,7 +112,7 @@ def load_rubric(version: str) -> Doc:
                 continue
             for api in scenario_apis(scenario_id, latest[scenario_id]):
                 truth = load_scenario(scenario_id, latest[scenario_id], api)["truth"]
-                absent = truth_keys(check) - set(truth)
+                absent = truth_keys(check) - set(truth) - unreported_keys(truth)
                 if absent:
                     problems.append(
                         f"check {check['id']}: scenario {scenario_id} ({api}) has no "

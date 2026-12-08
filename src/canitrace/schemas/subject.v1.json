@@ -25,7 +25,7 @@
     "lock_format": { "$ref": "#/$defs/slug" },
     "api": {
       "description": "The provider API the driver calls, which the mock speaks for it. Absent: openai.chat_completions. See ADR-0018.",
-      "enum": ["anthropic.messages", "openai.chat_completions"]
+      "enum": ["anthropic.messages", "aws.bedrock.converse", "openai.chat_completions"]
     },
     "scenarios": {
       "description": "Scenario ids the driver can run. Sorted, unique (checked in code).",

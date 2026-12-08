@@ -1,0 +1,19 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.cached",
+  "version": 1,
+  "api": "aws.bedrock.converse",
+  "description": "One chat completion whose prompt is mostly served from the provider's prompt cache. The input token count includes the cached tokens, as the semantic conventions ask; Bedrock reports them apart.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "aws.bedrock",
+    "request_model": "amazon.nova-micro-v1:0",
+    "finish_reasons": ["end_turn"],
+    "equivalents": { "finish_reasons": [["stop"]] },
+    "input_tokens": 1310,
+    "output_tokens": 9,
+    "cache_read_input_tokens": 1280,
+    "unreported": ["response_id", "response_model"]
+  }
+}

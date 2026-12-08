@@ -14,7 +14,14 @@ from canitrace.catalogue import (
     requirement_pins,
     subject_ids,
 )
-from canitrace.rubric import checks_for, load_rubric
+from canitrace.rubric import (
+    checks_for,
+    load_rubric,
+    load_scenario,
+    scenario_versions,
+    truth_keys,
+    unreported_keys,
+)
 from canitrace.runner.plan import Package, pinned_images
 from tests.catalogue_helpers import BASE_PINS, L3_PINS, subject_document, write_subject
 
@@ -26,6 +33,7 @@ Doc = dict[str, Any]
 def test_catalogue_lists_its_subjects() -> None:
     assert subject_ids() == [
         "anthropic-python",
+        "bedrock-python",
         "langchain-python",
         "openai-python",
         "pydantic-ai-python",
@@ -75,6 +83,44 @@ def test_anthropic_python_entry() -> None:
     assert l3["ANTHROPIC_OPEN_TELEMETRY"] == "false"
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_bedrock_python_entry() -> None:
+    subject = load_subject("bedrock-python")
+    assert subject.package == Package("pypi", "boto3", subject.package.version)
+    assert subject.api == "aws.bedrock.converse"
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    # boto3 has no telemetry options (no L1) and AWS no instrumentation package of its own (no L2).
+    assert sorted(subject.layers) == ["L0", "L3", "L3-auto", "OBI"]
+    assert subject.layers["L0"].packages == ()
+    assert subject.layers["L0"].config == {}
+    names = [p.name for p in subject.layers["L3"].packages]
+    assert names == ["opentelemetry-distro", "opentelemetry-instrumentation-genai-bedrock"]
+    l3 = subject.layers["L3"].config
+    assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
+    assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+    # The zero-code bundle maps botocore to the contrib instrumentation with its Bedrock extension.
+    bundle = [p.name for p in subject.layers["L3-auto"].packages]
+    assert "opentelemetry-instrumentation-botocore" in bundle
+    assert "opentelemetry-instrumentation-genai-bedrock" not in bundle
+    assert sorted(subject.not_applicable) == ["call.response_id", "call.response_model"]
+
+
+@pytest.mark.parametrize("subject_id", subject_ids())
+def test_subjects_declare_what_their_api_does_not_report(subject_id: str) -> None:
+    """A check whose truth the subject's API does not report is declared not applicable, with a
+    reason, and nothing is declared for that reason alone without it (ADR-0022)."""
+    subject = load_subject(subject_id)
+    rubric = load_rubric("1")
+    versions = scenario_versions()
+    unreportable = {
+        check["id"]
+        for scenario_id in subject.scenarios
+        for check in checks_for(rubric, scenario_id)
+        if truth_keys(check)
+        & unreported_keys(load_scenario(scenario_id, versions[scenario_id], subject.api)["truth"])
+    }
+    assert unreportable <= set(subject.not_applicable)
 
 
 def test_subjects_speak_openai_unless_they_say_otherwise() -> None:

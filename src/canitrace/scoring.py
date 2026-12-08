@@ -11,7 +11,7 @@ from typing import Any, cast
 
 from canitrace.documents import DocumentError, digest, validate
 from canitrace.otlp import OtlpError, Point, Span, Value, read_points, read_spans
-from canitrace.rubric import checks_for, load_scenario, manifest_api, truth_keys
+from canitrace.rubric import checks_for, load_scenario, manifest_api, truth_keys, unreported_keys
 
 Doc = dict[str, Any]
 Truth = Mapping[str, Any]
@@ -417,6 +417,13 @@ def score(
     if unknown:
         raise ScoringError(f"declared not applicable but not in this scenario: {unknown}")
     for check in checks:
+        if check["id"] in not_applicable:
+            continue
+        if truth_keys(check) & unreported_keys(truth):
+            raise ScoringError(
+                f"check {check['id']}: the API does not report its values; "
+                "the subject must declare it not applicable"
+            )
         if truth_keys(check) - set(truth):
             raise ScoringError(f"check {check['id']}: scenario truth lacks its values")
 

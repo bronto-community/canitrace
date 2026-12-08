@@ -104,7 +104,9 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
     - GenAI: OBI reads request and response bodies only with an HTTP buffer size (default 0) and
       only for the providers turned on. It recognises OpenAI by its ``openai-*`` response
       headers and Anthropic by its ``anthropic-ratelimit-*`` headers, which the mock sends as the
-      real APIs do. Both are on whatever the subject calls, as one deployment would have them.
+      real APIs do. Bedrock it recognises by an InvokeModel response header or an AWS host
+      (ADR-0022), neither of which a Converse call to the mock has. All three are on whatever the
+      subject calls, as one deployment would have them.
       The trace export leaves ``genai`` out by default.
     - Export: OTLP/HTTP to the sandbox's collector, short batches so nothing waits for shutdown.
     """
@@ -121,7 +123,13 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
         "ebpf": {
             "buffer_sizes": {"http": 65536},
             "payload_extraction": {
-                "http": {"genai": {"openai": {"enabled": True}, "anthropic": {"enabled": True}}}
+                "http": {
+                    "genai": {
+                        "openai": {"enabled": True},
+                        "anthropic": {"enabled": True},
+                        "bedrock": {"enabled": True},
+                    }
+                }
             },
         },
         "otel_traces_export": {
