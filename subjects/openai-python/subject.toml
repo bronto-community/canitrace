@@ -41,6 +41,16 @@
 #   https://opentelemetry.io/docs/zero-code/python/
 #   https://pypi.org/project/opentelemetry-distro/0.67b1/
 #   https://pypi.org/project/opentelemetry-instrumentation-openai-v2/2.4b0/
+#
+# OBI, researched 2026-12-08 (ADR-0021): OpenTelemetry eBPF Instrumentation v1.0.0 (2026-10-30),
+# the OpenTelemetry project's instrumentation from outside the process, run as a privileged
+# sidecar next to the unchanged L0 image. It reads the HTTP bytes the process sends and receives
+# and, with payload extraction on, turns calls it recognises as OpenAI (by the openai-* response
+# headers) or Anthropic (by the anthropic-ratelimit-* headers) into GenAI spans and metrics.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+#   (pkg/ebpf/common/http/openai.go, anthropic.go; pkg/config/payload_extraction.go)
+#   https://hub.docker.com/r/otel/ebpf-instrument
 
 schema = "canitrace.subject/1"
 id = "openai-python"
@@ -119,3 +129,14 @@ lock = "L3-auto/requirements.txt"
 [layers.L3-auto.config]
 OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
 OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+The SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) runs in a privileged \
+sidecar and instruments the Python process from outside with eBPF, with HTTP payload extraction \
+for OpenAI and Anthropic on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/requirements.txt"

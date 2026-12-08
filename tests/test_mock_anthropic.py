@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import pytest
 
 import canitrace
-from canitrace.mock.anthropic_messages import API, CONTENT, respond
+from canitrace.mock.anthropic_messages import API, CONTENT, RATE_LIMIT_HEADERS, respond
 from canitrace.mock.openai_chat import MAX_BODY_BYTES, Request, journal_line, script_sha256
 from canitrace.mock.server import MockServer
 from tests.mock_helpers import SCENARIOS, SECRET, journal, running, scenario
@@ -65,7 +65,10 @@ def test_scripted_request_is_expected(scenario_id: str) -> None:
     assert entry["expected"] is True
     assert entry["violation"] is None
     assert reply.status == (429 if scenario_id == "chat.error" else 200)
+    # The real API's rate-limit headers on a success only, as OBI recognises Anthropic by them.
+    rate_limits = {} if scenario_id == "chat.error" else dict(RATE_LIMIT_HEADERS)
     assert dict(reply.headers) == {
+        **rate_limits,
         "content-type": "application/json",
         "request-id": "req_canitrace_1",
     }

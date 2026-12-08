@@ -50,7 +50,7 @@ def test_manifest_rules_apply() -> None:
 
 
 def test_run_entries_use_every_captured_kind() -> None:
-    kinds = {entry.kind for entry in evidence.run_entries("uv.lock")}
+    kinds = {entry.kind for entry in evidence.run_entries("uv.lock", sidecar=True)}
     schema_kinds = set(
         load_schema("evidence-index", 1)["properties"]["artifacts"]["items"]["properties"]["kind"][
             "enum"
@@ -58,6 +58,8 @@ def test_run_entries_use_every_captured_kind() -> None:
     )
     # Egress and DNS logs are not captured yet (ADR-0012).
     assert kinds == schema_kinds - {"egress-log", "dns-log"}
+    # Only a run with the OBI sidecar has its log (ADR-0021).
+    assert kinds - {e.kind for e in evidence.run_entries("uv.lock")} == {"sidecar-log"}
 
 
 def write_run(run_dir: Path) -> list[Entry]:

@@ -27,7 +27,7 @@ import canitrace
 from canitrace.documents import canonical_json
 from canitrace.mock.openai_chat import script_sha256
 from canitrace.rubric import load_scenario
-from canitrace.runner import evidence
+from canitrace.runner import evidence, obi
 from canitrace.runner.plan import (
     HEALTH_PORT,
     LABEL,
@@ -35,11 +35,13 @@ from canitrace.runner.plan import (
     STOP_SECONDS,
     WRITABLE_FILES,
     Inputs,
+    ObiInputs,
     Plan,
     PlanError,
     RunSpec,
     collector_config,
     make_plan,
+    obi_config,
     pinned_images,
     spec_problems,
 )
@@ -119,6 +121,8 @@ class Execution:
     stdout: bytes
     stderr: bytes
     filesystem_diff: bytes
+    sidecar_log: bytes | None = None
+    """The OBI sidecar's console output, for layer OBI."""
 
 
 @contextlib.contextmanager
@@ -226,6 +230,98 @@ def _execute(
     return Execution(exit_code, timed_out, logs.stdout, logs.stderr, diff.stdout)
 
 
+def _logs(docker: Docker, name: str) -> bytes:
+    """A container's stdout and stderr together, as one log (OBI logs to stderr)."""
+    result = _ok(docker, ["docker", "logs", name])
+    return result.stdout + result.stderr
+
+
+def _state(docker: Docker, name: str) -> str:
+    return _ok(docker, ["docker", "inspect", "--format={{.State.Status}}", name]).stdout.decode()
+
+
+def _wait_obi(
+    docker: Docker,
+    sidecar: str,
+    subject: str,
+    deadline_seconds: float,
+    sleep: Callable[[float], None],
+) -> None:
+    """Until OBI logs that its tracer reads events for the subject's processes (obi.READY_LOG).
+
+    Fails at once if OBI or the subject stops, and after ``deadline_seconds``.
+    """
+    deadline = time.monotonic() + deadline_seconds
+    while True:
+        log = _logs(docker, sidecar)
+        if obi.READY_LOG.encode() in log:
+            return
+        tail = log.decode("utf-8", "replace")[-4000:]
+        for name in (sidecar, subject):
+            if _state(docker, name).strip() != "running":
+                raise RunnerError(f"{name} stopped while OBI was starting:\n{tail}")
+        if time.monotonic() > deadline:
+            raise RunnerError(f"OBI did not instrument the subject in time:\n{tail}")
+        sleep(0.5)
+
+
+def _execute_obi(
+    plan: Plan,
+    docker: Docker,
+    timeout_seconds: int,
+    check_ready: Callable[[dict[str, Any]], None],
+    ready_seconds: float,
+    sleep: Callable[[float], None],
+) -> Execution:
+    """Layer OBI (ADR-0021): the subject starts behind its gate, OBI joins its PID namespace and
+    attaches, the runner lets the driver go, waits for it through the gate, keeps OBI running
+    for obi.LINGER_SECONDS so its metrics are exported, stops OBI, then releases the subject."""
+    sidecar = plan.obi
+    if sidecar is None:
+        raise RunnerError("a plan without the OBI sidecar")
+    _ok(docker, plan.network_argv)
+    for container in plan.sandbox:
+        _ok(docker, container.argv)
+    _ok(docker, ["docker", "start", plan.mock.name, plan.collector.name])
+    check_ready(_wait_ready(docker, plan, ready_seconds, sleep))
+
+    subject = plan.subject.name
+    _ok(docker, ["docker", "start", subject])
+    _ok(docker, sidecar.argv)
+    _ok(docker, ["docker", "start", sidecar.name])
+    _wait_obi(docker, sidecar.name, subject, obi.READY_SECONDS, sleep)
+
+    _ok(docker, ["docker", "kill", f"--signal={obi.GO_SIGNAL}", subject])
+    timed_out = False
+    try:
+        _ok(docker, ["docker", "exec", subject, "cat", obi.GATE_EXIT], timeout=timeout_seconds)
+    except DockerTimeout:
+        timed_out = True
+    else:
+        sleep(obi.LINGER_SECONDS)
+
+    stop = ["docker", "stop", f"--time={obi.STOP_SECONDS}", sidecar.name]
+    _ok(docker, stop, timeout=obi.STOP_SECONDS + 30)
+    obi_code = int(_ok(docker, ["docker", "wait", sidecar.name]).stdout.strip())
+    sidecar_log = _logs(docker, sidecar.name)
+    if timed_out:
+        docker(["docker", "kill", subject], timeout=COMMAND_SECONDS)  # it may just have exited
+    else:
+        _ok(docker, ["docker", "kill", f"--signal={obi.RELEASE_SIGNAL}", subject])
+    exit_code = int(_ok(docker, ["docker", "wait", subject]).stdout.strip())
+    logs = _ok(docker, ["docker", "logs", subject])
+    diff = _ok(docker, ["docker", "diff", subject])
+
+    _stop(docker, plan.collector.name)
+    _stop(docker, plan.mock.name)
+    if obi_code != 0:
+        tail = sidecar_log.decode("utf-8", "replace")[-2000:]
+        raise RunnerError(f"OBI did not shut down cleanly (exit {obi_code}): {tail}")
+    return Execution(
+        exit_code, timed_out, logs.stdout, logs.stderr, diff.stdout, sidecar_log=sidecar_log
+    )
+
+
 def execute(
     plan: Plan,
     docker: Docker,
@@ -236,8 +332,9 @@ def execute(
     sleep: Callable[[float], None] = time.sleep,
 ) -> Execution:
     """Create, start, wait, capture, stop, and always remove everything the plan created."""
+    steps = _execute if plan.obi is None else _execute_obi
     try:
-        execution = _execute(plan, docker, timeout_seconds, check_ready, ready_seconds, sleep)
+        execution = steps(plan, docker, timeout_seconds, check_ready, ready_seconds, sleep)
     except BaseException:
         with _signals_ignored():
             problems = cleanup(docker, plan.run_id)
@@ -256,14 +353,23 @@ def inspect_image(docker: Docker, reference: str) -> evidence.SubjectImage:
     if result.code != 0:
         raise RunnerError(f"no local image {reference!r}; build or pull it first")
     info = cast(list[dict[str, Any]], json.loads(result.stdout))[0]
-    return evidence.SubjectImage(id=info["Id"], os=info["Os"], arch=info["Architecture"])
+    config = cast(dict[str, Any], info.get("Config") or {})
+    command = (*(config.get("Entrypoint") or ()), *(config.get("Cmd") or ()))
+    return evidence.SubjectImage(
+        id=info["Id"], os=info["Os"], arch=info["Architecture"], command=command
+    )
 
 
-def ensure_collector_image(docker: Docker) -> str:
-    reference = pinned_images()["collector"].reference
+def ensure_pinned_image(docker: Docker, key: str) -> str:
+    """The pinned image ``key``, pulled by digest unless it is there. Returns its reference."""
+    reference = pinned_images()[key].reference
     if docker(["docker", "image", "inspect", reference], timeout=COMMAND_SECONDS).code != 0:
         _ok(docker, ["docker", "pull", "--quiet", reference], timeout=BUILD_SECONDS)
     return reference
+
+
+def ensure_collector_image(docker: Docker) -> str:
+    return ensure_pinned_image(docker, "collector")
 
 
 def mock_image_tag() -> str:
@@ -363,6 +469,14 @@ def run(
     script = script_sha256(scenario)
     image = inspect_image(docker, spec.image)
     harness = harness or harness_info()
+    with_obi = spec.layer_id == obi.LAYER
+    sidecar: dict[str, Any] | None = None
+    if with_obi:
+        sidecar = {
+            "name": "obi",
+            "image": ensure_pinned_image(docker, obi.IMAGE_KEY),
+            "config": obi_config(spec),
+        }
     manifest = evidence.build_manifest(
         spec,
         created_at=now(),
@@ -371,8 +485,9 @@ def run(
         mock_version=canitrace.__version__,
         script_sha256=script,
         lock_sha256=hashlib.sha256(lock_bytes).hexdigest(),
+        sidecar=sidecar,
     )
-    entries = evidence.run_entries(lock_name)
+    entries = evidence.run_entries(lock_name, sidecar=with_obi)
     collector_image = ensure_collector_image(docker)
     mock_image = ensure_mock_image(docker)
 
@@ -388,6 +503,12 @@ def run(
         config = Path(tmp) / "collector.yaml"
         config.write_bytes(canonical_json(collector_config()))  # JSON is valid YAML
         config.chmod(0o644)
+        obi_inputs = None
+        if sidecar is not None:
+            obi_file = Path(tmp) / "obi.yaml"
+            obi_file.write_bytes(canonical_json(sidecar["config"]))
+            obi_file.chmod(0o644)
+            obi_inputs = ObiInputs(sidecar["image"], obi_file, image.command)
         plan = make_plan(
             spec,
             Inputs(
@@ -397,6 +518,7 @@ def run(
                 src_dir=SRC_ROOT,
                 run_dir=run_dir,
                 collector_config=config,
+                obi=obi_inputs,
             ),
         )
         started_at = now()
@@ -414,6 +536,8 @@ def run(
     (run_dir / evidence.STDOUT_FILE).write_bytes(execution.stdout)
     (run_dir / evidence.STDERR_FILE).write_bytes(execution.stderr)
     (run_dir / evidence.DIFF_FILE).write_bytes(execution.filesystem_diff)
+    if with_obi:
+        (run_dir / evidence.SIDECAR_LOG_FILE).write_bytes(execution.sidecar_log or b"")
     (run_dir / evidence.LOCK_DIR).mkdir()
     (run_dir / evidence.LOCK_DIR / lock_name).write_bytes(lock_bytes)
     index = evidence.build_index(

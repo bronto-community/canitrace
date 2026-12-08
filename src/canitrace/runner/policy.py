@@ -5,15 +5,22 @@
 any violation, and a test runs it over every plan, so a later edit cannot quietly weaken the
 sandbox. Options must be long options, one argument each (``--name`` or ``--name=value``), so the
 argv can be checked without knowing docker's own parser.
+
+The ``obi`` sidecar of layer OBI (ADR-0021) is the one exception: it runs as root with the
+capabilities eBPF instrumentation needs, in the subject's PID namespace. ``privileges`` lists
+exactly what it gets on top of the hardening, and ``violations`` refuses anything more, and
+refuses all of it for every other role.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
-ROLES = ("mock", "collector", "subject")
+from canitrace.runner import obi
+
+ROLES = ("mock", "collector", "subject", "obi")
 USER = "65532:65532"
-"""Non-root user and group for every container. Not present in any image's passwd file."""
+"""Non-root user and group for every container but ``obi``. Not in any image's passwd file."""
 
 WRITABLE_PREFIX = "/evidence/"
 """The only place a container may have a writable mount. The subject gets no mounts at all."""
@@ -32,6 +39,7 @@ LIMITS: Mapping[str, Limits] = MappingProxyType(
         "mock": Limits(memory="256m", cpus="1", pids=64, tmp_size="16m"),
         "collector": Limits(memory="512m", cpus="1", pids=128, tmp_size="16m"),
         "subject": Limits(memory="1g", cpus="2", pids=256, tmp_size="64m"),
+        "obi": Limits(memory="1g", cpus="2", pids=256, tmp_size="64m"),
     }
 )
 
@@ -64,25 +72,53 @@ ALLOWED_OPTIONS = frozenset(
 )
 """Every option a container may be created with. Anything else (``--privileged``, ``--cap-add``,
 ``--device``, ``--volume``, ``--pid``, ``--ipc``, ``--userns``, ``--publish``, ``--runtime``,
-``--sysctl`` and so on) is a violation until this policy is changed on purpose."""
+``--sysctl`` and so on) is a violation until this policy is changed on purpose; ``--cap-add`` and
+``--pid`` only for ``obi``, exactly as ``privileges`` gives them."""
 
-_REPEATABLE = frozenset({"env", "label", "log-opt", "mount", "network-alias"})
+SUBJECT_OPTIONS = frozenset({"entrypoint"})
+"""Allowed for the subject only: under layer OBI the runner starts the image's own command
+behind a gate (ADR-0021). It changes the command, not what the container may do."""
+
+PRIVILEGED_OPTIONS = frozenset({"cap-add", "pid"})
+"""Allowed for ``obi`` only, and only with exactly the values ``privileges`` gives."""
+
+_REPEATABLE = frozenset({"cap-add", "env", "label", "log-opt", "mount", "network-alias"})
+
+
+def subject_name(network: str) -> str:
+    """The subject container's name in a run's network (``runner.plan`` names it so)."""
+    return f"{network}-subject"
+
+
+def privileges(role: str, network: str) -> list[str]:
+    """What a container of ``role`` gets beyond the hardening: nothing, except for ``obi``,
+    the capabilities eBPF instrumentation needs and the subject's PID namespace."""
+    if role != "obi":
+        return []
+    return [
+        *(f"--cap-add={cap}" for cap in obi.CAPABILITIES),
+        f"--pid=container:{subject_name(network)}",
+    ]
 
 
 def hardening(role: str, network: str) -> list[str]:
-    """The flags every container of ``role`` gets, in the order they appear in its argv."""
+    """The flags every container of ``role`` gets, in the order they appear in its argv.
+
+    ``obi`` runs as root (``privileges``) and without ``--init``: in the subject's PID namespace
+    docker-init would not be its init, and the subject's already is.
+    """
     limits = LIMITS[role]
     return [
         "--read-only",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
-        f"--user={USER}",
+        f"--user={obi.USER if role == 'obi' else USER}",
         f"--pids-limit={limits.pids}",
         f"--memory={limits.memory}",
         f"--memory-swap={limits.memory}",
         f"--cpus={limits.cpus}",
         f"--tmpfs=/tmp:rw,noexec,nosuid,nodev,size={limits.tmp_size}",
-        "--init",
+        *([] if role == "obi" else ["--init"]),
         f"--network={network}",
         "--pull=never",
         "--log-driver=json-file",
@@ -103,6 +139,8 @@ def _options(argv: Sequence[str]) -> tuple[list[str], list[str]]:
 def _mount_problems(value: str, role: str) -> list[str]:
     if role == "subject":
         return [f"the subject gets no mounts: --mount={value}"]
+    if role == "obi" and "readonly" not in value.split(","):
+        return [f"obi gets read-only mounts only: --mount={value}"]
     fields: dict[str, str] = {}
     for item in value.split(","):
         key, _, field_value = item.partition("=")
@@ -117,7 +155,9 @@ def _mount_problems(value: str, role: str) -> list[str]:
     return problems
 
 
-def _user_problems(value: str) -> list[str]:
+def _user_problems(value: str, role: str) -> list[str]:
+    if role == "obi":
+        return [] if value == obi.USER else [f"obi runs as {obi.USER}: --user={value}"]
     user = value.split(":", 1)[0]
     if user in ("", "0", "root"):
         return [f"containers must not run as root: --user={value}"]
@@ -136,6 +176,8 @@ def violations(argv: Sequence[str], role: str, network: str) -> list[str]:
         problems.append("no image")
     if any("docker.sock" in arg for arg in argv):
         problems.append("the Docker socket must never reach a container")
+    granted = privileges(role, network)
+    allowed = ALLOWED_OPTIONS | (SUBJECT_OPTIONS if role == "subject" else frozenset[str]())
     names: list[str] = []
     for option in options:
         if not option.startswith("--"):
@@ -143,21 +185,29 @@ def violations(argv: Sequence[str], role: str, network: str) -> list[str]:
             continue
         name, has_value, value = option[2:].partition("=")
         names.append(name)
-        if name not in ALLOWED_OPTIONS:
+        if name in PRIVILEGED_OPTIONS:
+            if option not in granted:
+                problems.append(f"option {option} is not allowed for {role}")
+        elif name not in allowed:
             problems.append(f"option --{name} is not allowed")
         elif name == "security-opt" and value != "no-new-privileges":
             problems.append(f"only no-new-privileges may be set: {option}")
         elif name == "mount":
             problems.extend(_mount_problems(value, role))
         elif name == "user":
-            problems.extend(_user_problems(value))
+            problems.extend(_user_problems(value, role))
         elif name == "env" and (not has_value or "=" not in value):
             problems.append(f"environment variables need an explicit value: {option}")
     for name in sorted(set(names) - _REPEATABLE):
         if names.count(name) > 1:
             problems.append(f"--{name} given more than once")
+    for option in sorted(set(options)):
+        if option.startswith("--cap-add=") and options.count(option) > 1:
+            problems.append(f"{option} given more than once")
     problems.extend(
-        f"missing {required}" for required in hardening(role, network) if required not in options
+        f"missing {required}"
+        for required in (*hardening(role, network), *granted)
+        if required not in options
     )
     return problems
 

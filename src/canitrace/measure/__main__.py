@@ -36,7 +36,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     add = parser.add_argument
     add("--subject", required=True, help="a subject id from the catalogue")
-    add("--layer", required=True, choices=["L0", "L1", "L2", "L3", "L3-auto"])
+    add("--layer", required=True, choices=["L0", "L1", "L2", "L3", "L3-auto", "OBI"])
     add("--scenario", required=True, help="a scenario id; its latest version is run")
     add("--repeats", type=int, default=DEFAULT_REPEATS)
     add("--rubric", default="1", help="rubric version")

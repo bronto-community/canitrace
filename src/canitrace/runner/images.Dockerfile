@@ -4,3 +4,7 @@
 # proposes new tags and digests for it (.github/dependabot.yml).
 FROM otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f AS collector
 FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS python
+# OpenTelemetry eBPF Instrumentation, the sidecar of layer OBI (ADR-0021). Unlike the two above it
+# is a measured input: a new pin changes OBI's results, so its update also updates the OBI layer
+# of every subject.toml and is measured again.
+FROM otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02 AS obi

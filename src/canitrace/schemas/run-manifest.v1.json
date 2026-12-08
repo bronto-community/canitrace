@@ -38,7 +38,7 @@
       "additionalProperties": false,
       "required": ["id", "packages", "config"],
       "properties": {
-        "id": { "enum": ["L0", "L1", "L2", "L3", "L3-auto"] },
+        "id": { "enum": ["L0", "L1", "L2", "L3", "L3-auto", "OBI"] },
         "packages": {
           "type": "array",
           "items": { "$ref": "#/$defs/package" }
@@ -48,6 +48,20 @@
           "type": "object",
           "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,127}$" },
           "additionalProperties": { "type": ["string", "integer", "boolean"] }
+        },
+        "sidecar": {
+          "description": "What runs next to the subject to instrument it from outside its process (layer OBI): the pinned image and the configuration it is given. See ADR-0021.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "image", "config"],
+          "properties": {
+            "name": { "$ref": "#/$defs/slug" },
+            "image": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._/-]{0,199}:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}@sha256:[0-9a-f]{64}$"
+            },
+            "config": { "type": "object" }
+          }
         }
       }
     },

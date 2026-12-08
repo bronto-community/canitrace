@@ -37,7 +37,7 @@
           "kind": {
             "enum": [
               "otlp-traces", "otlp-metrics", "otlp-logs", "mock-journal", "egress-log",
-              "dns-log", "stdout", "stderr", "filesystem-diff", "lockfile"
+              "dns-log", "stdout", "stderr", "filesystem-diff", "lockfile", "sidecar-log"
             ]
           },
           "media_type": {

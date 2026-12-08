@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from canitrace.rubric import DEFAULT_API, load_scenario
-from canitrace.runner import policy
+from canitrace.runner import obi, policy
 
 LABEL = "canitrace.run_id"
 MOCK_PORT = 8080
@@ -104,6 +104,18 @@ class RunSpec:
 
 
 @dataclass(frozen=True)
+class ObiInputs:
+    """What the OBI sidecar of layer OBI needs (ADR-0021), resolved by the runner."""
+
+    image: str
+    """The pinned OBI image, ``name:tag@digest``."""
+    config: Path
+    """OBI's configuration file on the host, mounted read-only."""
+    subject_command: tuple[str, ...]
+    """The subject image's own entrypoint and command, which the gate runs."""
+
+
+@dataclass(frozen=True)
 class Inputs:
     """Host-specific values a plan needs, resolved by the runner."""
 
@@ -113,6 +125,8 @@ class Inputs:
     src_dir: Path
     run_dir: Path
     collector_config: Path
+    obi: ObiInputs | None = None
+    """Given for layer OBI only."""
 
 
 @dataclass(frozen=True)
@@ -130,10 +144,18 @@ class Plan:
     mock: Container
     collector: Container
     subject: Container
+    obi: Container | None = None
+    """The OBI sidecar, for layer OBI only. Created once the subject runs, as it joins the
+    subject's PID namespace."""
 
     @property
-    def containers(self) -> tuple[Container, Container, Container]:
+    def sandbox(self) -> tuple[Container, Container, Container]:
+        """The containers every run has, created before anything starts."""
         return (self.mock, self.collector, self.subject)
+
+    @property
+    def containers(self) -> tuple[Container, ...]:
+        return self.sandbox if self.obi is None else (*self.sandbox, self.obi)
 
     @property
     def label(self) -> str:
@@ -178,7 +200,7 @@ def parse_pins(text: str) -> dict[str, Image]:
 
 @cache
 def pinned_images() -> dict[str, Image]:
-    """The mock's Python image and the collector image, from ``images.Dockerfile``."""
+    """The pinned images (Python, the collector, OBI), from ``images.Dockerfile``."""
     return parse_pins(files("canitrace.runner").joinpath("images.Dockerfile").read_text("utf-8"))
 
 
@@ -269,6 +291,11 @@ def collector_config() -> dict[str, Any]:
     }
 
 
+def obi_config(spec: RunSpec) -> dict[str, Any]:
+    """OBI's configuration for a run of layer OBI: export to the sandbox's collector."""
+    return obi.config(runtime=spec.runtime_name, collector=f"http://collector:{OTLP_HTTP_PORT}")
+
+
 def _base(role: str, name: str, plan_label: str, network: str) -> list[str]:
     return [
         "docker",
@@ -298,6 +325,15 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
     evidence = {
         name: _check_path(inputs.run_dir / name, problems) for name in sorted(WRITABLE_FILES)
     }
+    gate: tuple[str, ...] = ()
+    if (spec.layer_id == obi.LAYER) != (inputs.obi is not None):
+        problems.append("the OBI sidecar is given for layer OBI and only for it")
+    elif inputs.obi is not None:
+        _check_path(inputs.obi.config, problems)
+        try:
+            gate = obi.gate_command(spec.runtime_name, inputs.obi.subject_command)
+        except ValueError as error:
+            problems.append(str(error))
     if problems:
         raise PlanError(problems)
 
@@ -356,18 +392,35 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
         ),
     )
 
-    subject_name = f"{network}-subject"
+    subject_name = policy.subject_name(network)
     subject = Container(
         "subject",
         subject_name,
         (
             *_base("subject", subject_name, label, network),
+            *([f"--entrypoint={gate[0]}"] if gate else []),
             *(f"--env={name}={value}" for name, value in subject_env(spec)),
             inputs.subject_image_id,
+            *gate[1:],
         ),
     )
 
-    plan = Plan(spec.run_id, network, network_argv, mock, collector, subject)
+    sidecar = None
+    if inputs.obi is not None:
+        obi_name = f"{network}-obi"
+        sidecar = Container(
+            "obi",
+            obi_name,
+            (
+                *_base("obi", obi_name, label, network),
+                *policy.privileges("obi", network),
+                f"--mount=type=bind,src={inputs.obi.config},dst={obi.CONFIG_FILE},readonly",
+                f"--env=OTEL_EBPF_CONFIG_PATH={obi.CONFIG_FILE}",
+                inputs.obi.image,
+            ),
+        )
+
+    plan = Plan(spec.run_id, network, network_argv, mock, collector, subject, sidecar)
     found = policy.network_violations(plan.network_argv, label)
     for container in plan.containers:
         found += [

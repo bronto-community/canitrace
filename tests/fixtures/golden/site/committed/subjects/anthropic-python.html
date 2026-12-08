@@ -81,12 +81,12 @@ summary{cursor:pointer}
 <section class="verdict" aria-labelledby="verdict">
 <h2 id="verdict">Verdict: the layer with the best telemetry</h2>
 <p><strong><a class="win" href="#L3">L3: OpenTelemetry project instrumentation</a></strong>, adds <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-anthropic</code> 1.3b0 (pypi).</p>
-<dl class="facts"><dt>L3 (verdict)</dt><dd><span class="sc sc-10" title="36 of 36 capability checks pass">36/36</span> capability, <span class="sc sc-10" title="33 of 33 conformance checks pass">33/33</span> conformance</dd><dt>Runner-up: L0</dt><dd><span class="sc sc-7" title="26 of 36 capability checks pass">26/36</span> capability, <span class="sc sc-7" title="23 of 33 conformance checks pass">23/33</span> conformance</dd></dl>
+<dl class="facts"><dt>L3 (verdict)</dt><dd><span class="sc sc-10" title="36 of 36 capability checks pass">36/36</span> capability, <span class="sc sc-10" title="33 of 33 conformance checks pass">33/33</span> conformance</dd><dt>Runner-up: OBI</dt><dd><span class="sc sc-9" title="32 of 36 capability checks pass">32/36</span> capability, <span class="sc sc-9" title="31 of 33 conformance checks pass">31/33</span> conformance</dd></dl>
 <p>Decided by capability passes. Summed over chat.basic v1, chat.cached v1, chat.error v1.</p>
 <p><strong>Pre-release.</strong> <code>opentelemetry-distro</code> 0.67b1 (pypi), <code>opentelemetry-instrumentation-genai-anthropic</code> 1.3b0 (pypi): expect changes between releases.</p>
 <p>Telemetry only: the verdict says nothing about overhead, maintenance, or combining layers. <a href="#verdict-method">How this is chosen</a>.</p>
 </section>
-<nav aria-label="Layers"><ul><li><a href="#L0">L0: Native, default settings</a></li><li><a href="#L1">L1: Native, all telemetry options on</a></li><li><a href="#L3">L3: OpenTelemetry project instrumentation</a></li><li><a href="#L3-auto">L3-auto: OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped</a></li></ul></nav>
+<nav aria-label="Layers"><ul><li><a href="#L0">L0: Native, default settings</a></li><li><a href="#L1">L1: Native, all telemetry options on</a></li><li><a href="#L3">L3: OpenTelemetry project instrumentation</a></li><li><a href="#L3-auto">L3-auto: OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped</a></li><li><a href="#OBI">OBI: OpenTelemetry eBPF Instrumentation (OBI), outside the process</a></li></ul></nav>
 <section aria-labelledby="legend">
 <h2 id="legend">How to read this</h2>
 <p>Each check is scored on two axes, shown as two badges in every cell, capability first:</p>
@@ -100,7 +100,7 @@ summary{cursor:pointer}
 <li>Only layers measured on every scenario of the subject are compared, so a layer cannot win by having fewer scenarios measured.</li>
 <li>The layer with the most capability passes, summed over those scenarios, wins. Fail, missing, flaky and error do not count.</li>
 <li>A tie goes to the layer with more conformance passes.</li>
-<li>A tie on both goes to the earlier layer in this order: L0: Native, default settings; L1: Native, all telemetry options on; L2: Instrumentation from the subject&#x27;s vendor; L3: OpenTelemetry project instrumentation; L3-auto: OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped; OBI.</li>
+<li>A tie on both goes to the earlier layer in this order: L0: Native, default settings; L1: Native, all telemetry options on; L2: Instrumentation from the subject&#x27;s vendor; L3: OpenTelemetry project instrumentation; L3-auto: OpenTelemetry zero-code bundle (opentelemetry-bootstrap), as shipped; OBI: OpenTelemetry eBPF Instrumentation (OBI), outside the process.</li>
 </ol>
 <p>The winner is flagged as a pre-release when a package it adds (for a native layer, the subject itself) has a pre-release version, such as 1.3b0 or 2.0rc1. The verdict covers telemetry only: not overhead, not maintenance, not layers used together. It is computed from the committed results when the page is built.</p>
 </section>
@@ -1256,11 +1256,298 @@ summary{cursor:pointer}
 <p><a href="#L3-auto">Back to the L3-auto matrix</a></p>
 </section>
 </section>
+<section aria-labelledby="OBI">
+<h2 id="OBI">OBI: OpenTelemetry eBPF Instrumentation (OBI), outside the process</h2>
+<p>Adds <code>otel/ebpf-instrument</code> v1.0.0 (oci).</p>
+<ul aria-label="Passing checks at OBI"><li><strong>chat.basic v1</strong>: <span class="sc sc-9" title="12 of 13 capability checks pass">12/13</span> capability, <span class="sc sc-10" title="12 of 12 conformance checks pass">12/12</span> conformance</li><li><strong>chat.cached v1</strong>: <span class="sc sc-9" title="13 of 14 capability checks pass">13/14</span> capability, <span class="sc sc-10" title="13 of 13 conformance checks pass">13/13</span> conformance</li><li><strong>chat.error v1</strong>: <span class="sc sc-8" title="7 of 9 capability checks pass">7/9</span> capability, <span class="sc sc-8" title="6 of 8 conformance checks pass">6/8</span> conformance</li></ul>
+<div class="scroll" role="region" aria-labelledby="OBI-caption" tabindex="0">
+<table>
+<caption id="OBI-caption">Checks at OBI by scenario. Each cell shows capability, then conformance, and links to the detail.</caption>
+<thead><tr><th scope="col">Check</th><th scope="col">chat.basic v1</th><th scope="col">chat.cached v1</th><th scope="col">chat.error v1</th></tr></thead>
+<tbody>
+<tr><th scope="rowgroup" colspan="4">Call</th></tr>
+<tr><th scope="row"><a href="#OBI-call.finish_reasons">Finish reasons</a><br><code>call.finish_reasons</code></th><td><a class="cell" href="#OBI-call.finish_reasons-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.finish_reasons-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td></tr>
+<tr><th scope="row"><a href="#OBI-call.operation">Operation name</a><br><code>call.operation</code></th><td><a class="cell" href="#OBI-call.operation-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.operation-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.operation-chat.error.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td></tr>
+<tr><th scope="row"><a href="#OBI-call.provider">Provider name</a><br><code>call.provider</code></th><td><a class="cell" href="#OBI-call.provider-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.provider-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.provider-chat.error.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td></tr>
+<tr><th scope="row"><a href="#OBI-call.request_model">Requested model</a><br><code>call.request_model</code></th><td><a class="cell" href="#OBI-call.request_model-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.request_model-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.request_model-chat.error.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td></tr>
+<tr><th scope="row"><a href="#OBI-call.response_id">Response id</a><br><code>call.response_id</code></th><td><a class="cell" href="#OBI-call.response_id-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.response_id-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td></tr>
+<tr><th scope="row"><a href="#OBI-call.response_model">Model that answered</a><br><code>call.response_model</code></th><td><a class="cell" href="#OBI-call.response_model-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-call.response_model-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td></tr>
+</tbody>
+<tbody>
+<tr><th scope="rowgroup" colspan="4">Usage</th></tr>
+<tr><th scope="row"><a href="#OBI-usage.cache_read_input_tokens">Input tokens read from cache</a><br><code>usage.cache_read_input_tokens</code></th><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td><td><a class="cell" href="#OBI-usage.cache_read_input_tokens-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td></tr>
+<tr><th scope="row"><a href="#OBI-usage.input_tokens">Input tokens, cached tokens included</a><br><code>usage.input_tokens</code></th><td><a class="cell" href="#OBI-usage.input_tokens-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-usage.input_tokens-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td></tr>
+<tr><th scope="row"><a href="#OBI-usage.output_tokens">Output tokens</a><br><code>usage.output_tokens</code></th><td><a class="cell" href="#OBI-usage.output_tokens-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-usage.output_tokens-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td></tr>
+</tbody>
+<tbody>
+<tr><th scope="rowgroup" colspan="4">Span</th></tr>
+<tr><th scope="row"><a href="#OBI-span.kind">Call span is a client span</a><br><code>span.kind</code></th><td><a class="cell" href="#OBI-span.kind-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-span.kind-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-span.kind-chat.error.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td></tr>
+<tr><th scope="row"><a href="#OBI-span.name">Call span name</a><br><code>span.name</code></th><td><a class="cell" href="#OBI-span.name-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-span.name-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-span.name-chat.error.v1"><span class="o o-fail"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✗</span> fail</span><span class="o o-fail"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✗</span> fail</span></a></td></tr>
+<tr><th scope="row"><a href="#OBI-span.single">Exactly one span per model call</a><br><code>span.single</code></th><td><a class="cell" href="#OBI-span.single-chat.basic.v1"><span class="o o-fail"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✗</span> fail</span><span class="o o-none"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">·</span> no spec</span></a></td><td><a class="cell" href="#OBI-span.single-chat.cached.v1"><span class="o o-fail"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✗</span> fail</span><span class="o o-none"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">·</span> no spec</span></a></td><td><a class="cell" href="#OBI-span.single-chat.error.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-none"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">·</span> no spec</span></a></td></tr>
+<tr><th scope="row"><a href="#OBI-span.status_error">Failed call has error status</a><br><code>span.status_error</code></th><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td><td><a class="cell" href="#OBI-span.status_error-chat.error.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td></tr>
+</tbody>
+<tbody>
+<tr><th scope="rowgroup" colspan="4">Metric</th></tr>
+<tr><th scope="row"><a href="#OBI-metric.operation_duration">Call duration metric</a><br><code>metric.operation_duration</code></th><td><a class="cell" href="#OBI-metric.operation_duration-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-metric.operation_duration-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-metric.operation_duration-chat.error.v1"><span class="o o-missing"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">○</span> missing</span><span class="o o-missing"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">○</span> missing</span></a></td></tr>
+<tr><th scope="row"><a href="#OBI-metric.token_usage">Token usage metric</a><br><code>metric.token_usage</code></th><td><a class="cell" href="#OBI-metric.token_usage-chat.basic.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td><a class="cell" href="#OBI-metric.token_usage-chat.cached.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td></tr>
+</tbody>
+<tbody>
+<tr><th scope="rowgroup" colspan="4">Error</th></tr>
+<tr><th scope="row"><a href="#OBI-error.type">Error type on a failed call</a><br><code>error.type</code></th><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td><td class="absent"><span aria-hidden="true">—</span><span class="sr">not part of this scenario</span></td><td><a class="cell" href="#OBI-error.type-chat.error.v1"><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span></a></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="OBI-details">Check details, OBI</h3>
+<section class="check" id="OBI-call.finish_reasons" aria-labelledby="OBI-call.finish_reasons-title">
+<h4 id="OBI-call.finish_reasons-title">Finish reasons <code>call.finish_reasons</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.response.finish_reasons (string[]) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd>none</dd></dl>
+<div class="scroll" role="region" aria-label="call.finish_reasons at OBI" tabindex="0">
+<table>
+<caption>call.finish_reasons at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-call.finish_reasons-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.response.finish_reasons = [&quot;end_turn&quot;] or [&quot;stop&quot;]</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.finish_reasons string[]</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.finish_reasons string[]</span></td></tr>
+<tr id="OBI-call.finish_reasons-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.response.finish_reasons = [&quot;end_turn&quot;] or [&quot;stop&quot;]</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.finish_reasons string[]</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.finish_reasons string[]</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-call.operation" aria-labelledby="OBI-call.operation-title">
+<h4 id="OBI-call.operation-title">Operation name <code>call.operation</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.operation.name (string) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>llm.request.type</code> (OpenLLMetry)</dd></dl>
+<div class="scroll" role="region" aria-label="call.operation at OBI" tabindex="0">
+<table>
+<caption>call.operation at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-call.operation-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.operation.name = &quot;chat&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.operation.name string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.operation.name string</span></td></tr>
+<tr id="OBI-call.operation-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.operation.name = &quot;chat&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.operation.name string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.operation.name string</span></td></tr>
+<tr id="OBI-call.operation-chat.error.v1"><th scope="row">chat.error v1</th><td>gen_ai.operation.name = &quot;chat&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.operation.name string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.operation.name string</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-call.provider" aria-labelledby="OBI-call.provider-title">
+<h4 id="OBI-call.provider-title">Provider name <code>call.provider</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.provider.name (string) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>gen_ai.system</code> (semconv before 1.37.0; OpenLLMetry)<br><code>llm.provider</code> (OpenInference)<br><code>llm.system</code> (OpenInference)</dd></dl>
+<div class="scroll" role="region" aria-label="call.provider at OBI" tabindex="0">
+<table>
+<caption>call.provider at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-call.provider-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.provider.name = &quot;anthropic&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.provider.name string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.provider.name string</span></td></tr>
+<tr id="OBI-call.provider-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.provider.name = &quot;anthropic&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.provider.name string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.provider.name string</span></td></tr>
+<tr id="OBI-call.provider-chat.error.v1"><th scope="row">chat.error v1</th><td>gen_ai.provider.name = &quot;anthropic&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.provider.name string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.provider.name string</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-call.request_model" aria-labelledby="OBI-call.request_model-title">
+<h4 id="OBI-call.request_model-title">Requested model <code>call.request_model</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.request.model (string) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>llm.request.model_name</code> (OpenInference)</dd></dl>
+<div class="scroll" role="region" aria-label="call.request_model at OBI" tabindex="0">
+<table>
+<caption>call.request_model at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-call.request_model-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.request.model = &quot;mock-chat&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.request.model string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.request.model string</span></td></tr>
+<tr id="OBI-call.request_model-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.request.model = &quot;mock-chat&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.request.model string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.request.model string</span></td></tr>
+<tr id="OBI-call.request_model-chat.error.v1"><th scope="row">chat.error v1</th><td>gen_ai.request.model = &quot;mock-chat&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.request.model string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.request.model string</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-call.response_id" aria-labelledby="OBI-call.response_id-title">
+<h4 id="OBI-call.response_id-title">Response id <code>call.response_id</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.response.id (string) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd>none</dd></dl>
+<div class="scroll" role="region" aria-label="call.response_id at OBI" tabindex="0">
+<table>
+<caption>call.response_id at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-call.response_id-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.response.id = &quot;msg_canitrace_basic_1&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.id string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.id string</span></td></tr>
+<tr id="OBI-call.response_id-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.response.id = &quot;msg_canitrace_cached_1&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.id string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.id string</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-call.response_model" aria-labelledby="OBI-call.response_model-title">
+<h4 id="OBI-call.response_model-title">Model that answered <code>call.response_model</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.response.model (string) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>llm.model_name</code> (OpenInference)<br><code>llm.response.model_name</code> (OpenInference)</dd></dl>
+<div class="scroll" role="region" aria-label="call.response_model at OBI" tabindex="0">
+<table>
+<caption>call.response_model at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-call.response_model-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.response.model = &quot;mock-chat-2026-12-01&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.model string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.model string</span></td></tr>
+<tr id="OBI-call.response_model-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.response.model = &quot;mock-chat-2026-12-01&quot;</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.model string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.response.model string</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-usage.cache_read_input_tokens" aria-labelledby="OBI-usage.cache_read_input_tokens-title">
+<h4 id="OBI-usage.cache_read_input_tokens-title">Input tokens read from cache <code>usage.cache_read_input_tokens</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.usage.cache_read.input_tokens (int) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>gen_ai.usage.cache_read_input_tokens</code> (OpenLLMetry)<br><code>llm.token_count.prompt_details.cache_read</code> (OpenInference)</dd></dl>
+<div class="scroll" role="region" aria-label="usage.cache_read_input_tokens at OBI" tabindex="0">
+<table>
+<caption>usage.cache_read_input_tokens at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-usage.cache_read_input_tokens-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.usage.cache_read.input_tokens = 1280</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.cache_read.input_tokens int</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.cache_read.input_tokens int</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-usage.input_tokens" aria-labelledby="OBI-usage.input_tokens-title">
+<h4 id="OBI-usage.input_tokens-title">Input tokens, cached tokens included <code>usage.input_tokens</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.usage.input_tokens (int) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>gen_ai.usage.prompt_tokens</code> (semconv before 1.28.0; OpenLLMetry)<br><code>llm.token_count.prompt</code> (OpenInference)</dd></dl>
+<div class="scroll" role="region" aria-label="usage.input_tokens at OBI" tabindex="0">
+<table>
+<caption>usage.input_tokens at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-usage.input_tokens-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.usage.input_tokens = 23</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.input_tokens int</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.input_tokens int</span></td></tr>
+<tr id="OBI-usage.input_tokens-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.usage.input_tokens = 1310</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.input_tokens int</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.input_tokens int</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-usage.output_tokens" aria-labelledby="OBI-usage.output_tokens-title">
+<h4 id="OBI-usage.output_tokens-title">Output tokens <code>usage.output_tokens</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute gen_ai.usage.output_tokens (int) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>gen_ai.usage.completion_tokens</code> (semconv before 1.28.0; OpenLLMetry)<br><code>llm.token_count.completion</code> (OpenInference)</dd></dl>
+<div class="scroll" role="region" aria-label="usage.output_tokens at OBI" tabindex="0">
+<table>
+<caption>usage.output_tokens at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-usage.output_tokens-chat.basic.v1"><th scope="row">chat.basic v1</th><td>gen_ai.usage.output_tokens = 7</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.output_tokens int</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.output_tokens int</span></td></tr>
+<tr id="OBI-usage.output_tokens-chat.cached.v1"><th scope="row">chat.cached v1</th><td>gen_ai.usage.output_tokens = 9</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.output_tokens int</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.usage.output_tokens int</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-span.kind" aria-labelledby="OBI-span.kind-title">
+<h4 id="OBI-span.kind-title">Call span is a client span <code>span.kind</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span kind of the call span.</dd><dt>Spec backing</dt><dd>development</dd></dl>
+<div class="scroll" role="region" aria-label="span.kind at OBI" tabindex="0">
+<table>
+<caption>span.kind at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-span.kind-chat.basic.v1"><th scope="row">chat.basic v1</th><td>kind CLIENT</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;CLIENT&quot;</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;CLIENT&quot;</span></td></tr>
+<tr id="OBI-span.kind-chat.cached.v1"><th scope="row">chat.cached v1</th><td>kind CLIENT</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;CLIENT&quot;</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;CLIENT&quot;</span></td></tr>
+<tr id="OBI-span.kind-chat.error.v1"><th scope="row">chat.error v1</th><td>kind CLIENT</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;CLIENT&quot;</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;CLIENT&quot;</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-span.name" aria-labelledby="OBI-span.name-title">
+<h4 id="OBI-span.name-title">Call span name <code>span.name</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Name of the call span, in the form {operation} {request_model}.</dd><dt>Spec backing</dt><dd>development</dd></dl>
+<div class="scroll" role="region" aria-label="span.name at OBI" tabindex="0">
+<table>
+<caption>span.name at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-span.name-chat.basic.v1"><th scope="row">chat.basic v1</th><td>name chat mock-chat</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;chat mock-chat&quot;</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;chat mock-chat&quot;</span></td></tr>
+<tr id="OBI-span.name-chat.cached.v1"><th scope="row">chat.cached v1</th><td>name chat mock-chat</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;chat mock-chat&quot;</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;chat mock-chat&quot;</span></td></tr>
+<tr id="OBI-span.name-chat.error.v1"><th scope="row">chat.error v1</th><td>name chat mock-chat</td><td><span class="o o-fail"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✗</span> fail</span><span class="note">Observed: &quot;anthropic.messages.create&quot;, expected &quot;chat mock-chat&quot;</span></td><td><span class="o o-fail"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✗</span> fail</span><span class="note">Observed: &quot;anthropic.messages.create&quot;, expected &quot;chat mock-chat&quot;</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-span.single" aria-labelledby="OBI-span.single-title">
+<h4 id="OBI-span.single-title">Exactly one span per model call <code>span.single</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Number of call spans for each model call; catches double instrumentation.</dd><dt>Spec backing</dt><dd>none</dd></dl>
+<div class="scroll" role="region" aria-label="span.single at OBI" tabindex="0">
+<table>
+<caption>span.single at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-span.single-chat.basic.v1"><th scope="row">chat.basic v1</th><td>1 call span for 1 call</td><td><span class="o o-fail"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✗</span> fail</span><span class="note">Observed: 2 spans for 1 call</span></td><td><span class="o o-none"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">·</span> no spec</span></td></tr>
+<tr id="OBI-span.single-chat.cached.v1"><th scope="row">chat.cached v1</th><td>1 call span for 1 call</td><td><span class="o o-fail"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✗</span> fail</span><span class="note">Observed: 2 spans for 1 call</span></td><td><span class="o o-none"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">·</span> no spec</span></td></tr>
+<tr id="OBI-span.single-chat.error.v1"><th scope="row">chat.error v1</th><td>1 call span for 1 call</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: 1 span for 1 call</span></td><td><span class="o o-none"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">·</span> no spec</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-span.status_error" aria-labelledby="OBI-span.status_error-title">
+<h4 id="OBI-span.status_error-title">Failed call has error status <code>span.status_error</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Status of the call span.</dd><dt>Spec backing</dt><dd>stable</dd></dl>
+<div class="scroll" role="region" aria-label="span.status_error at OBI" tabindex="0">
+<table>
+<caption>span.status_error at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-span.status_error-chat.error.v1"><th scope="row">chat.error v1</th><td>status ERROR</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;ERROR&quot;</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: &quot;ERROR&quot;</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-metric.operation_duration" aria-labelledby="OBI-metric.operation_duration-title">
+<h4 id="OBI-metric.operation_duration-title">Call duration metric <code>metric.operation_duration</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Metric gen_ai.client.operation.duration: a histogram with unit s, required attributes gen_ai.operation.name, gen_ai.provider.name.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd><code>gen_ai.client.inference.duration</code> (semantic-conventions-genai 0.1.0)</dd></dl>
+<div class="scroll" role="region" aria-label="metric.operation_duration at OBI" tabindex="0">
+<table>
+<caption>metric.operation_duration at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-metric.operation_duration-chat.basic.v1"><th scope="row">chat.basic v1</th><td>1 recording of gen_ai.client.operation.duration</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.operation.duration histogram</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.operation.duration histogram</span></td></tr>
+<tr id="OBI-metric.operation_duration-chat.cached.v1"><th scope="row">chat.cached v1</th><td>1 recording of gen_ai.client.operation.duration</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.operation.duration histogram</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.operation.duration histogram</span></td></tr>
+<tr id="OBI-metric.operation_duration-chat.error.v1"><th scope="row">chat.error v1</th><td>1 recording of gen_ai.client.operation.duration</td><td><span class="o o-missing"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">○</span> missing</span></td><td><span class="o o-missing"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">○</span> missing</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-metric.token_usage" aria-labelledby="OBI-metric.token_usage-title">
+<h4 id="OBI-metric.token_usage-title">Token usage metric <code>metric.token_usage</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Metric gen_ai.client.token.usage: a histogram with unit {token}, required attributes gen_ai.operation.name, gen_ai.provider.name, gen_ai.token.type.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd>none</dd></dl>
+<div class="scroll" role="region" aria-label="metric.token_usage at OBI" tabindex="0">
+<table>
+<caption>metric.token_usage at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-metric.token_usage-chat.basic.v1"><th scope="row">chat.basic v1</th><td>sum of gen_ai.client.token.usage by gen_ai.token.type=input: 23, gen_ai.token.type=output: 7</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.token.usage histogram</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.token.usage histogram</span></td></tr>
+<tr id="OBI-metric.token_usage-chat.cached.v1"><th scope="row">chat.cached v1</th><td>sum of gen_ai.client.token.usage by gen_ai.token.type=input: 1310, gen_ai.token.type=output: 9</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.token.usage histogram</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: gen_ai.client.token.usage histogram</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+<section class="check" id="OBI-error.type" aria-labelledby="OBI-error.type-title">
+<h4 id="OBI-error.type-title">Error type on a failed call <code>error.type</code></h4>
+<dl class="facts"><dt>What is checked</dt><dd>Span attribute error.type (string) on the call span.</dd><dt>Spec backing</dt><dd>development</dd><dt>Other names that count for capability</dt><dd>none</dd></dl>
+<div class="scroll" role="region" aria-label="error.type at OBI" tabindex="0">
+<table>
+<caption>error.type at OBI, per scenario</caption>
+<thead><tr><th scope="col">Scenario</th><th scope="col">Expected</th><th scope="col">Capability</th><th scope="col">Conformance</th></tr></thead>
+<tbody>
+<tr id="OBI-error.type-chat.error.v1"><th scope="row">chat.error v1</th><td>error.type present</td><td><span class="o o-pass"><abbr title="Capability: the information is there and correct, under any known name.">cap</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: error.type string</span></td><td><span class="o o-pass"><abbr title="Conformance: it is there under the semantic-convention name and type, on a GenAI span.">conf</abbr> <span aria-hidden="true">✓</span> pass</span><span class="note">Observed: error.type string</span></td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#OBI">Back to the OBI matrix</a></p>
+</section>
+</section>
 </main>
 <footer>
 <h2 id="provenance">Provenance</h2>
-<p>Built from 12 committed results and the packaged rubric and scenarios they name; nothing else is read. Evidence is named by its SHA-256 digest (the digest of its evidence index); it is not published yet.</p>
-<dl class="facts"><dt>Rubric</dt><dd>1</dd><dt>Semantic conventions</dt><dd>1.41.0</dd><dt>Scorer</dt><dd><ul class="plain"><li>0.0.0 at commit <code class="digest">29ccfde6c9a2a6832640f964205fa2a91faea86c</code></li><li>0.0.0 at commit <code class="digest">c30e7bd3ad283bb479ce52494d11de5902fa5a32</code></li></ul></dd></dl>
+<p>Built from 15 committed results and the packaged rubric and scenarios they name; nothing else is read. Evidence is named by its SHA-256 digest (the digest of its evidence index); it is not published yet.</p>
+<dl class="facts"><dt>Rubric</dt><dd>1</dd><dt>Semantic conventions</dt><dd>1.41.0</dd><dt>Scorer</dt><dd><ul class="plain"><li>0.0.0 at commit <code class="digest">29ccfde6c9a2a6832640f964205fa2a91faea86c</code></li><li>0.0.0 at commit <code class="digest">c30e7bd3ad283bb479ce52494d11de5902fa5a32</code></li><li>0.0.0 at commit <code class="digest">dc32d4a5bf1f507f511b54c9dc49fbdecd356dae</code></li></ul></dd></dl>
 <details>
 <summary>anthropic-python L0: 3 scenarios</summary>
 <dl class="facts"><dt>Subject package</dt><dd><code>anthropic</code> 2.18.0 (pypi)</dd><dt>Layer</dt><dd>L0, Native, default settings</dd><dt>Layer packages</dt><dd>none (native)</dd><dt>Layer configuration</dt><dd>none</dd><dt>Runtime</dt><dd>python 3.14.10 on linux/arm64</dd><dt>Image digest</dt><dd><code class="digest">sha256:836593ef8799704f27a12721b6d07255be3bc4aee4c0d71fd2046bf51aa17987</code></dd><dt>Lock</dt><dd>requirements-txt sha256 <code class="digest">44ae3bc19d3a5596a3194160bc4ced523b7e4d144da77bc68ec0a47b2d158c74</code></dd><dt>Harness</dt><dd>0.0.0 at commit <code class="digest">c30e7bd3ad283bb479ce52494d11de5902fa5a32</code></dd></dl>
@@ -1300,6 +1587,16 @@ summary{cursor:pointer}
 <dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-08T14:15:25Z to 2026-12-08T14:15:37Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">3d56319b885722a36421af028d82d0b03d1922af614b90955c8f2639af3b9788</code></dd><dt>Result sha256</dt><dd><code class="digest">09a12874fcbcaa46c1b5e94bba0fa5a447fe2db6656053f54c33c7c744a5d636</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">97bd01500241e0457dfe6f3bb0ab0ff9dee3ca6e14ee75523600dc5484d01b2f</code></li><li><code class="digest">7c636e3ce7c4fdb3fea3dafc99003d509fc7040be61f2a22b7602c907d231348</code></li><li><code class="digest">7a53bb5e8f0b9500f92a349de2f6e3afc58bde4c83ef6f94d84ca317a5b224fc</code></li></ol></dd></dl>
 <h3>chat.error v1</h3>
 <dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-08T14:15:43Z to 2026-12-08T14:15:55Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">bd8157b26e1351f4102ae0d4c22a724993e5f340154430aecf632e4f271dac07</code></dd><dt>Result sha256</dt><dd><code class="digest">a652b79328714eb3a594a936bb6d9adb6c3964dd47cf120a63380f57bce7f77d</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">198b3391215b5f19d603d68027de52fbb0def94f532ede2f41e4c7536d4518e3</code></li><li><code class="digest">a646c1b33bc2d2c40bcc3ec333e78ec4b32470328722729009f64696e3c20532</code></li><li><code class="digest">3e47de1c02a4156c5883d3f104f2ed4275e3ded3a7a39b92da026b3aaad1a218</code></li></ol></dd></dl>
+</details>
+<details>
+<summary>anthropic-python OBI: 3 scenarios</summary>
+<dl class="facts"><dt>Subject package</dt><dd><code>anthropic</code> 2.18.0 (pypi)</dd><dt>Layer</dt><dd>OBI, OpenTelemetry eBPF Instrumentation (OBI), outside the process</dd><dt>Layer packages</dt><dd><code>otel/ebpf-instrument</code> v1.0.0 (oci)</dd><dt>Layer configuration</dt><dd>none</dd><dt>Runtime</dt><dd>python 3.14.10 on linux/arm64</dd><dt>Image digest</dt><dd><code class="digest">sha256:861599ab86f2d749cc35064b3fc7912006c66be21f0a3cfaf1cac5e76fede840</code></dd><dt>Lock</dt><dd>requirements-txt sha256 <code class="digest">44ae3bc19d3a5596a3194160bc4ced523b7e4d144da77bc68ec0a47b2d158c74</code></dd><dt>Harness</dt><dd>0.0.0 at commit <code class="digest">dc32d4a5bf1f507f511b54c9dc49fbdecd356dae</code></dd></dl>
+<h3>chat.basic v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-08T15:26:00Z to 2026-12-08T15:26:44Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">afddbb5ae3cef244ff1880310d98b37ec4f05558f4ef1d1103cd3343fe4801bc</code></dd><dt>Result sha256</dt><dd><code class="digest">8ed563d3d9d372395454319a77f490d5327b5f319b4f5f1d6f1043970e2cd131</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">7e3b15e3c59fc260d988cb1399bacb5cfe62d9b449321a925920cd04dfba9dee</code></li><li><code class="digest">18978e899fa9c12fb885690204f5c4a73a0c8f6692d8d065f03e783c6761b0f5</code></li><li><code class="digest">39be7fe5970cedfb3112f8faed1e2321e579b6a23e05134c9fb60dafee356ef2</code></li></ol></dd></dl>
+<h3>chat.cached v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-08T15:27:07Z to 2026-12-08T15:27:52Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">3d56319b885722a36421af028d82d0b03d1922af614b90955c8f2639af3b9788</code></dd><dt>Result sha256</dt><dd><code class="digest">3732b50cbfdb006a127ed0eee71ab84097896baefded3e07c58e896e08eccc12</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">2a2c941a46e843d20a5e3e3df9de1849a4fe5a85b78d7512b1368d1bf8ed6520</code></li><li><code class="digest">a690ab75b7dd797daf3efcdbb40b0845917c8d034a39141ade38a58f0ab37465</code></li><li><code class="digest">34ca4eb9d9daf85885e1f956e82305f1cdadb6a43d942e1a698e300ff43449bf</code></li></ol></dd></dl>
+<h3>chat.error v1</h3>
+<dl class="facts"><dt>Repeats</dt><dd>3</dd><dt>Measured</dt><dd>2026-12-08T15:28:12Z to 2026-12-08T15:28:54Z</dd><dt>Mock</dt><dd>0.0.0, script sha256 <code class="digest">bd8157b26e1351f4102ae0d4c22a724993e5f340154430aecf632e4f271dac07</code></dd><dt>Result sha256</dt><dd><code class="digest">f7f74d25173e759eaccd1276667f90fd99d64e551d0d3f35aa07d9cb98fac4c2</code></dd><dt>Evidence, per repeat</dt><dd><ol><li><code class="digest">8c5b4902f21ea33169f109044d303bd33e3ac610ea6d0cdb489e0dc08562b90f</code></li><li><code class="digest">b5ce23bd6cc62e8d4cbdd6b99f875d7a375f1817e02bd4f32581f02d9890526c</code></li><li><code class="digest">184394d4ac80296351d15be323a2ad51660f7af2a9c34bba3c6c2593eeb6bb21</code></li></ol></dd></dl>
 </details>
 </footer>
 </body>

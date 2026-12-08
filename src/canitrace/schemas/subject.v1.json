@@ -36,7 +36,7 @@
     "layers": {
       "type": "object",
       "minProperties": 1,
-      "propertyNames": { "enum": ["L0", "L1", "L2", "L3", "L3-auto"] },
+      "propertyNames": { "enum": ["L0", "L1", "L2", "L3", "L3-auto", "OBI"] },
       "additionalProperties": { "$ref": "#/$defs/layer" }
     },
     "not_applicable": {

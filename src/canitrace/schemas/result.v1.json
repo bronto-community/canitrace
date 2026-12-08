@@ -18,7 +18,7 @@
         "version": { "$ref": "#/$defs/version" }
       }
     },
-    "layer": { "enum": ["L0", "L1", "L2", "L3", "L3-auto"] },
+    "layer": { "enum": ["L0", "L1", "L2", "L3", "L3-auto", "OBI"] },
     "scenario": {
       "type": "object",
       "additionalProperties": false,

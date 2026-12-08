@@ -85,10 +85,14 @@ class Subjects:
 
 
 def golden_table(subject_id: str, measurements: Measurements) -> dict[str, Any]:
-    """The subject's golden; rewritten from the measurements if CANITRACE_UPDATE_GOLDEN=1."""
+    """The subject's golden. With CANITRACE_UPDATE_GOLDEN=1 the measured layers and scenarios are
+    rewritten from the measurements and the rest is kept, so test modules that measure different
+    layers of one subject (OBI has its own) share its golden."""
     golden = GOLDEN_DIR / f"{subject_id}.json"
     if os.environ.get("CANITRACE_UPDATE_GOLDEN") == "1":
-        table: dict[str, dict[str, Any]] = {}
+        table: dict[str, dict[str, Any]] = (
+            json.loads(golden.read_text("utf-8")) if golden.exists() else {}
+        )
         for (layer, scenario), measurement in measurements.items():
             table.setdefault(layer, {})[scenario] = measurement.summary["outcomes"]
         golden.write_text(format_golden(table), "utf-8")
