@@ -14,6 +14,9 @@ the exit codes and the flush at exit are shared with the other Python framework 
   flushing; errors LangSmith logs while exporting count as failed exports.
 - L3 is launched by launch.sh under opentelemetry-instrument, the instrumentation's documented
   zero-code path. The driver only checks that the SDK and the instrumentation are in place.
+- L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), also under
+  opentelemetry-instrument. The driver checks only the SDK: which instrumentations the bundle
+  brings is what is measured.
 """
 
 import os
@@ -29,6 +32,7 @@ from canitrace_driver import (
     report,
     setup_sdk,
     watch_errors,
+    zero_code_bundle,
 )
 from langchain_openai import ChatOpenAI
 
@@ -90,7 +94,12 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
-LAYERS = {"L0": setup_sdk, "L1": langsmith_otel, "L3": zero_code}
+LAYERS = {
+    "L0": setup_sdk,
+    "L1": langsmith_otel,
+    "L3": zero_code,
+    "L3-auto": zero_code_bundle,
+}
 SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
 
 if __name__ == "__main__":

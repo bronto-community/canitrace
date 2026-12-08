@@ -15,21 +15,28 @@ import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes
+from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "anthropic-python"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3", "L3-auto") for scenario in SCENARIOS
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {
     ("anthropic-python", "L0"): {"com.anthropic.sdk.python"},
     ("anthropic-python", "L1"): {"com.anthropic.sdk.python"},
     ("anthropic-python", "L3"): {"opentelemetry.instrumentation.genai.anthropic"},
+    ("anthropic-python", "L3-auto"): {
+        "com.anthropic.sdk.python",
+        "opentelemetry.instrumentation.httpx",
+    },
 }
 """The instrumentation scopes each layer's spans come from, and no others: in L3 the SDK's own
-tracing is off, so the instrumentation's spans are the only ones."""
+tracing is off, so the instrumentation's spans are the only ones. The zero-code bundle (L3-auto,
+ADR-0019) has nothing for anthropic and leaves the SDK's tracing on, next to its httpx spans."""
 
 
 @pytest.fixture(scope="module")
@@ -74,12 +81,7 @@ def test_spans_come_from_the_layers_instrumentation(
 ) -> None:
     for scenario in SCENARIOS:
         for outcome in measurements[subject][layer, scenario].outcomes:
-            found: set[str] = set()
-            traces = (outcome.run_dir / "otlp-traces.jsonl").read_text("utf-8")
-            for line in traces.splitlines():
-                for resource in json.loads(line)["resourceSpans"]:
-                    found |= {s["scope"]["name"] for s in resource["scopeSpans"]}
-            assert found == SCOPES[subject, layer], scenario
+            assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])

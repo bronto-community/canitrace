@@ -122,6 +122,16 @@ def installed_sdk() -> Telemetry:
     return Telemetry(providers)
 
 
+def zero_code_bundle() -> Telemetry:
+    """L3-auto: the SDK opentelemetry-instrument set up, whatever the bundle instruments.
+
+    The bundle's choice of instrumentations is what L3-auto measures (ADR-0019), so the driver
+    requires none of them; it checks only that the distro installed SDK providers.
+    """
+    watch_errors()
+    return installed_sdk()
+
+
 class _ErrorLog(logging.Handler):
     """Records every error a logger reports, such as a failed export."""
 

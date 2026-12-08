@@ -11,7 +11,7 @@ import canitrace
 from canitrace.catalogue import load_subject
 from canitrace.measure import Measurement, measure
 from canitrace.rubric import load_rubric
-from canitrace.runner.execute import harness_info, run
+from canitrace.runner.execute import Outcome, harness_info, run
 
 GOLDEN_DIR = Path(__file__).parent.parent / "fixtures" / "golden" / "measure"
 SCENARIOS = ("chat.basic", "chat.cached", "chat.error")
@@ -95,6 +95,16 @@ def golden_table(subject_id: str, measurements: Measurements) -> dict[str, Any]:
     text = golden.read_text("utf-8")
     assert text == format_golden(json.loads(text)), "the golden is not in its canonical layout"
     return json.loads(text)
+
+
+def span_scopes(outcome: Outcome) -> set[str]:
+    """The instrumentation scopes of every span a run exported."""
+    found: set[str] = set()
+    traces = (outcome.run_dir / "otlp-traces.jsonl").read_text("utf-8")
+    for line in traces.splitlines():
+        for resource in json.loads(line)["resourceSpans"]:
+            found |= {s["scope"]["name"] for s in resource["scopeSpans"]}
+    return found
 
 
 def otlp_sizes(measurement: Measurement) -> list[dict[str, int]]:

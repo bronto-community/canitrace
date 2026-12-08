@@ -15,6 +15,9 @@ drivers (``canitrace_driver``, from subjects/_shared/python).
 - L3 is launched by launch.sh under opentelemetry-instrument, the instrumentation's documented
   zero-code path, with the SDK's tracing turned off as the instrumentation's documentation says.
   The driver checks the SDK, the instrumentation and that setting are in place.
+- L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), also under
+  opentelemetry-instrument, with nothing turned off: the SDK's own tracing stays on. The driver
+  checks only the SDK: which instrumentations the bundle brings is what is measured.
 """
 
 import logging
@@ -31,6 +34,7 @@ from canitrace_driver import (
     report,
     setup_sdk,
     watch_errors,
+    zero_code_bundle,
 )
 
 MAX_TOKENS = 64
@@ -100,7 +104,12 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
-LAYERS = {"L0": native, "L1": native_maximum, "L3": zero_code}
+LAYERS = {
+    "L0": native,
+    "L1": native_maximum,
+    "L3": zero_code,
+    "L3-auto": zero_code_bundle,
+}
 SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
 
 if __name__ == "__main__":

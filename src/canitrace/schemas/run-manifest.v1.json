@@ -38,7 +38,7 @@
       "additionalProperties": false,
       "required": ["id", "packages", "config"],
       "properties": {
-        "id": { "enum": ["L0", "L1", "L2", "L3"] },
+        "id": { "enum": ["L0", "L1", "L2", "L3", "L3-auto"] },
         "packages": {
           "type": "array",
           "items": { "$ref": "#/$defs/package" }

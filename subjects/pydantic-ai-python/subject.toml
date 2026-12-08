@@ -11,6 +11,12 @@
 #     subjects/pydantic-ai-python/L2/requirements.in \
 #     -o subjects/pydantic-ai-python/L2/requirements.txt
 #
+# L3-auto's requirements.in is generated, not written (ADR-0019); regenerate it first, then its lock:
+#
+#   uv run python tools/bootstrap_requirements.py pydantic-ai-python
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/pydantic-ai-python/L3-auto/requirements.in -o subjects/pydantic-ai-python/L3-auto/requirements.txt
+#
 # Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
 # a test keeps equal to the locks.
 #
@@ -34,6 +40,17 @@
 #   https://pydantic.dev/docs/logfire/
 # - OpenTelemetry community: none. opentelemetry-python-genai and opentelemetry-python-contrib
 #   have no Pydantic AI instrumentation; the framework instruments itself.
+#
+# L3-auto, researched 2026-12-08 (ADR-0019): the OpenTelemetry project's zero-code bundle as its
+# documentation installs it (pip install opentelemetry-distro opentelemetry-exporter-otlp;
+# opentelemetry-bootstrap -a install), nothing added by hand, deprecated packages included.
+# opentelemetry-distro 0.66b3 is the release paired with L0's OpenTelemetry SDK 1.45.3 (0.67b1
+# requires 1.46, which would move L0's pins).
+# opentelemetry-bootstrap finds openai (the openai extra) and lists the deprecated
+# opentelemetry-instrumentation-openai-v2 (2.4b0); nothing for Pydantic AI itself.
+#   https://opentelemetry.io/docs/zero-code/python/
+#   https://pypi.org/project/opentelemetry-distro/0.66b3/
+#   https://pypi.org/project/opentelemetry-instrumentation-openai-v2/2.4b0/
 
 schema = "canitrace.subject/1"
 id = "pydantic-ai-python"
@@ -78,4 +95,36 @@ lock = "L2/requirements.txt"
 [layers.L2.config]
 LOGFIRE_CONSOLE = "false"
 LOGFIRE_SEND_TO_LOGFIRE = "false"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle exactly as shipped: L0 plus opentelemetry-distro, \
+the OTLP exporter and every instrumentation opentelemetry-bootstrap lists for it (none for \
+Pydantic AI; the deprecated openai-v2 for openai), run under opentelemetry-instrument, \
+exporting OTLP/HTTP."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.45.3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-exceptions", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-grpc", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-httpx", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-logging", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-openai-v2", version = "2.4b0" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-requests", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-sqlite3", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-threading", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-tortoiseorm", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib3", version = "0.66b3" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.66b3" },
+]
+lock = "L3-auto/requirements.txt"
+
+# The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
+# OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
 OTEL_SERVICE_NAME = "canitrace-driver"

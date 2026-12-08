@@ -43,7 +43,7 @@ def _parser() -> argparse.ArgumentParser:
     add("--runtime", required=True, nargs=2, metavar=("NAME", "VERSION"))
     add("--scenario", required=True)
     add("--scenario-version", required=True, type=int)
-    add("--layer", required=True, choices=["L0", "L1", "L2", "L3"])
+    add("--layer", required=True, choices=["L0", "L1", "L2", "L3", "L3-auto"])
     add(
         "--layer-package",
         action="append",

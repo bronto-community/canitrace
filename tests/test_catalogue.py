@@ -44,7 +44,7 @@ def test_openai_python_entry() -> None:
     subject = load_subject("openai-python")
     assert subject.package == Package("pypi", "openai", subject.package.version)
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L3"]
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L1"].config == {"OPENAI_LOG": "debug"}
     names = [p.name for p in subject.layers["L3"].packages]
@@ -59,7 +59,7 @@ def test_anthropic_python_entry() -> None:
     assert subject.package == Package("pypi", "anthropic", subject.package.version)
     assert subject.api == "anthropic.messages"
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L3"]
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     # The SDK traces by default: L0 changes nothing, L1 turns on content and debug logging.
     assert subject.layers["L0"].config == {}
@@ -85,7 +85,7 @@ def test_langchain_python_entry() -> None:
     subject = load_subject("langchain-python")
     assert subject.package == Package("pypi", "langchain", subject.package.version)
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L3"]
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L0"].config == {}
     # LangSmith's OpenTelemetry export, and only that: nothing goes to LangSmith.
@@ -112,7 +112,7 @@ def test_pydantic_ai_python_entry() -> None:
     subject = load_subject("pydantic-ai-python")
     assert subject.package == Package("pypi", "pydantic-ai-slim", subject.package.version)
     assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
-    assert sorted(subject.layers) == ["L0", "L1", "L2"]
+    assert sorted(subject.layers) == ["L0", "L1", "L2", "L3-auto"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L0"].config == subject.layers["L1"].config == {}
     assert [p.name for p in subject.layers["L2"].packages] == ["logfire"]
