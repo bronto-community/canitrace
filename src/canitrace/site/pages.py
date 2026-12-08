@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from canitrace.results import Entry
-from canitrace.rubric import load_rubric, load_scenario
+from canitrace.rubric import DEFAULT_API, load_rubric, load_scenario, manifest_api
 
 Doc = dict[str, Any]
 Scenario = tuple[str, int]
@@ -131,8 +131,9 @@ def rubric_checks(entry: Entry) -> dict[str, Doc]:
     return {c["id"]: c for c in rubric["checks"]}
 
 
-def truth(scenario: Scenario) -> Doc:
-    return cast(Doc, load_scenario(*scenario)["truth"])
+def truth(scenario: Scenario, api: str = DEFAULT_API) -> Doc:
+    """The scenario's true values as one API serves them (ADR-0018)."""
+    return cast(Doc, load_scenario(*scenario, api)["truth"])
 
 
 def area(check_id: str) -> str:
@@ -189,15 +190,18 @@ def what_is_checked(check: Doc) -> str:
     return f"Probe {kind}."
 
 
-def expected(check: Doc, scenario: Scenario) -> str:
+def expected(check: Doc, scenario: Scenario, api: str = DEFAULT_API) -> str:
     """What the scenario's truth makes the check expect."""
     probe = check["probe"]
     expect = probe["expect"]
-    known = truth(scenario)
+    known = truth(scenario, api)
     kind = probe["type"]
     if kind == "span_attribute":
         if "truth" in expect:
-            return f"{probe['attribute']} = {json.dumps(known[expect['truth']])}"
+            key = expect["truth"]
+            others = known.get("equivalents", {}).get(key, [])
+            alternatives = "".join(f" or {json.dumps(v)}" for v in others)
+            return f"{probe['attribute']} = {json.dumps(known[key])}{alternatives}"
         return f"{probe['attribute']} present"
     if kind == "metric":
         if "count" in expect:
@@ -520,10 +524,11 @@ def _details(layer: str, scenarios: Sequence[Scenario], by_scenario: dict[Scenar
             if check_id not in found:
                 continue
             check = found[check_id]
+            api = manifest_api(entry.result["scenario"]) if entry else DEFAULT_API
             body.append(
                 f'<tr id="{esc(layer)}-{esc(check_id)}-{esc(scenario_anchor(scenario))}">'
                 f'<th scope="row">{esc(scenario_label(scenario))}</th>'
-                f"<td>{esc(expected(definition, scenario))}</td>"
+                f"<td>{esc(expected(definition, scenario, api))}</td>"
                 f"<td>{_axis_detail('capability', check['capability'])}</td>"
                 f"<td>{_axis_detail('conformance', check['conformance'])}</td></tr>\n"
             )

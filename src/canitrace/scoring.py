@@ -11,7 +11,7 @@ from typing import Any, cast
 
 from canitrace.documents import DocumentError, digest, validate
 from canitrace.otlp import OtlpError, Point, Span, Value, read_points, read_spans
-from canitrace.rubric import checks_for, load_scenario, truth_keys
+from canitrace.rubric import checks_for, load_scenario, manifest_api, truth_keys
 
 Doc = dict[str, Any]
 Truth = Mapping[str, Any]
@@ -137,6 +137,12 @@ def lenient_equal(value: Value, expected: object) -> bool:
 # --- span checks --------------------------------------------------------------------------
 
 
+def true_values(truth: Truth, key: str) -> list[object]:
+    """The true value of a truth key, then the scenario's equivalents of it (ADR-0018)."""
+    equivalents = cast(Mapping[str, list[object]], truth.get("equivalents", {}))
+    return [truth[key], *equivalents.get(key, [])]
+
+
 def _call_spans(spans: Sequence[Span], rubric: Doc, truth: Truth) -> list[Span]:
     markers = rubric["call_span"]["markers"]
     return [
@@ -169,15 +175,16 @@ def _span_attribute(
     value_type: str = probe["value_type"]
     present = "present" in probe["expect"]
     expected = None if present else truth[probe["expect"]["truth"]]
+    accepted = [] if present else true_values(truth, probe["expect"]["truth"])
     aliases = [a["name"] for a in probe["aliases"]]
 
     def lenient(value: Value) -> bool:
-        return _non_empty(value) if present else lenient_equal(value, expected)
+        return _non_empty(value) if present else any(lenient_equal(value, e) for e in accepted)
 
     def strict(value: Value) -> bool:
         if present:
             return _type_label(value) == value_type and _non_empty(value)
-        return _strict_equal(value, expected, value_type)
+        return any(_strict_equal(value, e, value_type) for e in accepted)
 
     wanted = "a value" if present else _short(expected)
 
@@ -399,7 +406,11 @@ def score(
     """Score every repeat of one subject, layer and scenario; returns a validated result."""
     _check_inputs(repeats)
     manifest = repeats[0].manifest
-    scenario = load_scenario(manifest["scenario"]["id"], manifest["scenario"]["version"])
+    scenario = load_scenario(
+        manifest["scenario"]["id"],
+        manifest["scenario"]["version"],
+        manifest_api(manifest["scenario"]),
+    )
     truth: Truth = scenario["truth"]
     checks = checks_for(rubric, scenario["id"])
     unknown = sorted(not_applicable - {c["id"] for c in checks})

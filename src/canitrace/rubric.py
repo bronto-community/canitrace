@@ -14,16 +14,43 @@ Doc = dict[str, Any]
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
 
+DEFAULT_API = "openai.chat_completions"
+"""The API of ``<id>.v<version>.json``. Every other API's document is
+``<id>.v<version>.<api>.json`` (ADR-0018)."""
+
+
+def scenario_file(scenario_id: str, version: int, api: str = DEFAULT_API) -> str:
+    suffix = "" if api == DEFAULT_API else f".{api}"
+    return f"{scenario_id}.v{version}{suffix}.json"
+
+
 @cache
-def load_scenario(scenario_id: str, version: int) -> Doc:
-    resource = files("canitrace.scenarios").joinpath(f"{scenario_id}.v{version}.json")
+def load_scenario(scenario_id: str, version: int, api: str = DEFAULT_API) -> Doc:
+    """One scenario as one API speaks it: its own true values (ADR-0010, ADR-0018)."""
+    resource = files("canitrace.scenarios").joinpath(scenario_file(scenario_id, version, api))
     if not resource.is_file():
-        raise DocumentError([f"no scenario {scenario_id} version {version}"])
+        raise DocumentError([f"no scenario {scenario_id} version {version} for {api}"])
     scenario = cast(Doc, json.loads(resource.read_text(encoding="utf-8")))
     validate(scenario)
-    if (scenario["id"], scenario["version"]) != (scenario_id, version):
-        raise DocumentError([f"{resource.name}: id or version does not match the file name"])
+    if (scenario["id"], scenario["version"], scenario["api"]) != (scenario_id, version, api):
+        raise DocumentError([f"{resource.name}: id, version or api does not match the file name"])
     return scenario
+
+
+def scenario_apis(scenario_id: str, version: int) -> list[str]:
+    """Every API a scenario version has a document for, sorted."""
+    pattern = re.compile(rf"{re.escape(scenario_id)}\.v{version}(\.(?P<api>[a-z0-9_.]+))?\.json")
+    apis = {
+        match["api"] or DEFAULT_API
+        for resource in files("canitrace.scenarios").iterdir()
+        if (match := pattern.fullmatch(resource.name))
+    }
+    return sorted(apis)
+
+
+def manifest_api(scenario: Doc) -> str:
+    """The API of a run manifest's or result's ``scenario``; absent means the default."""
+    return cast(str, scenario.get("api", DEFAULT_API))
 
 
 def scenario_versions() -> dict[str, int]:
@@ -71,12 +98,14 @@ def load_rubric(version: str) -> Doc:
             if scenario_id not in latest:
                 problems.append(f"check {check['id']}: unknown scenario {scenario_id}")
                 continue
-            truth = load_scenario(scenario_id, latest[scenario_id])["truth"]
-            absent = truth_keys(check) - set(truth)
-            if absent:
-                problems.append(
-                    f"check {check['id']}: scenario {scenario_id} has no {sorted(absent)}"
-                )
+            for api in scenario_apis(scenario_id, latest[scenario_id]):
+                truth = load_scenario(scenario_id, latest[scenario_id], api)["truth"]
+                absent = truth_keys(check) - set(truth)
+                if absent:
+                    problems.append(
+                        f"check {check['id']}: scenario {scenario_id} ({api}) has no "
+                        f"{sorted(absent)}"
+                    )
     if problems:
         raise DocumentError(problems)
     return rubric

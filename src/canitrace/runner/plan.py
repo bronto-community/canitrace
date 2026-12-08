@@ -13,7 +13,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from canitrace.rubric import load_scenario
+from canitrace.rubric import DEFAULT_API, load_scenario
 from canitrace.runner import policy
 
 LABEL = "canitrace.run_id"
@@ -40,7 +40,14 @@ WRITABLE_FILES = (*OTLP_FILES.values(), JOURNAL_FILE)
 """Evidence files a sandbox container writes. The runner creates them before the run."""
 
 RESERVED_ENV = frozenset(
-    {"HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL", "OTEL_EXPORTER_OTLP_ENDPOINT"}
+    {
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_BASE_URL",
+        "HOME",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+    }
 )
 RESERVED_PREFIX = "CANITRACE_"
 """Variables the harness gives the subject (the scenario to drive) and its image (the layer)."""
@@ -92,6 +99,8 @@ class RunSpec:
     repeat_index: int = 0
     repeat_of: int = 1
     timeout_seconds: int = 300
+    scenario_api: str = DEFAULT_API
+    """The provider protocol the mock speaks and the subject calls (ADR-0018)."""
 
 
 @dataclass(frozen=True)
@@ -194,21 +203,35 @@ def spec_problems(spec: RunSpec) -> list[str]:
     return problems
 
 
+def _provider_wiring(api: str) -> list[tuple[str, str]]:
+    """Where the subject's provider SDK finds the mock, by its own environment variables.
+
+    The OpenAI SDK appends paths to a base URL ending in /v1, the Anthropic SDK to the bare host.
+    """
+    if api == "anthropic.messages":
+        return [
+            ("ANTHROPIC_API_KEY", DUMMY_API_KEY),
+            ("ANTHROPIC_BASE_URL", f"http://mock:{MOCK_PORT}"),
+        ]
+    return [("OPENAI_API_KEY", DUMMY_API_KEY), ("OPENAI_BASE_URL", f"http://mock:{MOCK_PORT}/v1")]
+
+
 def subject_env(spec: RunSpec) -> list[tuple[str, str]]:
     """The subject's whole environment: the sandbox wiring, then the layer's configuration.
 
     The wiring tells a driver which scenario to run and the model to request (ADR-0013).
     """
-    truth = load_scenario(spec.scenario_id, spec.scenario_version)["truth"]
-    wiring = [
-        ("CANITRACE_REQUEST_MODEL", str(truth["request_model"])),
-        ("CANITRACE_SCENARIO", spec.scenario_id),
-        ("CANITRACE_SCENARIO_VERSION", str(spec.scenario_version)),
-        ("HOME", "/tmp"),  # noqa: S108 (the private tmpfs, the only writable path)
-        ("OPENAI_API_KEY", DUMMY_API_KEY),
-        ("OPENAI_BASE_URL", f"http://mock:{MOCK_PORT}/v1"),
-        ("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://collector:{OTLP_HTTP_PORT}"),
-    ]
+    truth = load_scenario(spec.scenario_id, spec.scenario_version, spec.scenario_api)["truth"]
+    wiring = sorted(
+        [
+            ("CANITRACE_REQUEST_MODEL", str(truth["request_model"])),
+            ("CANITRACE_SCENARIO", spec.scenario_id),
+            ("CANITRACE_SCENARIO_VERSION", str(spec.scenario_version)),
+            ("HOME", "/tmp"),  # noqa: S108 (the private tmpfs, the only writable path)
+            *_provider_wiring(spec.scenario_api),
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://collector:{OTLP_HTTP_PORT}"),
+        ]
+    )
     layer = sorted((name, env_value(value)) for name, value in spec.layer_config.items())
     return wiring + layer
 
@@ -307,6 +330,7 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
             "canitrace.mock",
             f"--scenario={spec.scenario_id}",
             f"--version={spec.scenario_version}",
+            *([] if spec.scenario_api == DEFAULT_API else [f"--api={spec.scenario_api}"]),
             "--host=0.0.0.0",
             f"--port={MOCK_PORT}",
             f"--journal={EVIDENCE_DIR}/{JOURNAL_FILE}",

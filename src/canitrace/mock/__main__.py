@@ -1,6 +1,9 @@
 """Run the mock for one scenario (ADR-0011).
 
-    python -m canitrace.mock --scenario chat.basic --version 1 --journal PATH --ready-file PATH
+    python -m canitrace.mock --scenario chat.basic --version 1 [--api API] --journal PATH \
+        --ready-file PATH
+
+The API is the provider protocol to speak (ADR-0018), openai.chat_completions by default.
 
 When it listens, it writes the ready file atomically: JSON with the base ``url``, the
 ``script_sha256`` for the run manifest and the ``mock_version``. It stops cleanly on SIGTERM or
@@ -21,7 +24,7 @@ from types import FrameType
 import canitrace
 from canitrace.mock.openai_chat import script_sha256
 from canitrace.mock.server import MockServer
-from canitrace.rubric import load_scenario
+from canitrace.rubric import DEFAULT_API, load_scenario
 
 
 def write_atomically(path: Path, data: bytes) -> None:
@@ -42,6 +45,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m canitrace.mock", description=__doc__)
     parser.add_argument("--scenario", required=True, help="scenario id, e.g. chat.basic")
     parser.add_argument("--version", required=True, type=int, help="scenario version")
+    parser.add_argument("--api", default=DEFAULT_API, help=f"provider API, default {DEFAULT_API}")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=0, type=int, help="0 picks a free port")
     parser.add_argument("--journal", required=True, type=Path, help="journal file (appended)")
@@ -51,7 +55,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    scenario = load_scenario(args.scenario, args.version)
+    scenario = load_scenario(args.scenario, args.version, args.api)
     with (
         args.journal.open("ab") as journal,
         MockServer(scenario, journal, args.host, args.port) as server,

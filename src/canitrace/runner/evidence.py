@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from canitrace.documents import DocumentError, canonical_json, digest, validate
+from canitrace.rubric import DEFAULT_API
 from canitrace.runner.plan import JOURNAL_FILE, OTLP_FILES, RunSpec
 
 Doc = dict[str, Any]
@@ -59,6 +60,14 @@ class SubjectImage:
     arch: str
 
 
+def scenario_document(spec: RunSpec) -> Doc:
+    """The manifest's scenario: id and version, and the API unless it is the default."""
+    scenario: Doc = {"id": spec.scenario_id, "version": spec.scenario_version}
+    if spec.scenario_api != DEFAULT_API:
+        scenario["api"] = spec.scenario_api
+    return scenario
+
+
 def build_manifest(
     spec: RunSpec,
     *,
@@ -85,7 +94,7 @@ def build_manifest(
             "packages": [p.document() for p in spec.layer_packages],
             "config": dict(spec.layer_config),
         },
-        "scenario": {"id": spec.scenario_id, "version": spec.scenario_version},
+        "scenario": scenario_document(spec),
         "mock": {"version": mock_version, "script_sha256": script_sha256},
         "environment": {
             "image_digest": image.id,

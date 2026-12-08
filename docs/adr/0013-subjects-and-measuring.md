@@ -1,7 +1,8 @@
 # ADR-0013: Subjects and measuring
 
 - Status: accepted
-- Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans)
+- Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
+  anthropic-python)
 
 ## Context
 
@@ -126,6 +127,39 @@ off the OpenAI client's two default retries, so a 429 is one request; Pydantic A
 Sources: the PyPI pages of `pydantic-ai-slim` and `logfire`,
 pydantic.dev/docs/ai/overview/install/#slim-install, pydantic.dev/docs/logfire/, the source of the
 installed packages, and the instrumentation directories of both OpenTelemetry repositories.
+
+For anthropic-python the research is dated 2026-12-08. The subject is `anthropic` 2.18.0
+(2026-12-07), the official Anthropic Python SDK, calling the Anthropic Messages API, which the
+mock speaks for it (ADR-0018). The driver makes one non-streamed `client.messages.create` with
+`max_retries=0` and expects `RateLimitError` for chat.error. It uses the shared driver module.
+
+- The SDK traces its own API calls on the OpenTelemetry API (`opentelemetry-api` is a
+  dependency), **on by default**, through the global tracer provider: one CLIENT span per call,
+  scope `com.anthropic.sdk.python`, named after the SDK method (`anthropic.messages.create`),
+  with GenAI attributes (provider, operation, models, response id, input, output and cache token
+  counts, `error.type`) and the stop reason as `anthropic.message.stop_reason`. It has no metrics
+  or logs and propagates the trace context in each request. So **L0** already traces: the
+  driver's SDK set-up, as an application's, is all it needs. Its options are environment
+  variables: `ANTHROPIC_OPEN_TELEMETRY=false` turns it off,
+  `ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=content` adds message content (default
+  `metadata_only`), `..._MAX_CONTENT_BYTES` caps it, `ANTHROPIC_OPEN_TELEMETRY_PROPAGATION=false`
+  stops propagation. `ANTHROPIC_LOG=debug` turns on stdlib debug logging (`anthropic`, `httpx2`).
+  **L1** turns on content and debug logging. Tracing that ships in the SDK is not L2, as for
+  LangSmith.
+- There is no L2: Anthropic publishes no separate OpenTelemetry package for the SDK.
+- The OpenTelemetry community's instrumentation is `opentelemetry-instrumentation-genai-anthropic`
+  1.3b0 (2026-10-23) with `opentelemetry-util-genai` 1.3b0, from opentelemetry-python-genai
+  (it left opentelemetry-python-contrib with the other GenAI instrumentations), supporting
+  `anthropic` up to 2.x (**L3**), run zero-code like openai-python's L3. Its README says the
+  SDK's built-in tracing on 2.x duplicates its spans, recommends the built-in tracing, and says
+  to set `ANTHROPIC_OPEN_TELEMETRY=false` to keep the instrumentation instead. L3 is set up that
+  way, as its documentation shows.
+
+Sources: the PyPI pages of `anthropic`, `opentelemetry-instrumentation-genai-anthropic` and
+`opentelemetry-util-genai`, the source of the installed wheels (`anthropic/_tracing.py`,
+`anthropic/_utils/_logs.py`, the instrumentation's README), github.com/anthropics/anthropic-sdk-python
+and github.com/open-telemetry/opentelemetry-python-genai. `opentelemetry-instrumentation-anthropic`
+(OpenLLMetry, 0.63.1) is third-party (L4) and not measured.
 
 **L4 known, not measured.** Third-party instrumentation exists for both frameworks, from
 observability projects and vendors other than the frameworks' own. ADR-0009 lists L4 in the

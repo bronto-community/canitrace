@@ -25,7 +25,11 @@
       "required": ["id", "version"],
       "properties": {
         "id": { "$ref": "#/$defs/slug" },
-        "version": { "type": "integer", "minimum": 1 }
+        "version": { "type": "integer", "minimum": 1 },
+        "api": {
+          "description": "The provider protocol the mock spoke. Absent: openai.chat_completions, the only one before ADR-0018.",
+          "enum": ["anthropic.messages"]
+        }
       }
     },
     "inputs": {

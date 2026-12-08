@@ -249,6 +249,7 @@ def _spec(
         repeat_index=index,
         repeat_of=of,
         timeout_seconds=timeout,
+        scenario_api=subject.api,
     )
 
 
@@ -281,7 +282,7 @@ def measure(
     unknown = sorted(set(subject.not_applicable) - {c["id"] for c in rubric["checks"]})
     if unknown:
         raise MeasureError(f"{subject.id} declares unknown checks not applicable: {unknown}")
-    scenario = load_scenario(scenario_id, scenario_versions()[scenario_id])
+    scenario = load_scenario(scenario_id, scenario_versions()[scenario_id], subject.api)
 
     directory = measurement_dir(out, subject, layer_id, scenario_id).resolve()
     if directory.exists():

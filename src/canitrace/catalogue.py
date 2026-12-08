@@ -16,7 +16,7 @@ from typing import Any
 
 import canitrace
 from canitrace.documents import DocumentError, validate
-from canitrace.rubric import scenario_versions
+from canitrace.rubric import DEFAULT_API, scenario_apis, scenario_versions
 from canitrace.runner.plan import Config, Package, pinned_images
 
 Doc = dict[str, Any]
@@ -62,6 +62,8 @@ class Subject:
     not_applicable: Mapping[str, str]
     """Declared not applicable: check id to the reviewed reason."""
     directory: Path
+    api: str = DEFAULT_API
+    """The provider API its driver calls, which the mock speaks (ADR-0018)."""
 
     def layer(self, layer_id: str) -> Layer:
         if layer_id not in self.layers:
@@ -143,9 +145,18 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         problems.append(f"{subject_id}: no {DOCKERFILE}")
     if document["runtime"]["image"] not in pinned_images():
         problems.append(f"{subject_id}: no pinned image {document['runtime']['image']!r}")
-    unknown = sorted(set(document["scenarios"]) - set(scenario_versions()))
+    latest = scenario_versions()
+    unknown = sorted(set(document["scenarios"]) - set(latest))
     if unknown:
         problems.append(f"{subject_id}: unknown scenarios {unknown}")
+    api = document.get("api", DEFAULT_API)
+    unspoken = sorted(
+        s
+        for s in set(document["scenarios"]) & set(latest)
+        if api not in scenario_apis(s, latest[s])
+    )
+    if unspoken:
+        problems.append(f"{subject_id}: no {api} document for scenarios {unspoken}")
 
     layers: dict[str, Layer] = {}
     for layer_id, raw in sorted(document["layers"].items()):
@@ -171,6 +182,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         layers=layers,
         not_applicable={n["check"]: n["reason"] for n in document["not_applicable"]},
         directory=directory,
+        api=api,
     )
     if not problems:
         problems = _lock_problems(subject)
