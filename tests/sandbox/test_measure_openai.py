@@ -30,7 +30,7 @@ GOLDEN = Path(__file__).parent.parent / "fixtures" / "golden" / "measure" / "ope
 REPEATS = 2
 CASES = [
     (layer, scenario)
-    for layer in ("L0", "L3")
+    for layer in ("L0", "L1", "L3")
     for scenario in ("chat.basic", "chat.cached", "chat.error")
 ]
 VOLATILE = re.compile(
@@ -119,12 +119,21 @@ def test_repeats_agree(
         assert not unexpected, f"{signal} varies beyond times and ids: {unexpected}"
 
 
-def test_l0_emits_nothing(measurements: dict[tuple[str, str], Measurement]) -> None:
+def test_native_layers_emit_nothing(measurements: dict[tuple[str, str], Measurement]) -> None:
+    """The SDK has no OpenTelemetry support: L0, and L1 with its debug logging, export nothing."""
     for (layer, _), measurement in measurements.items():
-        if layer == "L0":
+        if layer in ("L0", "L1"):
             for outcome in measurement.outcomes:
                 sizes = {a["kind"]: a["size_bytes"] for a in outcome.index["artifacts"]}
                 assert sizes["otlp-traces"] == sizes["otlp-metrics"] == sizes["otlp-logs"] == 0
+
+
+def test_l1_turns_on_the_sdk_debug_log(measurements: dict[tuple[str, str], Measurement]) -> None:
+    """L1's setting takes effect: the SDK logs its requests to stderr, and nothing else."""
+    for (layer, _), measurement in measurements.items():
+        for outcome in measurement.outcomes:
+            logged = b"openai._base_client" in outcome.execution.stderr
+            assert logged == (layer == "L1")
 
 
 def test_runs_record_the_image_and_lock(measurements: dict[tuple[str, str], Measurement]) -> None:

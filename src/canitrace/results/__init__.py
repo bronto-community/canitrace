@@ -204,10 +204,8 @@ def add_measurement(measurement: Path, root: Path, *, replace: bool = False) -> 
         raise ResultsError([f"{measurement}: runs of repeats {sorted(by_repeat)}, need {repeats}"])
 
     target = entry_path(root, result)
-    if target.exists():
-        if not replace:
-            raise ResultsError([f"{target} already exists"])
-        shutil.rmtree(target)
+    if target.exists() and not replace:
+        raise ResultsError([f"{target} already exists"])
     staging = target.with_name(target.name + ".partial")
     if staging.exists():
         shutil.rmtree(staging)
@@ -222,5 +220,8 @@ def add_measurement(measurement: Path, root: Path, *, replace: bool = False) -> 
     except ResultsError:
         shutil.rmtree(staging)
         raise
+    # Only a measurement that loads replaces the entry: a refused one leaves it as it was.
+    if target.exists():
+        shutil.rmtree(target)
     staging.rename(target)
     return load_entry(target, root)
