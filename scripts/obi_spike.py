@@ -118,6 +118,13 @@ def obi_config(log_level: str = "INFO") -> dict[str, Any]:
         "discovery": {
             "instrument": [{"exe_path": "*python*"}],
             "exclude_otel_instrumented_services": False,
+            # OBI deletes a service's metrics when it sees the process end
+            # (pkg/export/otel/metrics.go, onProcessEvent -> deleteTargetMetrics), and the
+            # process poll (default 5 s) is what sees it here. On CI the driver's end was seen
+            # before the GenAI metrics were exported, so they never were. One poll at start,
+            # none again before OBI is stopped; min_process_age 0 so that first poll counts.
+            "poll_interval": "10m",
+            "min_process_age": "0s",
         },
         "ebpf": {
             "buffer_sizes": {"http": 65536},
@@ -266,7 +273,9 @@ def obi_execute(
                 break
             sleep(0.25)
 
-        # OBI batches (batch_timeout 1s, metrics interval 1s) and flushes on SIGTERM.
+        # GenAI metrics reach the periodic export (1 s) 3-6 s after the call (BPF batch, span
+        # pipeline), and the shutdown flush does not reliably include them ("HTTP exporter is
+        # shutdown"), so OBI keeps running for --linger seconds (default 10) first.
         sleep(options.linger)
         state = _ok(docker, ["docker", "inspect", "--format={{json .State}}", obi])
         print(f"obi-spike: obi state before stop: {state.stdout.decode().strip()}", file=sys.stderr)
@@ -360,7 +369,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     add("--user", default="0:0", help="obi's --user")
     add("--writable-root", action="store_true", help="drop --read-only from obi")
     add("--allow-new-privileges", action="store_true", help="drop no-new-privileges from obi")
-    add("--linger", type=float, default=3, help="seconds between subject exit and stopping obi")
+    add("--linger", type=float, default=10, help="seconds between subject exit and stopping obi")
     add("--memory", default="1g", help="obi's memory limit")
     add("--log-level", default="INFO", help="OBI log level")
     add("--obi-flag", action="append", default=[], help="extra docker create flag for obi")
