@@ -1,0 +1,18 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.basic",
+  "version": 1,
+  "api": "azure.ai.openai.chat_completions",
+  "description": "One non-streamed chat completion that ends normally.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "azure.ai.openai",
+    "request_model": "gpt-5-mini",
+    "response_model": "gpt-5-mini-2025-08-07",
+    "response_id": "chatcmpl-canitrace-basic-1",
+    "finish_reasons": ["stop"],
+    "input_tokens": 23,
+    "output_tokens": 7
+  }
+}

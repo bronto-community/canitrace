@@ -1,0 +1,19 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.cached",
+  "version": 1,
+  "api": "azure.ai.openai.chat_completions",
+  "description": "One chat completion whose prompt is mostly served from the provider's prompt cache. The input token count includes the cached tokens, as the provider reports it.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "azure.ai.openai",
+    "request_model": "gpt-5-mini",
+    "response_model": "gpt-5-mini-2025-08-07",
+    "response_id": "chatcmpl-canitrace-cached-1",
+    "finish_reasons": ["stop"],
+    "input_tokens": 1310,
+    "output_tokens": 9,
+    "cache_read_input_tokens": 1280
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.error",
+  "version": 1,
+  "api": "azure.ai.openai.chat_completions",
+  "description": "One chat completion that the provider rejects with HTTP 429, with retries turned off.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "azure.ai.openai",
+    "request_model": "gpt-5-mini",
+    "error": true
+  }
+}

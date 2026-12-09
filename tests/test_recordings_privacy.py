@@ -13,7 +13,13 @@ from pathlib import Path
 
 import pytest
 
-from tools import record_anthropic, record_bedrock, record_gemini, record_openai
+from tools import (
+    record_anthropic,
+    record_azure_openai,
+    record_bedrock,
+    record_gemini,
+    record_openai,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RECORDINGS = sorted(FIXTURES.glob("*/recorded/*.json"))
@@ -31,6 +37,7 @@ FORBIDDEN = {
 }
 RECORDERS = {
     "anthropic": record_anthropic,
+    "azure-openai": record_azure_openai,
     "bedrock": record_bedrock,
     "gemini": record_gemini,
     "openai": record_openai,

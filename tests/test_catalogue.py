@@ -33,6 +33,7 @@ Doc = dict[str, Any]
 def test_catalogue_lists_its_subjects() -> None:
     assert subject_ids() == [
         "anthropic-python",
+        "azure-openai-python",
         "bedrock-python",
         "gemini-python",
         "langchain-python",
@@ -62,6 +63,25 @@ def test_openai_python_entry() -> None:
     l3 = subject.layers["L3"].config
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_azure_openai_python_entry() -> None:
+    subject = load_subject("azure-openai-python")
+    # The same SDK as openai-python, on Azure OpenAI's v1 API.
+    assert subject.package == Package("pypi", "openai", subject.package.version)
+    assert subject.api == "azure.ai.openai.chat_completions"
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    # No L2: Microsoft publishes no instrumentation for chat completions on the OpenAI client.
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
+    assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
+    assert subject.layers["L1"].config == {"OPENAI_LOG": "debug"}
+    names = [p.name for p in subject.layers["L3"].packages]
+    assert names == ["opentelemetry-distro", "opentelemetry-instrumentation-genai-openai"]
+    assert subject.layers["L3"].config == load_subject("openai-python").layers["L3"].config
+    bundle = [p.name for p in subject.layers["L3-auto"].packages]
+    assert "opentelemetry-instrumentation-openai-v2" in bundle
+    # Azure reports every value the rubric asks for.
+    assert subject.not_applicable == {}
 
 
 def test_anthropic_python_entry() -> None:

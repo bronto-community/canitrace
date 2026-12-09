@@ -21,6 +21,7 @@ from canitrace.rubric import (
 from canitrace.runner.evidence import scenario_document
 from canitrace.runner.plan import (
     AWS_REGION,
+    AZURE_OPENAI_HOST,
     DUMMY_API_KEY,
     DUMMY_AWS_ACCESS_KEY_ID,
     RESERVED_ENV,
@@ -36,6 +37,7 @@ from tests.test_scoring import COMMIT, RUBRIC, evidence_index, manifest
 Doc = dict[str, Any]
 ANTHROPIC = "anthropic.messages"
 BEDROCK = "aws.bedrock.converse"
+AZURE = "azure.ai.openai.chat_completions"
 GEMINI = "gcp.gemini.generate_content"
 
 # --- documents ----------------------------------------------------------------------------
@@ -43,8 +45,9 @@ GEMINI = "gcp.gemini.generate_content"
 
 def test_every_scenario_has_a_document_for_each_api() -> None:
     for scenario_id, version in scenario_versions().items():
-        assert scenario_apis(scenario_id, version) == [ANTHROPIC, BEDROCK, GEMINI, DEFAULT_API]
-        for api in (ANTHROPIC, BEDROCK, GEMINI, DEFAULT_API):
+        apis = [ANTHROPIC, BEDROCK, AZURE, GEMINI, DEFAULT_API]
+        assert scenario_apis(scenario_id, version) == apis
+        for api in apis:
             document = load_scenario(scenario_id, version, api)
             assert (document["id"], document["version"], document["api"]) == (
                 scenario_id,
@@ -124,6 +127,19 @@ def test_gemini_truth_follows_the_conventions() -> None:
     assert unreported_keys(cached) == frozenset()
 
 
+def test_azure_openai_truth_follows_the_conventions() -> None:
+    for scenario_id in ("chat.basic", "chat.cached", "chat.error"):
+        truth = load_scenario(scenario_id, 1, AZURE)["truth"]
+        # semconv 1.41.0: azure.ai.openai is Azure OpenAI. The request names a deployment.
+        assert (truth["provider"], truth["operation"]) == ("azure.ai.openai", "chat")
+        assert truth["request_model"] == "gpt-5-mini"
+    cached = load_scenario("chat.cached", 1, AZURE)["truth"]
+    # As OpenAI's: prompt_tokens includes the cached tokens.
+    assert (cached["input_tokens"], cached["cache_read_input_tokens"]) == (1310, 1280)
+    assert cached["response_model"] == "gpt-5-mini-2025-08-07"
+    assert unreported_keys(cached) == frozenset()
+
+
 def test_a_truth_key_cannot_be_both_given_and_unreported(tmp_path: Path) -> None:
     import canitrace.rubric
 
@@ -196,6 +212,31 @@ def test_gemini_wiring() -> None:
         "GOOGLE_GENAI_USE_VERTEXAI",
     }
     assert reserved <= RESERVED_ENV
+
+
+def test_azure_openai_wiring() -> None:
+    env = dict(subject_env(make_spec(scenario_api=AZURE)))
+    # The driver appends /openai/v1/ to the endpoint, as Microsoft's samples do.
+    assert env["AZURE_OPENAI_ENDPOINT"] == f"http://{AZURE_OPENAI_HOST}:8080"
+    assert AZURE_OPENAI_HOST.endswith(".openai.azure.com")
+    assert env["AZURE_OPENAI_API_KEY"] == DUMMY_API_KEY
+    assert not {"OPENAI_BASE_URL", "OPENAI_API_KEY", "ANTHROPIC_BASE_URL"} & set(env)
+    assert env["CANITRACE_REQUEST_MODEL"] == "gpt-5-mini"
+    reserved = {
+        "AZURE_OPENAI_AD_TOKEN",
+        "AZURE_OPENAI_API_KEY",
+        "AZURE_OPENAI_ENDPOINT",
+        "OPENAI_API_VERSION",
+    }
+    assert reserved <= RESERVED_ENV
+
+
+def test_mock_answers_to_an_azure_host_only_for_azure(tmp_path: Path) -> None:
+    azure = make_plan(make_spec(scenario_api=AZURE), make_inputs(tmp_path)).mock.argv
+    plain = make_plan(make_spec(), make_inputs(tmp_path)).mock.argv
+    aliases = [a for a in azure if a.startswith("--network-alias=")]
+    assert aliases == ["--network-alias=mock", f"--network-alias={AZURE_OPENAI_HOST}"]
+    assert [a for a in plain if a.startswith("--network-alias=")] == ["--network-alias=mock"]
 
 
 def test_openai_wiring_is_unchanged() -> None:

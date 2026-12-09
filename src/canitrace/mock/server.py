@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from canitrace.mock import (
     anthropic_messages,
+    azure_openai_chat,
     bedrock_converse,
     gemini_generate_content,
     openai_chat,
@@ -35,6 +36,7 @@ def _route(route: tuple[str, str]) -> Served:
 PROTOCOLS: dict[str, tuple[Served, Respond]] = {
     openai_chat.API: (_route(openai_chat.ROUTE), openai_chat.respond),
     anthropic_messages.API: (_route(anthropic_messages.ROUTE), anthropic_messages.respond),
+    azure_openai_chat.API: (_route(azure_openai_chat.ROUTE), azure_openai_chat.respond),
     bedrock_converse.API: (bedrock_converse.served, bedrock_converse.respond),
     gemini_generate_content.API: (
         gemini_generate_content.served,
@@ -43,7 +45,7 @@ PROTOCOLS: dict[str, tuple[Served, Respond]] = {
 }
 """Each API the mock speaks: which requests are for its one operation, and its pure core
 (ADR-0011, ADR-0018). Bedrock's and Gemini's routes have the model in their path (ADR-0022,
-ADR-0023)."""
+ADR-0023); Azure OpenAI's is OpenAI's under the prefix /openai (ADR-0025)."""
 
 SOCKET_TIMEOUT_SECONDS = 10
 
@@ -78,8 +80,9 @@ class MockServer(ThreadingHTTPServer):
 
     @property
     def url(self) -> str:
-        """Base URL of the server, without a path. OpenAI clients take ``url + "/v1"``,
-        Anthropic, Bedrock and Gemini clients the URL itself."""
+        """Base URL of the server, without a path. OpenAI clients take ``url + "/v1"``, Azure
+        OpenAI clients ``url + "/openai/v1/"``, Anthropic, Bedrock and Gemini clients the URL
+        itself."""
         host, port = self.server_address[:2]
         host = str(host)
         return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
