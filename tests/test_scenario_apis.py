@@ -1,5 +1,5 @@
 """One scenario, several provider APIs: documents, truth, wiring and scoring (ADR-0018,
-ADR-0022)."""
+ADR-0022, ADR-0023)."""
 
 import json
 from pathlib import Path
@@ -36,14 +36,15 @@ from tests.test_scoring import COMMIT, RUBRIC, evidence_index, manifest
 Doc = dict[str, Any]
 ANTHROPIC = "anthropic.messages"
 BEDROCK = "aws.bedrock.converse"
+GEMINI = "gcp.gemini.generate_content"
 
 # --- documents ----------------------------------------------------------------------------
 
 
 def test_every_scenario_has_a_document_for_each_api() -> None:
     for scenario_id, version in scenario_versions().items():
-        assert scenario_apis(scenario_id, version) == [ANTHROPIC, BEDROCK, DEFAULT_API]
-        for api in (ANTHROPIC, BEDROCK, DEFAULT_API):
+        assert scenario_apis(scenario_id, version) == [ANTHROPIC, BEDROCK, GEMINI, DEFAULT_API]
+        for api in (ANTHROPIC, BEDROCK, GEMINI, DEFAULT_API):
             document = load_scenario(scenario_id, version, api)
             assert (document["id"], document["version"], document["api"]) == (
                 scenario_id,
@@ -108,6 +109,21 @@ def test_bedrock_truth_follows_the_conventions() -> None:
     assert not {"response_id", "response_model"} & set(cached)
 
 
+def test_gemini_truth_follows_the_conventions() -> None:
+    for scenario_id in ("chat.basic", "chat.cached", "chat.error"):
+        truth = load_scenario(scenario_id, 1, GEMINI)["truth"]
+        # semconv 1.41.0: gcp.gemini is the Gemini Developer API (generativelanguage.googleapis.com)
+        # and generate_content the operation "such as Gemini Generate Content".
+        assert (truth["provider"], truth["operation"]) == ("gcp.gemini", "generate_content")
+        assert truth["request_model"] == "gemini-3.5-flash-lite"
+    cached = load_scenario("chat.cached", 1, GEMINI)["truth"]
+    # Gemini's promptTokenCount already includes the cached tokens, as the conventions ask.
+    assert (cached["input_tokens"], cached["cache_read_input_tokens"]) == (1310, 1280)
+    # Gemini's finish reason, and the form the OpenTelemetry instrumentation lowercases it to.
+    assert true_values(cached, "finish_reasons") == [["STOP"], ["stop"]]
+    assert unreported_keys(cached) == frozenset()
+
+
 def test_a_truth_key_cannot_be_both_given_and_unreported(tmp_path: Path) -> None:
     import canitrace.rubric
 
@@ -163,6 +179,23 @@ def test_bedrock_wiring() -> None:
         "AWS_SECRET_ACCESS_KEY",
     }
     assert wiring <= RESERVED_ENV
+
+
+def test_gemini_wiring() -> None:
+    env = dict(subject_env(make_spec(scenario_api=GEMINI)))
+    # The SDK appends /v1/models/{model}:generateContent to the base URL.
+    assert env["GOOGLE_GEMINI_BASE_URL"] == "http://mock:8080"
+    assert env["GEMINI_API_KEY"] == DUMMY_API_KEY
+    assert not {"GOOGLE_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"} & set(env)
+    assert env["CANITRACE_REQUEST_MODEL"] == "gemini-3.5-flash-lite"
+    reserved = {
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GOOGLE_GEMINI_BASE_URL",
+        "GOOGLE_GENAI_API_VERSION",
+        "GOOGLE_GENAI_USE_VERTEXAI",
+    }
+    assert reserved <= RESERVED_ENV
 
 
 def test_openai_wiring_is_unchanged() -> None:
@@ -285,6 +318,46 @@ def test_scoring_refuses_unreported_values_not_declared_not_applicable() -> None
             scorer_commit=COMMIT,
             not_applicable=frozenset({"call.response_model"}),
         )
+
+
+def _gemini_repeat(name: str, attributes: dict[str, object]) -> list[Repeat]:
+    run = manifest("chat.basic", 0, 1)
+    run["scenario"]["api"] = GEMINI
+    traces = b.traces(b.span(name, attributes))
+    return [Repeat.from_otlp(run, evidence_index(run, traces, b""), traces, b"")]
+
+
+_GEMINI_SPAN: dict[str, object] = {
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.provider.name": "gcp.gemini",
+    "gen_ai.request.model": "gemini-3.5-flash-lite",
+    "gen_ai.response.model": "gemini-3.5-flash-lite",
+    "gen_ai.response.id": "canitrace-basic-1",
+    "gen_ai.response.finish_reasons": ["STOP"],
+}
+
+
+def test_gemini_call_span_is_a_generate_content_span() -> None:
+    result = score(
+        _gemini_repeat("generate_content gemini-3.5-flash-lite", _GEMINI_SPAN),
+        rubric=RUBRIC,
+        scorer_version="0.0.0",
+        scorer_commit=COMMIT,
+    )
+    assert result["scenario"] == {"id": "chat.basic", "version": 1, "api": GEMINI}
+    for check_id in ("span.name", "call.operation", "call.provider", "call.finish_reasons"):
+        assert _outcome(result, check_id) == ("pass", "pass"), check_id
+    validate(result)
+    # A span that names another operation is not the call span: its attributes are found only
+    # on a non-call span (ADR-0013).
+    chat = {**_GEMINI_SPAN, "gen_ai.operation.name": "chat"}
+    result = score(
+        _gemini_repeat("chat gemini-3.5-flash-lite", chat),
+        rubric=RUBRIC,
+        scorer_version="0.0.0",
+        scorer_commit=COMMIT,
+    )
+    assert _outcome(result, "call.provider") == ("fail", "fail")
 
 
 # --- the site -----------------------------------------------------------------------------

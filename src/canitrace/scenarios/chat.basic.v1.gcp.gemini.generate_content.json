@@ -1,0 +1,19 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.basic",
+  "version": 1,
+  "api": "gcp.gemini.generate_content",
+  "description": "One non-streamed chat completion that ends normally.",
+  "truth": {
+    "calls": 1,
+    "operation": "generate_content",
+    "provider": "gcp.gemini",
+    "request_model": "gemini-3.5-flash-lite",
+    "response_model": "gemini-3.5-flash-lite",
+    "response_id": "canitrace-basic-1",
+    "finish_reasons": ["STOP"],
+    "equivalents": { "finish_reasons": [["stop"]] },
+    "input_tokens": 23,
+    "output_tokens": 7
+  }
+}

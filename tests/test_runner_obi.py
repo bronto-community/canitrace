@@ -186,6 +186,7 @@ def test_obi_config() -> None:
         "openai": {"enabled": True},
         "anthropic": {"enabled": True},
         "bedrock": {"enabled": True},
+        "gemini": {"enabled": True},
     }
     for signal_ in ("otel_traces_export", "otel_metrics_export"):
         assert config[signal_]["endpoint"] == "http://collector:4318"

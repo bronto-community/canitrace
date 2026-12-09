@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
-  anthropic-python; bedrock-python)
+  anthropic-python; bedrock-python) and 2026-12-09 (gemini-python)
 
 ## Context
 
@@ -177,6 +177,15 @@ no L2. L3 is `opentelemetry-instrumentation-genai-bedrock` 1.3b0 from openteleme
 the project's other Bedrock instrumentation, the extension in `opentelemetry-instrumentation-botocore`
 0.67b1, is what the zero-code bundle installs and is measured as L3-auto. ADR-0022 has the
 reasoning and the sources.
+
+For gemini-python the research is dated 2026-12-08. The subject is `google-genai` 3.8.0
+(2026-12-08), the Google GenAI SDK, calling the Gemini Developer API's generateContent with
+`gemini-3.5-flash-lite`, which the mock speaks for it (ADR-0023). The SDK has no telemetry and
+no telemetry option (L0, no L1), and Google publishes no instrumentation of its own (no L2). L3
+is `opentelemetry-instrumentation-google-genai` 1.3b0 from opentelemetry-python-genai, whose
+release declares google-genai below 3 and so declines the subject; it is measured as released,
+and its driver goes ahead only for that declared conflict (ADR-0023). The zero-code bundle has
+nothing for google-genai and is measured as L3-auto. ADR-0023 has the reasoning and the sources.
 
 **L4 known, not measured.** Third-party instrumentation exists for both frameworks, from
 observability projects and vendors other than the frameworks' own. ADR-0009 lists L4 in the

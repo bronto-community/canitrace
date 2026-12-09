@@ -105,8 +105,10 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
       only for the providers turned on. It recognises OpenAI by its ``openai-*`` response
       headers and Anthropic by its ``anthropic-ratelimit-*`` headers, which the mock sends as the
       real APIs do. Bedrock it recognises by an InvokeModel response header or an AWS host
-      (ADR-0022), neither of which a Converse call to the mock has. All three are on whatever the
-      subject calls, as one deployment would have them.
+      (ADR-0022), neither of which a Converse call to the mock has. Gemini it recognises by the
+      ``x-gemini-service-tier`` response header, which the mock sends on a success as the real
+      API does, or a Google API host (ADR-0023). All four are on whatever the subject calls, as
+      one deployment would have them.
       The trace export leaves ``genai`` out by default.
     - Export: OTLP/HTTP to the sandbox's collector, short batches so nothing waits for shutdown.
     """
@@ -128,6 +130,7 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
                         "openai": {"enabled": True},
                         "anthropic": {"enabled": True},
                         "bedrock": {"enabled": True},
+                        "gemini": {"enabled": True},
                     }
                 }
             },
