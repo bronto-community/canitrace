@@ -51,6 +51,11 @@ RESERVED_ENV = frozenset(
         "AWS_DEFAULT_REGION",
         "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
         "AWS_SECRET_ACCESS_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GOOGLE_GEMINI_BASE_URL",
+        "GOOGLE_GENAI_API_VERSION",
+        "GOOGLE_GENAI_USE_VERTEXAI",
         "HOME",
         "OPENAI_API_KEY",
         "OPENAI_BASE_URL",
@@ -239,8 +244,16 @@ def _provider_wiring(api: str) -> list[tuple[str, str]]:
     The OpenAI SDK appends paths to a base URL ending in /v1, the Anthropic SDK to the bare host.
     The AWS SDKs read a per-service endpoint (``AWS_ENDPOINT_URL_<SERVICE>``), credentials and a
     region from the environment; they sign every request (SigV4), which the mock does not check
-    (ADR-0022).
+    (ADR-0022). The Google GenAI SDK reads the Gemini API's base URL from GOOGLE_GEMINI_BASE_URL
+    and appends ``/v1/models/...``, and its key from GEMINI_API_KEY (ADR-0023). GOOGLE_API_KEY,
+    which the SDK prefers, the API version and the switch to Vertex AI are reserved, so that no
+    layer can point the SDK elsewhere.
     """
+    if api == "gcp.gemini.generate_content":
+        return [
+            ("GEMINI_API_KEY", DUMMY_API_KEY),
+            ("GOOGLE_GEMINI_BASE_URL", f"http://mock:{MOCK_PORT}"),
+        ]
     if api == "aws.bedrock.converse":
         return [
             ("AWS_ACCESS_KEY_ID", DUMMY_AWS_ACCESS_KEY_ID),

@@ -1,0 +1,8 @@
+# gemini-python, layer L3: L0 plus the OpenTelemetry project's Google GenAI SDK instrumentation,
+# run with its zero-code launcher (opentelemetry-instrument, from opentelemetry-distro).
+# The constraint keeps every package L0 has at L0's version, so only the layer's packages differ.
+# See ADR-0013 and ADR-0023.
+-r ../L0/requirements.in
+-c ../L0/requirements.txt
+opentelemetry-instrumentation-google-genai==1.3b0
+opentelemetry-distro==0.67b1

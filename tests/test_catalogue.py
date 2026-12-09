@@ -34,6 +34,7 @@ def test_catalogue_lists_its_subjects() -> None:
     assert subject_ids() == [
         "anthropic-python",
         "bedrock-python",
+        "gemini-python",
         "langchain-python",
         "openai-python",
         "pydantic-ai-python",
@@ -104,6 +105,29 @@ def test_bedrock_python_entry() -> None:
     assert "opentelemetry-instrumentation-botocore" in bundle
     assert "opentelemetry-instrumentation-genai-bedrock" not in bundle
     assert sorted(subject.not_applicable) == ["call.response_id", "call.response_model"]
+
+
+def test_gemini_python_entry() -> None:
+    subject = load_subject("gemini-python")
+    assert subject.package == Package("pypi", "google-genai", subject.package.version)
+    assert subject.api == "gcp.gemini.generate_content"
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    # google-genai has no telemetry options (no L1) and Google no instrumentation package of its
+    # own (no L2).
+    assert sorted(subject.layers) == ["L0", "L3", "L3-auto", "OBI"]
+    assert subject.layers["L0"].packages == ()
+    assert subject.layers["L0"].config == {}
+    names = [p.name for p in subject.layers["L3"].packages]
+    assert names == ["opentelemetry-distro", "opentelemetry-instrumentation-google-genai"]
+    l3 = subject.layers["L3"].config
+    assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
+    assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+    # The zero-code bundle has no row for google-genai; it instruments the SDK's HTTP client.
+    bundle = [p.name for p in subject.layers["L3-auto"].packages]
+    assert "opentelemetry-instrumentation-httpx" in bundle
+    assert not [name for name in bundle if "genai" in name]
+    # The Gemini API reports every value the rubric asks for.
+    assert subject.not_applicable == {}
 
 
 @pytest.mark.parametrize("subject_id", subject_ids())

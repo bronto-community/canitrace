@@ -1,0 +1,151 @@
+# The Google GenAI SDK for Python (google-genai) calling the Gemini Developer API's
+# generateContent, which the mock speaks for it (ADR-0023). Regenerate the locks from the
+# repository root, L0 first, since the other layers are constrained to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/gemini-python/L0/requirements.in -o subjects/gemini-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/gemini-python/L3/requirements.in -o subjects/gemini-python/L3/requirements.txt
+#
+# L3-auto's requirements.in is generated, not written (ADR-0019); regenerate it first, then its lock:
+#
+#   uv run python tools/bootstrap_requirements.py gemini-python
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/gemini-python/L3-auto/requirements.in -o subjects/gemini-python/L3-auto/requirements.txt
+#
+# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
+# a test keeps equal to the locks.
+#
+# Layers, researched 2026-12-08 (ADR-0013: chosen by dated research, never from memory):
+# - native: google-genai 3.8.0 (2026-12-08), Google's current Python SDK for the Gemini
+#   Developer API and Vertex AI, has no OpenTelemetry support (no import of opentelemetry in the
+#   wheel) and no telemetry setting. Its only diagnostic output is standard library logging
+#   (loggers google_genai.*), which an application configures in code; the SDK reads no
+#   environment variable or client option for it, so there is nothing to turn on in an L1. Its
+#   x-goog-api-client header is a version label, not telemetry. Hence L0 only, which emits
+#   nothing. https://pypi.org/project/google-genai/3.8.0/  https://github.com/googleapis/python-genai
+#   The Vertex AI SDK's GenAI modules (vertexai.generative_models in google-cloud-aiplatform
+#   2.11.0) warn that they are "deprecated as of June 24, 2025 and will be removed on June 24,
+#   2026" and point to google-genai; they still ship, but are not a subject.
+#   google-generativeai 0.8.6 is marked Inactive on PyPI.
+# - vendor first-class: none. Google publishes no OpenTelemetry instrumentation of its own for
+#   google-genai; Google Cloud's documentation for instrumenting GenAI applications installs the
+#   OpenTelemetry project's package below.
+#   https://cloud.google.com/stackdriver/docs/instrumentation/ai-agent-adk
+# - OpenTelemetry community: opentelemetry-instrumentation-google-genai 1.3b0 (2026-10-23, Beta)
+#   with opentelemetry-util-genai 1.3b0, from opentelemetry-python-genai: generate_content (and
+#   streaming), embed_content and interactions, with an opentelemetry_instrumentor entry point
+#   (google-genai) for opentelemetry-instrument and a documented zero-code example (L3).
+#   Its release declares google-genai >= 1.32.0, < 3 (package.py and the instrumentor's
+#   instrumentation_dependencies), so with google-genai 3.x installed opentelemetry-instrument
+#   skips it (a DependencyConflict, logged at debug level) and a manual instrument() logs the
+#   conflict and does nothing. main widened the range to < 4 (pull request #1068, merged
+#   2026-11-14); no release has it yet (issue #1148, open). L3 measures the release, as
+#   installed today (ADR-0023).
+#   https://pypi.org/project/opentelemetry-instrumentation-google-genai/1.3b0/
+#   https://github.com/open-telemetry/opentelemetry-python-genai
+#   (instrumentation/opentelemetry-instrumentation-google-genai)
+#   https://github.com/open-telemetry/opentelemetry-python-genai/issues/1148
+#   Third-party instrumentation (OpenInference, OpenLLMetry's
+#   opentelemetry-instrumentation-google-generativeai, traceAI) is L4 and not measured.
+#
+# L3-auto, researched 2026-12-08 (ADR-0019): the OpenTelemetry project's zero-code bundle as its
+# documentation installs it (pip install opentelemetry-distro opentelemetry-exporter-otlp;
+# opentelemetry-bootstrap -a install), nothing added by hand. opentelemetry-distro 0.67b1 is the
+# release paired with L0's OpenTelemetry SDK. Its table has no row for google-genai (its only
+# Google GenAI row is google-cloud-aiplatform, which this subject does not install); it maps
+# httpx2, the SDK's default HTTP client, to opentelemetry-instrumentation-httpx, and requests (a
+# dependency of google-auth) to opentelemetry-instrumentation-requests.
+#   https://opentelemetry.io/docs/zero-code/python/
+#   https://pypi.org/project/opentelemetry-distro/0.67b1/
+#
+# OBI, researched 2026-12-08 (ADR-0021, ADR-0023): OpenTelemetry eBPF Instrumentation v1.0.0
+# (2026-10-30) as a privileged sidecar next to the unchanged L0 image. It recognises the Gemini
+# API by the x-gemini-service-tier response header, a generativelanguage.googleapis.com or
+# aiplatform.googleapis.com host with a model path, or (over HTTP/2) a /v1beta/models/ path with
+# a gemini model; its model comes from the URL path, its operation from the method after the
+# colon (generateContent: generate_content). The real API sends x-gemini-service-tier on a
+# success; the mock does too.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+#   (pkg/ebpf/common/http/gemini.go; pkg/config/payload_extraction.go)
+#   https://hub.docker.com/r/otel/ebpf-instrument
+
+schema = "canitrace.subject/1"
+id = "gemini-python"
+title = "Gemini API via the Google GenAI SDK for Python (google-genai)"
+language = "python"
+package = { ecosystem = "pypi", name = "google-genai", version = "3.8.0" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+api = "gcp.gemini.generate_content"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+google-genai with default settings. It has no telemetry of its own. The driver sets up the \
+OpenTelemetry SDK with OTLP export, as an application would, so anything google-genai emitted \
+through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/requirements.txt"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's Google GenAI SDK instrumentation \
+(opentelemetry-python-genai), run zero-code under opentelemetry-instrument, exporting \
+OTLP/HTTP. Default settings, content capture off. Its release supports google-genai below 3."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-google-genai", version = "1.3b0" },
+]
+lock = "L3/requirements.txt"
+
+# The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
+# one the driver gives in L0. Content capture is set to its default, to make it explicit.
+[layers.L3.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle exactly as shipped: L0 plus opentelemetry-distro, \
+the OTLP exporter and every instrumentation opentelemetry-bootstrap lists for it (none for \
+google-genai), run under opentelemetry-instrument, exporting OTLP/HTTP."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.46.1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-exceptions", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-grpc", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-httpx", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-logging", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-requests", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-sqlite3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-threading", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-tortoiseorm", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
+]
+lock = "L3-auto/requirements.txt"
+
+# The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
+# OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+google-genai as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation \
+(OBI) runs in a privileged sidecar and instruments the Python process from outside with eBPF, \
+with HTTP payload extraction for the GenAI providers on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/requirements.txt"

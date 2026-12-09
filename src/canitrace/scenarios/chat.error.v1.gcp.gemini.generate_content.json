@@ -1,0 +1,14 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.error",
+  "version": 1,
+  "api": "gcp.gemini.generate_content",
+  "description": "One chat completion that the provider rejects with HTTP 429, with retries turned off.",
+  "truth": {
+    "calls": 1,
+    "operation": "generate_content",
+    "provider": "gcp.gemini",
+    "request_model": "gemini-3.5-flash-lite",
+    "error": true
+  }
+}

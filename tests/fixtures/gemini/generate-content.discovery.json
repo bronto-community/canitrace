@@ -1,0 +1,1194 @@
+{
+  "$comment": "Extracted by tools/extract_gemini_schemas.py from the discovery document sha256 0308ed543d2dd16526ed345bbcd283d393ca3fe91786d4523db643ca6d66e33e. See README.md.",
+  "revision": "20261208",
+  "schemas": {
+    "AttributionSourceId": {
+      "id": "AttributionSourceId",
+      "properties": {
+        "groundingPassage": {
+          "$ref": "GroundingPassageId"
+        },
+        "semanticRetrieverChunk": {
+          "$ref": "SemanticRetrieverChunk"
+        }
+      },
+      "type": "object"
+    },
+    "AudioMetadata": {
+      "id": "AudioMetadata",
+      "properties": {
+        "endOffset": {
+          "format": "google-duration",
+          "type": "string"
+        },
+        "startOffset": {
+          "format": "google-duration",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Blob": {
+      "id": "Blob",
+      "properties": {
+        "data": {
+          "format": "byte",
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Candidate": {
+      "id": "Candidate",
+      "properties": {
+        "avgLogprobs": {
+          "format": "double",
+          "readOnly": true,
+          "type": "number"
+        },
+        "citationMetadata": {
+          "$ref": "CitationMetadata",
+          "readOnly": true
+        },
+        "content": {
+          "$ref": "Content",
+          "readOnly": true
+        },
+        "continuationToken": {
+          "format": "byte",
+          "type": "string"
+        },
+        "finishMessage": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "finishReason": {
+          "enum": [
+            "FINISH_REASON_UNSPECIFIED",
+            "STOP",
+            "MAX_TOKENS",
+            "SAFETY",
+            "RECITATION",
+            "LANGUAGE",
+            "OTHER",
+            "BLOCKLIST",
+            "PROHIBITED_CONTENT",
+            "SPII",
+            "MALFORMED_FUNCTION_CALL",
+            "IMAGE_SAFETY",
+            "IMAGE_PROHIBITED_CONTENT",
+            "IMAGE_OTHER",
+            "NO_IMAGE",
+            "IMAGE_RECITATION",
+            "UNEXPECTED_TOOL_CALL",
+            "TOO_MANY_TOOL_CALLS",
+            "MISSING_THOUGHT_SIGNATURE",
+            "MALFORMED_RESPONSE",
+            "ESCALATION",
+            "PUP_LIMITED_DISABLED",
+            "CONTINUATION"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "groundingAttributions": {
+          "items": {
+            "$ref": "GroundingAttribution"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "groundingMetadata": {
+          "$ref": "GroundingMetadata",
+          "readOnly": true
+        },
+        "index": {
+          "format": "int32",
+          "readOnly": true,
+          "type": "integer"
+        },
+        "logprobsResult": {
+          "$ref": "LogprobsResult",
+          "readOnly": true
+        },
+        "safetyRatings": {
+          "items": {
+            "$ref": "SafetyRating"
+          },
+          "type": "array"
+        },
+        "tokenCount": {
+          "format": "int32",
+          "readOnly": true,
+          "type": "integer"
+        },
+        "urlContextMetadata": {
+          "$ref": "UrlContextMetadata",
+          "readOnly": true
+        }
+      },
+      "type": "object"
+    },
+    "CitationMetadata": {
+      "id": "CitationMetadata",
+      "properties": {
+        "citationSources": {
+          "items": {
+            "$ref": "CitationSource"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "CitationSource": {
+      "id": "CitationSource",
+      "properties": {
+        "endIndex": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "license": {
+          "type": "string"
+        },
+        "startIndex": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "CodeExecutionResult": {
+      "id": "CodeExecutionResult",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "OUTCOME_UNSPECIFIED",
+            "OUTCOME_OK",
+            "OUTCOME_FAILED",
+            "OUTCOME_DEADLINE_EXCEEDED"
+          ],
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Content": {
+      "id": "Content",
+      "properties": {
+        "parts": {
+          "items": {
+            "$ref": "Part"
+          },
+          "type": "array"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "DocumentMetadata": {
+      "id": "DocumentMetadata",
+      "properties": {
+        "contentLayers": {
+          "items": {
+            "enum": [
+              "CONTENT_LAYER_UNSPECIFIED",
+              "PAGE_IMAGE",
+              "PAGE_TEXT"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "endPage": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "startPage": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "ExecutableCode": {
+      "id": "ExecutableCode",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "language": {
+          "enum": [
+            "LANGUAGE_UNSPECIFIED",
+            "PYTHON"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "FileData": {
+      "id": "FileData",
+      "properties": {
+        "fileUri": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "FunctionCall": {
+      "id": "FunctionCall",
+      "properties": {
+        "args": {
+          "additionalProperties": {
+            "type": "any"
+          },
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "FunctionResponse": {
+      "id": "FunctionResponse",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "$ref": "FunctionResponsePart"
+          },
+          "type": "array"
+        },
+        "response": {
+          "additionalProperties": {
+            "type": "any"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "FunctionResponseBlob": {
+      "id": "FunctionResponseBlob",
+      "properties": {
+        "data": {
+          "format": "byte",
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "FunctionResponseFileData": {
+      "id": "FunctionResponseFileData",
+      "properties": {
+        "displayName": {
+          "type": "string"
+        },
+        "fileUri": {
+          "type": "string"
+        },
+        "mimeType": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "FunctionResponsePart": {
+      "id": "FunctionResponsePart",
+      "properties": {
+        "audioMetadata": {
+          "$ref": "AudioMetadata"
+        },
+        "documentMetadata": {
+          "$ref": "DocumentMetadata"
+        },
+        "fileData": {
+          "$ref": "FunctionResponseFileData"
+        },
+        "inlineData": {
+          "$ref": "FunctionResponseBlob"
+        },
+        "mediaProcessing": {
+          "enum": [
+            "MEDIA_PROCESSING_UNSPECIFIED",
+            "STATIC",
+            "AGENTIC"
+          ],
+          "type": "string"
+        },
+        "mediaResolution": {
+          "$ref": "MediaResolution"
+        },
+        "spreadsheetMetadata": {
+          "$ref": "SpreadsheetMetadata"
+        },
+        "videoMetadata": {
+          "$ref": "VideoMetadata"
+        }
+      },
+      "type": "object"
+    },
+    "GenerateContentResponse": {
+      "id": "GenerateContentResponse",
+      "properties": {
+        "candidates": {
+          "items": {
+            "$ref": "Candidate"
+          },
+          "type": "array"
+        },
+        "modelStatus": {
+          "$ref": "ModelStatus",
+          "readOnly": true
+        },
+        "modelVersion": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "promptFeedback": {
+          "$ref": "PromptFeedback"
+        },
+        "responseId": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "usageMetadata": {
+          "$ref": "UsageMetadata",
+          "readOnly": true
+        }
+      },
+      "type": "object"
+    },
+    "GroundingAttribution": {
+      "id": "GroundingAttribution",
+      "properties": {
+        "content": {
+          "$ref": "Content"
+        },
+        "sourceId": {
+          "$ref": "AttributionSourceId",
+          "readOnly": true
+        }
+      },
+      "type": "object"
+    },
+    "GroundingChunk": {
+      "id": "GroundingChunk",
+      "properties": {
+        "image": {
+          "$ref": "Image"
+        },
+        "maps": {
+          "$ref": "Maps"
+        },
+        "retrievedContext": {
+          "$ref": "RetrievedContext"
+        },
+        "web": {
+          "$ref": "Web"
+        }
+      },
+      "type": "object"
+    },
+    "GroundingChunkCustomMetadata": {
+      "id": "GroundingChunkCustomMetadata",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "numericValue": {
+          "format": "float",
+          "type": "number"
+        },
+        "stringListValue": {
+          "$ref": "GroundingChunkStringList"
+        },
+        "stringValue": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "GroundingChunkStringList": {
+      "id": "GroundingChunkStringList",
+      "properties": {
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "GroundingMetadata": {
+      "id": "GroundingMetadata",
+      "properties": {
+        "googleMapsWidgetContextToken": {
+          "type": "string"
+        },
+        "groundingChunks": {
+          "items": {
+            "$ref": "GroundingChunk"
+          },
+          "type": "array"
+        },
+        "groundingSupports": {
+          "items": {
+            "$ref": "GroundingSupport"
+          },
+          "type": "array"
+        },
+        "imageSearchQueries": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "retrievalMetadata": {
+          "$ref": "RetrievalMetadata"
+        },
+        "searchEntryPoint": {
+          "$ref": "SearchEntryPoint"
+        },
+        "webSearchQueries": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "GroundingPassageId": {
+      "id": "GroundingPassageId",
+      "properties": {
+        "partIndex": {
+          "format": "int32",
+          "readOnly": true,
+          "type": "integer"
+        },
+        "passageId": {
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "GroundingSupport": {
+      "id": "GroundingSupport",
+      "properties": {
+        "confidenceScores": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "groundingChunkIndices": {
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "renderedParts": {
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "segment": {
+          "$ref": "Segment"
+        }
+      },
+      "type": "object"
+    },
+    "Image": {
+      "id": "Image",
+      "properties": {
+        "domain": {
+          "type": "string"
+        },
+        "imageUri": {
+          "type": "string"
+        },
+        "sourceUri": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "LogprobsResult": {
+      "id": "LogprobsResult",
+      "properties": {
+        "chosenCandidates": {
+          "items": {
+            "$ref": "LogprobsResultCandidate"
+          },
+          "type": "array"
+        },
+        "logProbabilitySum": {
+          "format": "float",
+          "type": "number"
+        },
+        "topCandidates": {
+          "items": {
+            "$ref": "TopCandidates"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "LogprobsResultCandidate": {
+      "id": "LogprobsResultCandidate",
+      "properties": {
+        "logProbability": {
+          "format": "float",
+          "type": "number"
+        },
+        "token": {
+          "type": "string"
+        },
+        "tokenId": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Maps": {
+      "id": "Maps",
+      "properties": {
+        "placeAnswerSources": {
+          "$ref": "PlaceAnswerSources"
+        },
+        "placeId": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "MediaResolution": {
+      "id": "MediaResolution",
+      "properties": {
+        "level": {
+          "enum": [
+            "MEDIA_RESOLUTION_UNSPECIFIED",
+            "MEDIA_RESOLUTION_LOW",
+            "MEDIA_RESOLUTION_MEDIUM",
+            "MEDIA_RESOLUTION_HIGH",
+            "MEDIA_RESOLUTION_ULTRA_HIGH"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ModalityTokenCount": {
+      "id": "ModalityTokenCount",
+      "properties": {
+        "modality": {
+          "enum": [
+            "MODALITY_UNSPECIFIED",
+            "TEXT",
+            "IMAGE",
+            "VIDEO",
+            "AUDIO",
+            "DOCUMENT"
+          ],
+          "type": "string"
+        },
+        "tokenCount": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "ModelStatus": {
+      "id": "ModelStatus",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "modelStage": {
+          "enum": [
+            "MODEL_STAGE_UNSPECIFIED",
+            "UNSTABLE_EXPERIMENTAL",
+            "EXPERIMENTAL",
+            "PREVIEW",
+            "STABLE",
+            "LEGACY",
+            "DEPRECATED",
+            "RETIRED"
+          ],
+          "type": "string"
+        },
+        "retirementTime": {
+          "format": "google-datetime",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Part": {
+      "id": "Part",
+      "properties": {
+        "audioMetadata": {
+          "$ref": "AudioMetadata"
+        },
+        "codeExecutionResult": {
+          "$ref": "CodeExecutionResult"
+        },
+        "documentMetadata": {
+          "$ref": "DocumentMetadata"
+        },
+        "executableCode": {
+          "$ref": "ExecutableCode"
+        },
+        "fileData": {
+          "$ref": "FileData"
+        },
+        "functionCall": {
+          "$ref": "FunctionCall"
+        },
+        "functionResponse": {
+          "$ref": "FunctionResponse"
+        },
+        "inlineData": {
+          "$ref": "Blob"
+        },
+        "mediaProcessing": {
+          "enum": [
+            "MEDIA_PROCESSING_UNSPECIFIED",
+            "STATIC",
+            "AGENTIC"
+          ],
+          "type": "string"
+        },
+        "mediaResolution": {
+          "$ref": "MediaResolution"
+        },
+        "partMetadata": {
+          "additionalProperties": {
+            "type": "any"
+          },
+          "type": "object"
+        },
+        "spreadsheetMetadata": {
+          "$ref": "SpreadsheetMetadata"
+        },
+        "text": {
+          "type": "string"
+        },
+        "thought": {
+          "type": "boolean"
+        },
+        "thoughtSignature": {
+          "format": "byte",
+          "type": "string"
+        },
+        "toolCall": {
+          "$ref": "ToolCall"
+        },
+        "toolResponse": {
+          "$ref": "ToolResponse"
+        },
+        "videoMetadata": {
+          "$ref": "VideoMetadata"
+        }
+      },
+      "type": "object"
+    },
+    "PlaceAnswerSources": {
+      "id": "PlaceAnswerSources",
+      "properties": {
+        "reviewSnippets": {
+          "items": {
+            "$ref": "ReviewSnippet"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "PromptFeedback": {
+      "id": "PromptFeedback",
+      "properties": {
+        "blockReason": {
+          "enum": [
+            "BLOCK_REASON_UNSPECIFIED",
+            "SAFETY",
+            "OTHER",
+            "BLOCKLIST",
+            "PROHIBITED_CONTENT",
+            "IMAGE_SAFETY"
+          ],
+          "type": "string"
+        },
+        "safetyRatings": {
+          "items": {
+            "$ref": "SafetyRating"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "RetrievalMetadata": {
+      "id": "RetrievalMetadata",
+      "properties": {
+        "googleSearchDynamicRetrievalScore": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "RetrievedContext": {
+      "id": "RetrievedContext",
+      "properties": {
+        "customMetadata": {
+          "items": {
+            "$ref": "GroundingChunkCustomMetadata"
+          },
+          "type": "array"
+        },
+        "fileSearchStore": {
+          "type": "string"
+        },
+        "mediaId": {
+          "type": "string"
+        },
+        "pageNumber": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ReviewSnippet": {
+      "id": "ReviewSnippet",
+      "properties": {
+        "googleMapsUri": {
+          "type": "string"
+        },
+        "reviewId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SafetyRating": {
+      "id": "SafetyRating",
+      "properties": {
+        "blocked": {
+          "type": "boolean"
+        },
+        "category": {
+          "enum": [
+            "HARM_CATEGORY_UNSPECIFIED",
+            "HARM_CATEGORY_DEROGATORY",
+            "HARM_CATEGORY_TOXICITY",
+            "HARM_CATEGORY_VIOLENCE",
+            "HARM_CATEGORY_SEXUAL",
+            "HARM_CATEGORY_MEDICAL",
+            "HARM_CATEGORY_DANGEROUS",
+            "HARM_CATEGORY_HARASSMENT",
+            "HARM_CATEGORY_HATE_SPEECH",
+            "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+            "HARM_CATEGORY_DANGEROUS_CONTENT",
+            "HARM_CATEGORY_CIVIC_INTEGRITY",
+            "HARM_CATEGORY_JAILBREAK"
+          ],
+          "type": "string"
+        },
+        "probability": {
+          "enum": [
+            "HARM_PROBABILITY_UNSPECIFIED",
+            "NEGLIGIBLE",
+            "LOW",
+            "MEDIUM",
+            "HIGH"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SearchEntryPoint": {
+      "id": "SearchEntryPoint",
+      "properties": {
+        "renderedContent": {
+          "type": "string"
+        },
+        "sdkBlob": {
+          "format": "byte",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Segment": {
+      "id": "Segment",
+      "properties": {
+        "endIndex": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "partIndex": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "startIndex": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SemanticRetrieverChunk": {
+      "id": "SemanticRetrieverChunk",
+      "properties": {
+        "chunk": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "source": {
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "SpreadsheetMetadata": {
+      "id": "SpreadsheetMetadata",
+      "properties": {
+        "contentLayers": {
+          "items": {
+            "enum": [
+              "CONTENT_LAYER_UNSPECIFIED",
+              "DATA",
+              "FORMULAS",
+              "VISUAL"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sheetIndex": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "visibleCells": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Status": {
+      "id": "Status",
+      "properties": {
+        "code": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "details": {
+          "items": {
+            "additionalProperties": {
+              "type": "any"
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ToolCall": {
+      "id": "ToolCall",
+      "properties": {
+        "args": {
+          "additionalProperties": {
+            "type": "any"
+          },
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "toolName": {
+          "type": "string"
+        },
+        "toolType": {
+          "enum": [
+            "TOOL_TYPE_UNSPECIFIED",
+            "GOOGLE_SEARCH_WEB",
+            "GOOGLE_SEARCH_IMAGE",
+            "URL_CONTEXT",
+            "GOOGLE_MAPS",
+            "FILE_SEARCH",
+            "MEDIA_PROCESSING"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ToolResponse": {
+      "id": "ToolResponse",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "response": {
+          "additionalProperties": {
+            "type": "any"
+          },
+          "type": "object"
+        },
+        "toolType": {
+          "enum": [
+            "TOOL_TYPE_UNSPECIFIED",
+            "GOOGLE_SEARCH_WEB",
+            "GOOGLE_SEARCH_IMAGE",
+            "URL_CONTEXT",
+            "GOOGLE_MAPS",
+            "FILE_SEARCH",
+            "MEDIA_PROCESSING"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "TopCandidates": {
+      "id": "TopCandidates",
+      "properties": {
+        "candidates": {
+          "items": {
+            "$ref": "LogprobsResultCandidate"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "UrlContextMetadata": {
+      "id": "UrlContextMetadata",
+      "properties": {
+        "urlMetadata": {
+          "items": {
+            "$ref": "UrlMetadata"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "UrlMetadata": {
+      "id": "UrlMetadata",
+      "properties": {
+        "retrievedUrl": {
+          "type": "string"
+        },
+        "urlRetrievalStatus": {
+          "enum": [
+            "URL_RETRIEVAL_STATUS_UNSPECIFIED",
+            "URL_RETRIEVAL_STATUS_SUCCESS",
+            "URL_RETRIEVAL_STATUS_ERROR",
+            "URL_RETRIEVAL_STATUS_PAYWALL",
+            "URL_RETRIEVAL_STATUS_UNSAFE"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "UsageMetadata": {
+      "id": "UsageMetadata",
+      "properties": {
+        "cacheTokensDetails": {
+          "items": {
+            "$ref": "ModalityTokenCount"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "cachedContentTokenCount": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "candidatesTokenCount": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "candidatesTokensDetails": {
+          "items": {
+            "$ref": "ModalityTokenCount"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "promptTokenCount": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "promptTokensDetails": {
+          "items": {
+            "$ref": "ModalityTokenCount"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "serviceTier": {
+          "enum": [
+            "unspecified",
+            "standard",
+            "flex",
+            "priority"
+          ],
+          "readOnly": true,
+          "type": "string"
+        },
+        "thoughtsTokenCount": {
+          "format": "int32",
+          "readOnly": true,
+          "type": "integer"
+        },
+        "toolUsePromptTokenCount": {
+          "format": "int32",
+          "readOnly": true,
+          "type": "integer"
+        },
+        "toolUsePromptTokensDetails": {
+          "items": {
+            "$ref": "ModalityTokenCount"
+          },
+          "readOnly": true,
+          "type": "array"
+        },
+        "totalTokenCount": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "VideoMetadata": {
+      "id": "VideoMetadata",
+      "properties": {
+        "contentLayers": {
+          "items": {
+            "enum": [
+              "CONTENT_LAYER_UNSPECIFIED",
+              "FRAMES",
+              "AUDIO",
+              "TRANSCRIPT"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "endOffset": {
+          "format": "google-duration",
+          "type": "string"
+        },
+        "fps": {
+          "format": "double",
+          "type": "number"
+        },
+        "startOffset": {
+          "format": "google-duration",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Web": {
+      "id": "Web",
+      "properties": {
+        "title": {
+          "readOnly": true,
+          "type": "string"
+        },
+        "uri": {
+          "readOnly": true,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "version": "v1"
+}

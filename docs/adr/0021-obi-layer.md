@@ -215,3 +215,11 @@ so that every provider a mock speaks is on, as one deployment would have them. O
 detection needs an InvokeModel response header or an AWS host, which no other mock sends, so it
 cannot change another subject's outcomes; their committed results keep the configuration their
 manifests name.
+
+## Amendment, 2026-12-09: Gemini payload extraction
+
+With gemini-python (ADR-0023) the configuration also turns on `genai.gemini`, for every subject,
+on the same reasoning. OBI's Gemini detection needs the `x-gemini-service-tier` response header,
+a Google API host or an HTTP/2 `/v1beta/models/` path with a `gemini*` model, none of which
+another mock sends, so it cannot change another subject's outcomes. The Gemini mock sends the
+header on a success, as the real API does (ADR-0023).
