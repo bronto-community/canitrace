@@ -13,6 +13,7 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
+from canitrace.evidence import bundle_name, release_tag
 from canitrace.results import Entry
 from canitrace.rubric import (
     DEFAULT_API,
@@ -386,7 +387,32 @@ def _harness(manifest: Doc) -> str:
     return f"{esc(harness['version'])} at commit {_code(harness['commit'], 'digest')}"
 
 
-def provenance(entries: Sequence[Entry], subject_href: Callable[[str], str] | None) -> str:
+def evidence_note(evidence_url: str | None) -> str:
+    if evidence_url is None:
+        return "it is not published yet."
+    return (
+        "each links to its bundle: the run's manifest, evidence index and every captured file "
+        "(OTLP exports, mock journal, console output, lock file), as a <code>.tar.gz</code> "
+        "named by that digest. <code>python -m canitrace.evidence verify</code> re-hashes a "
+        "downloaded bundle; <code>python -m canitrace.evidence fetch</code> downloads, verifies "
+        "and unpacks one for scoring again."
+    )
+
+
+def evidence_item(evidence: str, index: Doc, evidence_url: str | None) -> str:
+    """One repeat's evidence digest, linked to its bundle when evidence is published."""
+    code = _code(evidence, "digest")
+    if evidence_url is None:
+        return f"<li>{code}</li>"
+    href = f"{evidence_url}/{release_tag(index)}/{bundle_name(evidence)}"
+    return f'<li><a href="{esc(href)}">{code}</a></li>'
+
+
+def provenance(
+    entries: Sequence[Entry],
+    subject_href: Callable[[str], str] | None,
+    evidence_url: str | None = None,
+) -> str:
     """The footer: what every result on the page was computed from and measured with."""
     inputs = [e.result["inputs"] for e in entries]
     scorers = _distinct(
@@ -397,7 +423,7 @@ def provenance(entries: Sequence[Entry], subject_href: Callable[[str], str] | No
         '<h2 id="provenance">Provenance</h2>\n',
         f"<p>Built from {_plural(len(entries), 'committed result')} and the packaged rubric and "
         "scenarios they name; nothing else is read. Evidence is named by its SHA-256 digest "
-        "(the digest of its evidence index); it is not published yet.</p>\n",
+        f"(the digest of its evidence index); {evidence_note(evidence_url)}</p>\n",
         _facts(
             [
                 ("Rubric", _lines(_distinct(esc(i["rubric"]) for i in inputs))),
@@ -458,7 +484,8 @@ def provenance(entries: Sequence[Entry], subject_href: Callable[[str], str] | No
                 ),
             )
             evidence = "".join(
-                f"<li>{_code(d, 'digest')}</li>" for d in entry.result["inputs"]["evidence"]
+                evidence_item(d, index, evidence_url)
+                for d, index in zip(entry.result["inputs"]["evidence"], entry.indexes, strict=True)
             )
             out.append(f"<h3>{esc(scenario_label(entry.scenario))}</h3>\n")
             out.append(
@@ -720,7 +747,7 @@ def _scenarios_of(entries: Iterable[Entry]) -> list[Scenario]:
     return sorted({e.scenario for e in entries})
 
 
-def subject_page(subject: str, entries: Sequence[Entry]) -> bytes:
+def subject_page(subject: str, entries: Sequence[Entry], evidence_url: str | None = None) -> bytes:
     first = entries[0].manifests[0]["subject"]
     scenarios = _scenarios_of(entries)
     layers = sorted({e.layer for e in entries})
@@ -772,7 +799,7 @@ def subject_page(subject: str, entries: Sequence[Entry]) -> bytes:
         f"{subject}: canitrace",
         crumbs,
         "".join(body),
-        provenance(entries, None),
+        provenance(entries, None, evidence_url),
     )
 
 
@@ -783,7 +810,7 @@ def subject_file(subject: str) -> str:
     return f"{SUBJECT_DIR}/{subject}.html"
 
 
-def index_page(subjects: dict[str, list[Entry]]) -> bytes:
+def index_page(subjects: dict[str, list[Entry]], evidence_url: str | None = None) -> bytes:
     body = [
         "<h1>canitrace</h1>\n",
         "<p>What telemetry AI SDKs and frameworks emit, measured against a scripted mock model "
@@ -825,16 +852,21 @@ def index_page(subjects: dict[str, list[Entry]]) -> bytes:
         "canitrace",
         '<a href="index.html" aria-current="page">canitrace</a>',
         "".join(body),
-        provenance(every, subject_file),
+        provenance(every, subject_file, evidence_url),
     )
 
 
-def render(entries: Sequence[Entry]) -> dict[str, bytes]:
-    """Every page of the site by its path, from the committed result entries."""
+def render(entries: Sequence[Entry], evidence_url: str | None = None) -> dict[str, bytes]:
+    """Every page of the site by its path, from the committed result entries.
+
+    With ``evidence_url``, the base under which release assets are downloaded
+    (``https://github.com/OWNER/NAME/releases/download``), every evidence digest links to its
+    bundle (ADR-0024).
+    """
     subjects: dict[str, list[Entry]] = {}
     for entry in sorted(entries, key=lambda e: (e.subject_id, e.layer, e.scenario)):
         subjects.setdefault(entry.subject_id, []).append(entry)
-    pages = {INDEX_PAGE: index_page(subjects)}
+    pages = {INDEX_PAGE: index_page(subjects, evidence_url)}
     for subject, group in subjects.items():
-        pages[subject_file(subject)] = subject_page(subject, group)
+        pages[subject_file(subject)] = subject_page(subject, group, evidence_url)
     return dict(sorted(pages.items()))

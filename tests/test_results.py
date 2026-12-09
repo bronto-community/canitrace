@@ -199,8 +199,23 @@ def test_a_measurement_with_a_missing_run_is_refused(tmp_path: Path) -> None:
 
 def test_cli_adds_and_checks(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = tmp_path / "results"
-    assert cli.main(["add", str(_measurement(tmp_path)), "--to", str(root)]) == 0
+    # These measurements carry no raw evidence, so they are added without packing it
+    # (tests/test_evidence.py adds a measurement with its evidence).
+    add = ["--to", str(root), "--without-evidence"]
+    assert cli.main(["add", str(_measurement(tmp_path)), *add]) == 0
     assert cli.main(["check", "--results", str(root)]) == 0
     assert capsys.readouterr().out.strip().endswith("1 results")
-    assert cli.main(["add", str(_measurement(tmp_path / "again")), "--to", str(root)]) == 1
+    assert cli.main(["add", str(_measurement(tmp_path / "again")), *add]) == 1
     assert "already exists" in capsys.readouterr().err
+
+
+def test_cli_refuses_a_measurement_whose_evidence_is_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "results"
+    store = tmp_path / "store"
+    measurement = str(_measurement(tmp_path))
+    assert cli.main(["add", measurement, "--to", str(root), "--evidence-store", str(store)]) == 1
+    assert "No such file" in capsys.readouterr().err
+    assert not root.exists()
+    assert not store.exists()

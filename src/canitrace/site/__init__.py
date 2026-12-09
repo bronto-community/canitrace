@@ -2,8 +2,9 @@
 
 ``build`` reads the results tree (``canitrace.results``), the packaged rubric and the packaged
 scenarios those results name, and nothing else: no raw evidence, no clock, no network. The same
-tree always gives byte-identical pages. ``write`` puts them in a directory that works from
-``file://``: plain HTML with inline CSS, relative links, no scripts and nothing fetched.
+tree and evidence URL always give byte-identical pages. ``write`` puts them in a directory that
+works from ``file://``: plain HTML with inline CSS, relative links (and, with an evidence URL,
+links to evidence bundles), no scripts and nothing fetched.
 """
 
 import shutil
@@ -21,9 +22,18 @@ class SiteError(RuntimeError):
     """The site could not be written."""
 
 
-def build(results: Path) -> dict[str, bytes]:
-    """Every page by its relative path. Raises ResultsError for an invalid results tree."""
-    return render(load_results(results))
+def build(results: Path, evidence_url: str | None = None) -> dict[str, bytes]:
+    """Every page by its relative path. Raises ResultsError for an invalid results tree.
+
+    ``evidence_url`` is where release assets are downloaded from, for example
+    ``https://github.com/OWNER/NAME/releases/download``; with it, evidence digests link to their
+    bundles (ADR-0024). Nothing is fetched from it.
+    """
+    if evidence_url is not None and (
+        not evidence_url.startswith("https://") or evidence_url.endswith("/")
+    ):
+        raise SiteError(f"{evidence_url!r}: the evidence URL must be https:// without a final /")
+    return render(load_results(results), evidence_url)
 
 
 def write(pages: Mapping[str, bytes], out: Path) -> None:

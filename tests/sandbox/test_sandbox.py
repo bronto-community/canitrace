@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from canitrace.documents import digest, validate
+from canitrace.evidence import private, read_run
 from canitrace.otlp import read_spans
 from canitrace.rubric import load_scenario
 from canitrace.runner.execute import Outcome, run
@@ -145,6 +146,13 @@ def test_evidence_is_indexed(probe_run: Outcome) -> None:
     assert artifacts["otlp-metrics.jsonl"]["size_bytes"] == 0
     assert artifacts["otlp-logs.jsonl"]["size_bytes"] == 0
     assert {a["kind"] for a in artifacts.values()} >= {"mock-journal", "stdout", "lockfile"}
+
+
+def test_evidence_is_private(probe_run: Outcome) -> None:
+    """No secret and nothing about this machine in the evidence, so it can be stored (ADR-0024);
+    the dummy key the probe is given is allowed."""
+    bundle = private(read_run(probe_run.run_dir))
+    assert bundle.digest == digest(probe_run.index)
 
 
 def test_nothing_is_left_behind(probe_run: Outcome) -> None:
