@@ -180,6 +180,7 @@ def test_verdicts_of_the_committed_results() -> None:
     }
     assert summary == {
         "anthropic-python": ("L3", "capability", "OBI", True),
+        "azure-openai-python": ("L3", "capability", "L0", True),
         "bedrock-python": ("L3", "conformance", "L3-auto", True),
         "gemini-python": ("OBI", "capability", "L0", False),
         "langchain-python": ("L3", "preference", "OBI", True),
