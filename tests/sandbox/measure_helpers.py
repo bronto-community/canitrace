@@ -9,6 +9,7 @@ from typing import Any
 
 import canitrace
 from canitrace.catalogue import load_subject
+from canitrace.evidence import pack, private, read_run, unpack
 from canitrace.measure import Measurement, measure
 from canitrace.rubric import load_rubric
 from canitrace.runner.execute import Outcome, harness_info, run
@@ -44,7 +45,7 @@ def measure_cases(
 ) -> Measurements:
     subject = load_subject(subject_id)
     harness = harness_info()
-    return {
+    measured = {
         (layer, scenario): measure(
             subject,
             layer,
@@ -58,6 +59,17 @@ def measure_cases(
         )
         for layer, scenario in cases
     }
+    for measurement in measured.values():
+        check_evidence_is_storable(measurement)
+    return measured
+
+
+def check_evidence_is_storable(measurement: Measurement) -> None:
+    """Every run packs into a bundle that verifies and holds nothing private (ADR-0024): no
+    secret, and nothing about the machine that measured, the CI runner included."""
+    for outcome in measurement.outcomes:
+        bundle = private(read_run(outcome.run_dir))
+        assert unpack(pack(bundle), bundle.digest).files == bundle.files
 
 
 class Subjects:

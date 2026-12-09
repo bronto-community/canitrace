@@ -133,6 +133,34 @@ jobs:
             test "$result" = success
           done
 
+  evidence:
+    # The evidence behind every committed result must be stored (ADR-0024): one bundle per
+    # repeat, a release asset named by its evidence digest. Every run lists the releases' assets
+    # and fails if a bundle is missing; the weekly canary also downloads every bundle and
+    # re-hashes it against the committed digests. The workflow token only reads releases.
+    name: evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - if: github.event_name != 'schedule'
+        run: uv run python -m canitrace.results check --results results --evidence github --evidence-listed-only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - if: github.event_name == 'schedule'
+        run: uv run python -m canitrace.results check --results results --evidence github
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
   site:
     # Builds the static site from the committed results (ADR-0014) and keeps it as a workflow
     # artifact for review. On a push to main it also packs the site for Pages, which the deploy
@@ -151,7 +179,10 @@ jobs:
           python-version: "3.14"
       - run: uv sync --locked
       - run: uv run python -m canitrace.results check --results results
-      - run: uv run python -m canitrace.site --results results --out site
+      # Evidence digests link to their bundles, this repository's release assets (ADR-0024).
+      - run: uv run python -m canitrace.site --results results --out site --evidence-url "$EVIDENCE_URL"
+        env:
+          EVIDENCE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site
@@ -165,11 +196,12 @@ jobs:
 
   deploy:
     # Publishes the site to GitHub Pages with private visibility, only from a push to main and
-    # only after every other job passed (ADR-0016). The one job with `pages: write` and
-    # `id-token: write`; it runs no repository code, only the three Pages actions.
+    # only after every other job passed (ADR-0016), so no page links to evidence that is not
+    # stored (ADR-0024). The one job with `pages: write` and `id-token: write`; it runs no
+    # repository code, only the three Pages actions.
     name: deploy (pages)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, sandbox, site]
+    needs: [check, sandbox, evidence, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -193,7 +225,7 @@ jobs:
     # nothing out and runs no repository code.
     name: canary
     if: always() && github.event_name == 'schedule'
-    needs: [check, sandbox, site]
+    needs: [check, sandbox, evidence, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

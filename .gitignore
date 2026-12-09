@@ -18,3 +18,7 @@ build/
 .env
 .env.*
 secrets.env
+
+# Local evidence store and fetched runs (python -m canitrace.evidence, ADR-0024)
+/evidence-store/
+/evidence-runs/

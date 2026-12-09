@@ -10,7 +10,8 @@ One entry per subject, layer and scenario version, copied from a measurement (AD
 The manifests and evidence indexes say what each repeat ran (packages, image, lock, mock) and
 tie the result to its evidence: the digest of index ``n`` is the result's evidence digest ``n``,
 and the index names the digest of its manifest. Raw evidence (OTLP, logs, console output) is
-never committed here; it is named only by those digests.
+never committed here; it is named only by those digests and stored as one bundle per run, named
+by the same digest, outside git (``canitrace.evidence``, ADR-0024).
 
 Every document must validate, be in canonical form (results are never edited by hand) and come
 from a clean checkout. Loading refuses an entry otherwise.
@@ -180,7 +181,8 @@ def load_results(root: Path) -> list[Entry]:
 # --- adding a measurement -----------------------------------------------------------------
 
 
-def _runs(measurement: Path) -> Iterable[Path]:
+def runs(measurement: Path) -> Iterable[Path]:
+    """The run directories of a measurement."""
     return (p.parent for p in measurement.glob(f"*/{MANIFEST_FILE}"))
 
 
@@ -196,7 +198,7 @@ def add_measurement(measurement: Path, root: Path, *, replace: bool = False) -> 
     except (OSError, ValueError, DocumentError) as error:
         raise ResultsError([f"{measurement / RESULT_FILE}: {error}"]) from error
     by_repeat: dict[int, Path] = {}
-    for run in _runs(measurement):
+    for run in runs(measurement):
         manifest = json.loads((run / MANIFEST_FILE).read_bytes())
         by_repeat[cast(int, manifest["repeat"]["index"])] = run
     repeats = len(result["inputs"]["evidence"])
