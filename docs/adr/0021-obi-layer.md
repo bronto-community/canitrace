@@ -223,3 +223,11 @@ on the same reasoning. OBI's Gemini detection needs the `x-gemini-service-tier` 
 a Google API host or an HTTP/2 `/v1beta/models/` path with a `gemini*` model, none of which
 another mock sends, so it cannot change another subject's outcomes. The Gemini mock sends the
 header on a success, as the real API does (ADR-0023).
+
+## Amendment, 2026-12-09: Azure OpenAI
+
+azure-openai-python (ADR-0025) needs no configuration change: OBI v1.0.0 has no Azure provider
+switch and recognises an Azure OpenAI call only as OpenAI, by the `openai-*` response headers,
+which the Azure mock does not send (Azure's v1 API documents none). OBI's span for the call
+carries the Azure-shaped host the subject calls, so the docker test that OBI saw the call looks
+for the mock's name as each API is wired (`runner.plan.mock_host`).

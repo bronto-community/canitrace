@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
-  anthropic-python; bedrock-python) and 2026-12-09 (gemini-python)
+  anthropic-python; bedrock-python) and 2026-12-09 (gemini-python, azure-openai-python)
 
 ## Context
 
@@ -186,6 +186,16 @@ is `opentelemetry-instrumentation-google-genai` 1.3b0 from opentelemetry-python-
 release declares google-genai below 3 and so declines the subject; it is measured as released,
 and its driver goes ahead only for that declared conflict (ADR-0023). The zero-code bundle has
 nothing for google-genai and is measured as L3-auto. ADR-0023 has the reasoning and the sources.
+
+For azure-openai-python the research is dated 2026-12-09. The subject is `openai` 3.66.0
+(2026-12-07), openai-python's SDK, with its `OpenAI` client on an Azure OpenAI resource's v1
+endpoint (`<endpoint>/openai/v1/`, the resource key, the deployment `gpt-5-mini`), as Microsoft
+Learn and the SDK's README set it up today, calling chat completions, which the mock speaks for
+it with Azure's additions (ADR-0025). Its native layers are openai-python's (L0, and L1 with
+`OPENAI_LOG=debug`). Microsoft publishes nothing that instruments chat completions on the OpenAI
+client (no L2): `azure-core-tracing-opentelemetry` traces azure-core clients only, and the
+tracing of `azure-ai-projects` covers Foundry agents and the Responses API of a Foundry project's
+clients. L3, L3-auto and OBI are openai-python's. ADR-0025 has the reasoning and the sources.
 
 **L4 known, not measured.** Third-party instrumentation exists for both frameworks, from
 observability projects and vendors other than the frameworks' own. ADR-0009 lists L4 in the

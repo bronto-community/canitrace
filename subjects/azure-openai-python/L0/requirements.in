@@ -1,0 +1,6 @@
+# azure-openai-python, layer L0: the OpenAI SDK as is, plus the application's OpenTelemetry SDK and
+# OTLP/HTTP exporter (the same in every layer, so only the layer's own packages differ). See
+# ADR-0013 and ADR-0025.
+openai==3.66.0
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1

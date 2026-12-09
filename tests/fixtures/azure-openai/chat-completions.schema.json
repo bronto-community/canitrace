@@ -1,0 +1,937 @@
+{
+  "$comment": "Extracted by tools/extract_azure_openai_schemas.py from azure-v1-v1-generated.json sha256 9fade08c5d30751828e67fecca63b3800567c802d1d6c4c91bba3d193843f7a8. See README.md.",
+  "$defs": {
+    "AzureContentFilterBlocklistResult": {
+      "properties": {
+        "details": {
+          "items": {
+            "properties": {
+              "filtered": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "filtered",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "filtered": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "filtered"
+      ],
+      "type": "object"
+    },
+    "AzureContentFilterCompletionTextSpan": {
+      "properties": {
+        "completion_end_offset": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "completion_start_offset": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "completion_start_offset",
+        "completion_end_offset"
+      ],
+      "type": "object"
+    },
+    "AzureContentFilterCompletionTextSpanDetectionResult": {
+      "properties": {
+        "details": {
+          "items": {
+            "$ref": "#/$defs/AzureContentFilterCompletionTextSpan"
+          },
+          "type": "array"
+        },
+        "detected": {
+          "type": "boolean"
+        },
+        "filtered": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "filtered",
+        "detected",
+        "details"
+      ],
+      "type": "object"
+    },
+    "AzureContentFilterCustomTopicResult": {
+      "properties": {
+        "details": {
+          "items": {
+            "properties": {
+              "detected": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "detected",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "filtered": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "filtered"
+      ],
+      "type": "object"
+    },
+    "AzureContentFilterDetectionResult": {
+      "properties": {
+        "detected": {
+          "type": "boolean"
+        },
+        "filtered": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "filtered",
+        "detected"
+      ],
+      "type": "object"
+    },
+    "AzureContentFilterPersonallyIdentifiableInformationResult": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/AzureContentFilterDetectionResult"
+        }
+      ],
+      "properties": {
+        "redacted_text": {
+          "type": "string"
+        },
+        "sub_categories": {
+          "items": {
+            "$ref": "#/$defs/AzurePiiSubCategoryResult"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "AzureContentFilterResultForChoice": {
+      "properties": {
+        "custom_blocklists": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterBlocklistResult"
+            }
+          ]
+        },
+        "custom_topics": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterCustomTopicResult"
+            }
+          ]
+        },
+        "error": {
+          "properties": {
+            "code": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "hate": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterSeverityResult"
+            }
+          ]
+        },
+        "personally_identifiable_information": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterPersonallyIdentifiableInformationResult"
+            }
+          ]
+        },
+        "profanity": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterDetectionResult"
+            }
+          ]
+        },
+        "protected_material_code": {
+          "properties": {
+            "citation": {
+              "properties": {
+                "URL": {
+                  "format": "uri",
+                  "type": "string"
+                },
+                "license": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "detected": {
+              "type": "boolean"
+            },
+            "filtered": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "filtered",
+            "detected"
+          ],
+          "type": "object"
+        },
+        "protected_material_text": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterDetectionResult"
+            }
+          ]
+        },
+        "self_harm": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterSeverityResult"
+            }
+          ]
+        },
+        "sexual": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterSeverityResult"
+            }
+          ]
+        },
+        "ungrounded_material": {
+          "$ref": "#/$defs/AzureContentFilterCompletionTextSpanDetectionResult"
+        },
+        "violence": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/AzureContentFilterSeverityResult"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "AzureContentFilterResultForPrompt": {
+      "properties": {
+        "content_filter_results": {
+          "properties": {
+            "custom_blocklists": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterBlocklistResult"
+                }
+              ]
+            },
+            "custom_topics": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterCustomTopicResult"
+                }
+              ]
+            },
+            "error": {
+              "properties": {
+                "code": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "type": "object"
+            },
+            "hate": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterSeverityResult"
+                }
+              ]
+            },
+            "indirect_attack": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterDetectionResult"
+                }
+              ]
+            },
+            "jailbreak": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterDetectionResult"
+                }
+              ]
+            },
+            "profanity": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterDetectionResult"
+                }
+              ]
+            },
+            "self_harm": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterSeverityResult"
+                }
+              ]
+            },
+            "sexual": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterSeverityResult"
+                }
+              ]
+            },
+            "violence": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/AzureContentFilterSeverityResult"
+                }
+              ]
+            }
+          },
+          "required": [
+            "jailbreak",
+            "indirect_attack"
+          ],
+          "type": "object"
+        },
+        "prompt_index": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "AzureContentFilterSeverityResult": {
+      "properties": {
+        "filtered": {
+          "type": "boolean"
+        },
+        "severity": {
+          "enum": [
+            "safe",
+            "low",
+            "medium",
+            "high"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "filtered",
+        "severity"
+      ],
+      "type": "object"
+    },
+    "AzureCreateChatCompletionResponse": {
+      "properties": {
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/OpenAI.CreateChatCompletionResponseChoices"
+          },
+          "type": "array"
+        },
+        "created": {
+          "format": "unixtime",
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "object": {
+          "enum": [
+            "chat.completion"
+          ],
+          "type": "string"
+        },
+        "prompt_filter_results": {
+          "items": {
+            "properties": {
+              "content_filter_results": {
+                "allOf": [
+                  {
+                    "$ref": "#/$defs/AzureContentFilterResultForPrompt"
+                  }
+                ]
+              },
+              "prompt_index": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "prompt_index",
+              "content_filter_results"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "system_fingerprint": {
+          "deprecated": true,
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/OpenAI.CompletionUsage"
+        }
+      },
+      "required": [
+        "id",
+        "choices",
+        "created",
+        "model",
+        "object"
+      ],
+      "type": "object"
+    },
+    "AzureErrorObject": {
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inner_error": {},
+        "message": {
+          "type": "string"
+        },
+        "param": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "AzurePiiSubCategoryResult": {
+      "properties": {
+        "detected": {
+          "type": "boolean"
+        },
+        "filtered": {
+          "type": "boolean"
+        },
+        "redacted": {
+          "type": "boolean"
+        },
+        "sub_category": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sub_category",
+        "filtered",
+        "detected",
+        "redacted"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionMessageCustomToolCall": {
+      "properties": {
+        "custom": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/OpenAI.ChatCompletionMessageCustomToolCallCustom"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "custom"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "custom"
+      ],
+      "title": "Custom tool call",
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionMessageCustomToolCallCustom": {
+      "properties": {
+        "input": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "input"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionMessageToolCall": {
+      "properties": {
+        "function": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/OpenAI.ChatCompletionMessageToolCallFunction"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "function"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "function"
+      ],
+      "title": "Function tool call",
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionMessageToolCallFunction": {
+      "properties": {
+        "arguments": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "arguments"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionMessageToolCallsItem": {
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/OpenAI.ChatCompletionMessageToolCall"
+          },
+          {
+            "$ref": "#/$defs/OpenAI.ChatCompletionMessageCustomToolCall"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "OpenAI.ChatCompletionResponseMessage": {
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/OpenAI.ChatCompletionResponseMessageAnnotations"
+          },
+          "type": "array"
+        },
+        "audio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenAI.ChatCompletionResponseMessageAudio"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "function_call": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/OpenAI.ChatCompletionResponseMessageFunctionCall"
+            }
+          ],
+          "deprecated": true
+        },
+        "reasoning_content": {
+          "type": "string"
+        },
+        "refusal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "enum": [
+            "assistant"
+          ],
+          "type": "string"
+        },
+        "tool_calls": {
+          "$ref": "#/$defs/OpenAI.ChatCompletionMessageToolCallsItem"
+        }
+      },
+      "required": [
+        "content",
+        "refusal",
+        "role"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionResponseMessageAnnotations": {
+      "properties": {
+        "type": {
+          "enum": [
+            "url_citation"
+          ],
+          "type": "string"
+        },
+        "url_citation": {
+          "$ref": "#/$defs/OpenAI.ChatCompletionResponseMessageAnnotationsUrlCitation"
+        }
+      },
+      "required": [
+        "type",
+        "url_citation"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionResponseMessageAnnotationsUrlCitation": {
+      "properties": {
+        "end_index": {
+          "type": "integer"
+        },
+        "start_index": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "end_index",
+        "start_index",
+        "url",
+        "title"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionResponseMessageAudio": {
+      "properties": {
+        "data": {
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "unixtime",
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "transcript": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expires_at",
+        "data",
+        "transcript"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionResponseMessageFunctionCall": {
+      "properties": {
+        "arguments": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "arguments",
+        "name"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionTokenLogprob": {
+      "properties": {
+        "bytes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "logprob": {
+          "type": "number"
+        },
+        "token": {
+          "type": "string"
+        },
+        "top_logprobs": {
+          "items": {
+            "$ref": "#/$defs/OpenAI.ChatCompletionTokenLogprobTopLogprobs"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "token",
+        "logprob",
+        "bytes",
+        "top_logprobs"
+      ],
+      "type": "object"
+    },
+    "OpenAI.ChatCompletionTokenLogprobTopLogprobs": {
+      "properties": {
+        "bytes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "logprob": {
+          "type": "number"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "token",
+        "logprob",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "OpenAI.CompletionUsage": {
+      "properties": {
+        "completion_tokens": {
+          "type": "integer"
+        },
+        "completion_tokens_details": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/OpenAI.CompletionUsageCompletionTokensDetails"
+            }
+          ]
+        },
+        "prompt_tokens": {
+          "type": "integer"
+        },
+        "prompt_tokens_details": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/OpenAI.CompletionUsagePromptTokensDetails"
+            }
+          ]
+        },
+        "total_tokens": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "completion_tokens",
+        "prompt_tokens",
+        "total_tokens"
+      ],
+      "type": "object"
+    },
+    "OpenAI.CompletionUsageCompletionTokensDetails": {
+      "properties": {
+        "accepted_prediction_tokens": {
+          "type": "integer"
+        },
+        "audio_tokens": {
+          "type": "integer"
+        },
+        "reasoning_tokens": {
+          "type": "integer"
+        },
+        "rejected_prediction_tokens": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "OpenAI.CompletionUsagePromptTokensDetails": {
+      "properties": {
+        "audio_tokens": {
+          "type": "integer"
+        },
+        "cached_tokens": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "OpenAI.CreateChatCompletionResponseChoices": {
+      "properties": {
+        "content_filter_results": {
+          "$ref": "#/$defs/AzureContentFilterResultForChoice"
+        },
+        "finish_reason": {
+          "enum": [
+            "stop",
+            "length",
+            "tool_calls",
+            "content_filter",
+            "function_call"
+          ],
+          "type": "string"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "logprobs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenAI.CreateChatCompletionResponseChoicesLogprobs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "$ref": "#/$defs/OpenAI.ChatCompletionResponseMessage"
+        }
+      },
+      "required": [
+        "finish_reason",
+        "index",
+        "message",
+        "logprobs"
+      ],
+      "type": "object"
+    },
+    "OpenAI.CreateChatCompletionResponseChoicesLogprobs": {
+      "properties": {
+        "content": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpenAI.ChatCompletionTokenLogprob"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refusal": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/OpenAI.ChatCompletionTokenLogprob"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "content",
+        "refusal"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

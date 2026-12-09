@@ -179,3 +179,11 @@ Rejected for now:
   checkout of the harness.
 - Each run costs a few seconds of setup (network, three containers, readiness), which repeats
   multiply.
+
+## Amendment, 2026-12-09: an Azure-shaped name for the mock
+
+For the Azure OpenAI API (ADR-0025) the mock also answers to `canitrace.openai.azure.com`, a
+second `--network-alias` next to `mock`, so that the subject calls a host shaped like an Azure
+OpenAI resource's. The alias exists only on the run's `--internal` network; nothing resolves it
+outside the sandbox and no request leaves it. Every other API keeps `mock` alone
+(`runner.plan.mock_aliases`).

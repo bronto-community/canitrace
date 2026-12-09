@@ -1,0 +1,165 @@
+# Azure OpenAI (Azure AI Foundry Models) through the official OpenAI Python SDK, the same SDK as
+# openai-python, pointed at an Azure OpenAI resource's v1 endpoint, which the mock speaks for it
+# (ADR-0025). Regenerate the locks from the repository root, L0 first, since the other layers are
+# constrained to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/azure-openai-python/L0/requirements.in -o subjects/azure-openai-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/azure-openai-python/L1/requirements.in -o subjects/azure-openai-python/L1/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/azure-openai-python/L3/requirements.in -o subjects/azure-openai-python/L3/requirements.txt
+#
+# L3-auto's requirements.in is generated, not written (ADR-0019); regenerate it first, then its lock:
+#
+#   uv run python tools/bootstrap_requirements.py azure-openai-python
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/azure-openai-python/L3-auto/requirements.in -o subjects/azure-openai-python/L3-auto/requirements.txt
+#
+# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
+# a test keeps equal to the locks.
+#
+# The client, researched 2026-12-09 (ADR-0025): Microsoft Learn's Azure OpenAI pages show the
+# OpenAI SDK's own OpenAI() client with base_url https://<resource>.openai.azure.com/openai/v1/
+# and the resource key (the "v1 API", GA, no api-version), instead of the AzureOpenAI client with
+# an api-version; the SDK's README shows the same. The request's model is the deployment name.
+#   https://learn.microsoft.com/azure/ai-foundry/openai/api-version-lifecycle
+#   https://learn.microsoft.com/azure/foundry/openai/how-to/chatgpt
+#   https://pypi.org/project/openai/3.66.0/ (README, "Microsoft Azure OpenAI")
+# azure-ai-inference (1.0.0b9) is not used: Learn calls it "the now-retired Azure AI Inference
+# SDK" and its own README recommends the OpenAI client for Azure OpenAI.
+#   https://learn.microsoft.com/azure/foundry/how-to/model-inference-to-openai-migration
+#
+# Layers, researched 2026-12-09 (ADR-0013: chosen by dated research, never from memory):
+# - native: openai 3.66.0 (2026-12-07) has no OpenTelemetry support; its only telemetry option
+#   is stdlib logging, OPENAI_LOG=debug on the `openai` logger. Hence L0 and L1. It names no
+#   provider and does nothing different for an Azure host with the OpenAI() client: it sends the
+#   key as Authorization: Bearer; the v1 API's OpenAPI document lists an `authorization` header
+#   scheme next to `api-key` (the recorder sends the key the same way, so a recording checks it).
+#   https://pypi.org/project/openai/3.66.0/  https://github.com/openai/openai-python
+# - vendor first-class: none for this call. azure-core-tracing-opentelemetry (1.0.0b13) traces
+#   Azure SDK clients built on azure-core; the openai package is not one.
+#   azure-monitor-opentelemetry (1.8.12) is Microsoft's distribution exporting to Azure Monitor;
+#   it bundles no OpenAI instrumentation. azure-ai-projects (2.11.0) has AIProjectInstrumentor,
+#   experimental (AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING=true), for Foundry agents and the
+#   OpenAI Responses and Conversations APIs of clients from a Foundry project
+#   (provider microsoft.foundry); it does not wrap chat completions and is a Foundry project SDK
+#   an application on the plain OpenAI client does not install. Out of scope, hence no L2.
+#   https://pypi.org/project/azure-core-tracing-opentelemetry/1.0.0b13/
+#   https://pypi.org/project/azure-monitor-opentelemetry/1.8.12/
+#   https://pypi.org/project/azure-ai-projects/2.11.0/ (azure/ai/projects/telemetry/)
+#   https://learn.microsoft.com/azure/foundry/observability/how-to/trace-agent-client-side
+# - OpenTelemetry community: opentelemetry-instrumentation-genai-openai 1.3b0, as for
+#   openai-python (L3). Its README lists Azure OpenAI as observable with `azure.ai.openai`; its
+#   code names every call's provider `openai` (GenAiProviderNameValues.OPENAI, in patch.py,
+#   utils.py and response_extractors.py), whatever the host. ADR-0025.
+#   https://pypi.org/project/opentelemetry-instrumentation-genai-openai/1.3b0/
+#   https://github.com/open-telemetry/opentelemetry-python-genai
+#
+# L3-auto, researched 2026-12-09 (ADR-0019): the OpenTelemetry project's zero-code bundle as its
+# documentation installs it, nothing added by hand. opentelemetry-distro 0.67b1 is the release
+# paired with L0's OpenTelemetry SDK. opentelemetry-bootstrap lists the deprecated
+# opentelemetry-instrumentation-openai-v2 (2.4b0) for openai, as for openai-python.
+#   https://opentelemetry.io/docs/zero-code/python/
+#   https://pypi.org/project/opentelemetry-distro/0.67b1/
+#
+# OBI, researched 2026-12-09 (ADR-0021, ADR-0025): OpenTelemetry eBPF Instrumentation v1.0.0 as a
+# privileged sidecar next to the unchanged L0 image. It recognises OpenAI by an openai-* response
+# header (provider `openai`), over HTTP/2 also by a gpt* model in the body; it has no Azure
+# detection by host. `azure.ai.openai` is only in the value space of its OpenAI-compatible
+# gateway setting, which canitrace does not configure. Azure's v1 API documents only
+# apim-request-id as a response header, and the mock sends no openai-* header.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+#   (pkg/ebpf/common/http/openai.go, openai_compatible.go; pkg/appolly/app/request/span.go)
+
+schema = "canitrace.subject/1"
+id = "azure-openai-python"
+title = "Azure OpenAI via the OpenAI Python SDK"
+language = "python"
+package = { ecosystem = "pypi", name = "openai", version = "3.66.0" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+api = "azure.ai.openai.chat_completions"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+The OpenAI SDK's OpenAI client on an Azure OpenAI v1 endpoint, with default settings. It has no \
+OpenTelemetry support of its own. The driver still sets up the OpenTelemetry SDK with OTLP \
+export, as an application would, so anything the subject emitted through the OpenTelemetry API \
+would be captured."""
+packages = []
+config = {}
+lock = "L0/requirements.txt"
+
+[layers.L1]
+description = """\
+The SDK with its own telemetry options at maximum: debug logging (OPENAI_LOG=debug) on the \
+standard library logger `openai`. It writes to stderr and emits no OpenTelemetry signal. The \
+driver sets up the OpenTelemetry SDK as in L0."""
+packages = []
+config = { OPENAI_LOG = "debug" }
+lock = "L1/requirements.txt"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's OpenAI instrumentation (opentelemetry-python-genai), run \
+with its documented zero-code launcher, opentelemetry-instrument from opentelemetry-distro, \
+exporting OTLP/HTTP. Default settings; message content capture off, its default."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-openai", version = "1.3b0" },
+]
+lock = "L3/requirements.txt"
+
+# The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
+# one the driver gives in L0 and L1. Content capture is set to its default, to make it explicit.
+[layers.L3.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle exactly as shipped: L0 plus opentelemetry-distro, \
+the OTLP exporter and every instrumentation opentelemetry-bootstrap lists for it (for openai: \
+the deprecated openai-v2), run under opentelemetry-instrument, exporting OTLP/HTTP. Default \
+settings."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.46.1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-exceptions", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-grpc", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-httpx", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-logging", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-openai-v2", version = "2.4b0" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-requests", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-sqlite3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-threading", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-tortoiseorm", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
+]
+lock = "L3-auto/requirements.txt"
+
+# The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
+# OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+The SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
+HTTP payload extraction for the GenAI providers on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/requirements.txt"

@@ -13,7 +13,7 @@ import pytest
 from canitrace.catalogue import load_subject, obi_package, subject_ids
 from canitrace.documents import canonical_json, validate
 from canitrace.runner import evidence, obi
-from canitrace.runner.plan import pinned_images
+from canitrace.runner.plan import mock_host, pinned_images
 from tests.known_flaky import flaky_unexpected, mask
 from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects
 
@@ -84,7 +84,9 @@ def test_runs_record_obi(measurements: Subjects, subject: str) -> None:
 @pytest.mark.parametrize("subject", SUBJECTS)
 def test_obi_sees_the_call(measurements: Subjects, subject: str) -> None:
     """Whatever it makes of it, OBI exports a client span for the call to the mock in every run:
-    the gate held the driver until OBI was attached."""
+    the gate held the driver until OBI was attached. The subject calls the mock by the name its
+    API is wired with (``mock``, or an Azure-shaped host for Azure OpenAI, ADR-0025)."""
+    host = mock_host(load_subject(subject).api)
     for (_, scenario), measurement in measurements[subject].items():
         for outcome in measurement.outcomes:
             found = False
@@ -98,6 +100,6 @@ def test_obi_sees_the_call(measurements: Subjects, subject: str) -> None:
                     for scope in resource["scopeSpans"]:
                         for span in scope["spans"]:
                             peer = {a["key"]: a["value"] for a in span["attributes"]}
-                            to_mock = peer.get("server.address", {}).get("stringValue") == "mock"
+                            to_mock = peer.get("server.address", {}).get("stringValue") == host
                             found |= to_mock and span["kind"] == 3  # SPAN_KIND_CLIENT
             assert found, f"{scenario}: no OBI client span to the mock"

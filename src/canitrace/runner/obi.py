@@ -108,7 +108,8 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
       (ADR-0022), neither of which a Converse call to the mock has. Gemini it recognises by the
       ``x-gemini-service-tier`` response header, which the mock sends on a success as the real
       API does, or a Google API host (ADR-0023). All four are on whatever the subject calls, as
-      one deployment would have them.
+      one deployment would have them. Azure OpenAI has no switch of its own: OBI would see it as
+      OpenAI by the same headers, which Azure's API does not document (ADR-0025).
       The trace export leaves ``genai`` out by default.
     - Export: OTLP/HTTP to the sandbox's collector, short batches so nothing waits for shutdown.
     """

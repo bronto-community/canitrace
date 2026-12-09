@@ -27,6 +27,12 @@ DUMMY_AWS_ACCESS_KEY_ID = "AKIDCANITRACEDUMMY"
 DUMMY_AWS_SECRET_ACCESS_KEY = "canitrace-dummy-secret-not-a-secret"  # noqa: S105 (fake)
 """Deliberately fake AWS credentials: the SDK signs with them, the mock checks no signature."""
 AWS_REGION = "us-east-1"
+AZURE_OPENAI_API = "azure.ai.openai.chat_completions"
+AZURE_OPENAI_HOST = "canitrace.openai.azure.com"
+"""The mock's second name for Azure OpenAI subjects, shaped like a resource's endpoint host
+(``<resource>.openai.azure.com``), so that the subject calls what looks like Azure. It is a
+network alias on the run's internal network, which has no DNS beyond it and no egress: no
+request can reach Azure (ADR-0025)."""
 
 EVIDENCE_DIR = "/evidence"
 SRC_DIR = "/opt/canitrace/src"
@@ -51,6 +57,9 @@ RESERVED_ENV = frozenset(
         "AWS_DEFAULT_REGION",
         "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
         "AWS_SECRET_ACCESS_KEY",
+        "AZURE_OPENAI_AD_TOKEN",
+        "AZURE_OPENAI_API_KEY",
+        "AZURE_OPENAI_ENDPOINT",
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY",
         "GOOGLE_GEMINI_BASE_URL",
@@ -58,6 +67,7 @@ RESERVED_ENV = frozenset(
         "GOOGLE_GENAI_USE_VERTEXAI",
         "HOME",
         "OPENAI_API_KEY",
+        "OPENAI_API_VERSION",
         "OPENAI_BASE_URL",
         "OTEL_EXPORTER_OTLP_ENDPOINT",
     }
@@ -247,8 +257,16 @@ def _provider_wiring(api: str) -> list[tuple[str, str]]:
     (ADR-0022). The Google GenAI SDK reads the Gemini API's base URL from GOOGLE_GEMINI_BASE_URL
     and appends ``/v1/models/...``, and its key from GEMINI_API_KEY (ADR-0023). GOOGLE_API_KEY,
     which the SDK prefers, the API version and the switch to Vertex AI are reserved, so that no
-    layer can point the SDK elsewhere.
+    layer can point the SDK elsewhere. An Azure OpenAI driver builds its OpenAI client from the
+    resource endpoint and key, AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_API_KEY, as Microsoft's
+    samples do; the endpoint is the mock under its Azure-shaped name (ADR-0025). The variables
+    the SDK's AzureOpenAI client reads (the Entra token and OPENAI_API_VERSION) are reserved too.
     """
+    if api == AZURE_OPENAI_API:
+        return [
+            ("AZURE_OPENAI_API_KEY", DUMMY_API_KEY),
+            ("AZURE_OPENAI_ENDPOINT", f"http://{mock_host(api)}:{MOCK_PORT}"),
+        ]
     if api == "gcp.gemini.generate_content":
         return [
             ("GEMINI_API_KEY", DUMMY_API_KEY),
@@ -267,6 +285,17 @@ def _provider_wiring(api: str) -> list[tuple[str, str]]:
             ("ANTHROPIC_BASE_URL", f"http://mock:{MOCK_PORT}"),
         ]
     return [("OPENAI_API_KEY", DUMMY_API_KEY), ("OPENAI_BASE_URL", f"http://mock:{MOCK_PORT}/v1")]
+
+
+def mock_aliases(api: str) -> tuple[str, ...]:
+    """The names the mock answers to on the run's network: ``mock``, and for Azure OpenAI also
+    an Azure-shaped endpoint host (ADR-0025)."""
+    return ("mock", AZURE_OPENAI_HOST) if api == AZURE_OPENAI_API else ("mock",)
+
+
+def mock_host(api: str) -> str:
+    """The name the subject calls the mock by: the last of its aliases."""
+    return mock_aliases(api)[-1]
 
 
 def subject_env(spec: RunSpec) -> list[tuple[str, str]]:
@@ -386,7 +415,7 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
         mock_name,
         (
             *_base("mock", mock_name, label, network),
-            "--network-alias=mock",
+            *(f"--network-alias={alias}" for alias in mock_aliases(spec.scenario_api)),
             f"--mount=type=bind,src={src},dst={SRC_DIR},readonly",
             f"--mount=type=bind,src={evidence[JOURNAL_FILE]},dst={EVIDENCE_DIR}/{JOURNAL_FILE}",
             f"--env=PYTHONPATH={SRC_DIR}",
