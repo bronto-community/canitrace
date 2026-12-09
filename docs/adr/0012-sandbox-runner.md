@@ -179,3 +179,33 @@ Rejected for now:
   checkout of the harness.
 - Each run costs a few seconds of setup (network, three containers, readiness), which repeats
   multiply.
+
+## Amendment, 2026-12-09: leftovers of interrupted runs
+
+Killed measurement runs left mock and collector containers and their networks running for hours
+(issue #31). The cleanup above runs only while the runner's process does; a SIGKILL, a crash of
+the interpreter or a closed terminal skipped it. Three additions:
+
+- **Signals.** The command-line entry points (`canitrace.runner`, `canitrace.measure`) turn
+  SIGTERM and SIGHUP, like SIGINT, into `KeyboardInterrupt` (`execute.signals_interrupt`), so
+  every context manager and the run's cleanup run on the way out. Each docker command of the
+  teardown gets 60 seconds, so an interrupted run exits in bounded time, and removing what is
+  already gone is not an error.
+- **Owner labels.** Every container and the network also carry `canitrace.owner.host`,
+  `canitrace.owner.pid` and `canitrace.owner.started` (the process start time as `ps -o lstart`
+  reports it, so a reused PID is not mistaken for the owner). They are plan inputs, checked like
+  the rest of the argv; they do not reach the subject or the evidence.
+- **Sweep** (`runner.sweep`). Before every run, and by
+  `python -m canitrace.runner cleanup [--dry-run] [--run-id ID] [--stale-after SECONDS]`, the
+  runner groups everything labelled `canitrace.run_id` by run and removes a run when its owner is
+  on this host and that process is gone or has another start time. A run whose owner is alive is
+  never touched, however old. Runs without owner labels (an older harness) or from another host
+  sharing the daemon cannot be judged that way; they count as gone once their newest resource is
+  older than six hours, far beyond the longest possible run (a one-hour timeout plus bounded
+  steps). Anything without a `canitrace.run_id` label is never looked at. When in doubt (no `ps`,
+  an unparsable creation time) a run counts as alive. A failing sweep is reported and does not
+  stop the run.
+
+Rejected: a heartbeat label or file, which needs a writer thread and a clock threshold and still
+guesses; and removing every canitrace resource at start-up, which would break concurrent runs on
+a shared daemon.

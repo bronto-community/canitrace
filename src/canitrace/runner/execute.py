@@ -1,10 +1,10 @@
 """Run one plan with the docker CLI and collect its evidence (ADR-0012).
 
-Docker is driven through a ``Docker`` callable that takes a full argv, so tests can replace it.
-The real one runs the ``docker`` CLI with an argument list (never a shell) in its own session, so
-Ctrl-C reaches only this process and cleanup still runs. Every container and the network carry
-the label ``canitrace.run_id=<run id>``, and cleanup removes everything with that label whatever
-happened before.
+Docker is driven through a ``Docker`` callable that takes a full argv (runner.dockercli), so
+tests can replace it. Every container and the network carry the label ``canitrace.run_id=<run
+id>`` and the owner labels of this process, and cleanup removes everything with that label
+whatever happened before. What a killed process leaves behind, the next run sweeps away
+(runner.sweep).
 """
 
 import contextlib
@@ -17,17 +17,27 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol, cast
+from types import FrameType
+from typing import Any, cast
 
 import canitrace
 from canitrace.documents import canonical_json
 from canitrace.mock.openai_chat import script_sha256
 from canitrace.rubric import load_scenario
-from canitrace.runner import evidence, obi
+from canitrace.runner import evidence, obi, sweep
+from canitrace.runner.dockercli import (
+    COMMAND_SECONDS,
+    Docker,
+    DockerTimeout,
+    Result,
+    RunnerError,
+    subprocess_docker,
+)
+from canitrace.runner.dockercli import ok as _ok
 from canitrace.runner.plan import (
     HEALTH_PORT,
     LABEL,
@@ -46,7 +56,24 @@ from canitrace.runner.plan import (
     spec_problems,
 )
 
-COMMAND_SECONDS = 120
+__all__ = [
+    "COMMAND_SECONDS",
+    "Docker",
+    "DockerTimeout",
+    "Execution",
+    "Outcome",
+    "Result",
+    "RunnerError",
+    "cleanup",
+    "execute",
+    "harness_info",
+    "run",
+    "signals_interrupt",
+    "subprocess_docker",
+]
+
+CLEANUP_SECONDS = 60
+"""Per docker command of the teardown, so an interrupted run exits in bounded time."""
 BUILD_SECONDS = 900
 READY_SECONDS = 60
 SRC_ROOT = Path(canitrace.__file__).resolve().parent.parent
@@ -61,53 +88,6 @@ print(json.dumps(ready))
 """
 """Run inside the mock: succeeds once the mock's ready file exists and the collector's
 health_check extension answers, which it does only after every pipeline has started."""
-
-
-class RunnerError(RuntimeError):
-    """The sandbox could not be set up, run or cleaned up. No evidence index is written."""
-
-
-@dataclass(frozen=True)
-class Result:
-    code: int
-    stdout: bytes
-    stderr: bytes
-
-
-class DockerTimeout(Exception):
-    """A docker command did not finish in time."""
-
-
-class Docker(Protocol):
-    def __call__(self, argv: Sequence[str], *, timeout: float) -> Result: ...
-
-
-def subprocess_docker(argv: Sequence[str], *, timeout: float) -> Result:
-    """Run one docker CLI command. Raises DockerTimeout if it takes longer than ``timeout``."""
-    if not argv or argv[0] != "docker":
-        raise ValueError("only docker commands are run")
-    executable = shutil.which("docker")
-    if executable is None:
-        raise RunnerError("the docker CLI is not on PATH")
-    try:
-        done = subprocess.run(  # noqa: S603 (an argument list built by the planner, no shell)
-            [executable, *argv[1:]],
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-            start_new_session=True,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise DockerTimeout(" ".join(argv[:3])) from error
-    return Result(done.returncode, done.stdout, done.stderr)
-
-
-def _ok(docker: Docker, argv: Sequence[str], timeout: float = COMMAND_SECONDS) -> Result:
-    result = docker(argv, timeout=timeout)
-    if result.code != 0:
-        message = result.stderr.decode("utf-8", "replace").strip()
-        raise RunnerError(f"{' '.join(argv[:3])} failed ({result.code}): {message}")
-    return result
 
 
 def utc_now() -> str:
@@ -125,13 +105,36 @@ class Execution:
     """The OBI sidecar's console output, for layer OBI."""
 
 
+def _interrupt(signum: int, frame: FrameType | None) -> None:
+    raise KeyboardInterrupt(f"signal {signum}")
+
+
+@contextlib.contextmanager
+def signals_interrupt() -> Generator[None]:
+    """SIGTERM and SIGHUP (a cancelled CI job, a supervisor, a closed terminal) take the Ctrl-C
+    path: they raise KeyboardInterrupt, so every context manager and the run's cleanup run before
+    the process exits. A SIGINT that was ignored when the process started (a background job) is
+    turned back on for the same reason. For the command-line entry points."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    wanted = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {sig: signal.signal(sig, _interrupt) for sig in wanted}
+    try:
+        yield
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
 @contextlib.contextmanager
 def _signals_ignored() -> Generator[None]:
     """Let cleanup finish even if Ctrl-C is pressed again or SIGTERM arrives."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return
-    previous = {sig: signal.signal(sig, signal.SIG_IGN) for sig in (signal.SIGINT, signal.SIGTERM)}
+    ignored = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    previous = {sig: signal.signal(sig, signal.SIG_IGN) for sig in ignored}
     try:
         yield
     finally:
@@ -140,7 +143,9 @@ def _signals_ignored() -> Generator[None]:
 
 
 def cleanup(docker: Docker, run_id: str) -> list[str]:
-    """Remove every container and network labelled with ``run_id``. Returns problems."""
+    """Remove every container and network labelled with ``run_id``. Returns problems.
+
+    Idempotent, and bounded in time: each docker command gets CLEANUP_SECONDS."""
     problems: list[str] = []
     label = f"--filter=label={LABEL}={run_id}"
     for listing, remove in (
@@ -148,9 +153,9 @@ def cleanup(docker: Docker, run_id: str) -> list[str]:
         (["docker", "network", "ls", "--quiet", label], ["docker", "network", "rm"]),
     ):
         try:
-            ids = _ok(docker, listing).stdout.decode().split()
+            ids = _ok(docker, listing, CLEANUP_SECONDS).stdout.decode().split()
             if ids:
-                _ok(docker, [*remove, *ids])
+                _ok(docker, [*remove, *ids], CLEANUP_SECONDS)
         except (RunnerError, DockerTimeout) as error:
             problems.append(str(error) or type(error).__name__)
     return problems
@@ -443,6 +448,20 @@ def _expect_ready(script: str) -> Callable[[dict[str, Any]], None]:
     return check
 
 
+def _sweep_leftovers(docker: Docker) -> None:
+    """Before a run: remove the sandboxes of runs whose process is gone. Never fails the run."""
+    try:
+        found = sweep.sweep(docker)
+    except (RunnerError, DockerTimeout) as error:
+        print(f"canitrace: sweeping leftover sandboxes failed: {error}", file=sys.stderr)
+        return
+    for verdict in found.verdicts:
+        if verdict.remove:
+            print(f"canitrace: {sweep.describe(verdict, dry_run=False)}", file=sys.stderr)
+    for problem in found.problems:
+        print(f"canitrace: sweeping leftover sandboxes: {problem}", file=sys.stderr)
+
+
 def run(
     spec: RunSpec,
     out_dir: Path,
@@ -468,6 +487,7 @@ def run(
     scenario = load_scenario(spec.scenario_id, spec.scenario_version, spec.scenario_api)
     script = script_sha256(scenario)
     image = inspect_image(docker, spec.image)
+    _sweep_leftovers(docker)
     harness = harness or harness_info()
     with_obi = spec.layer_id == obi.LAYER
     sidecar: dict[str, Any] | None = None
@@ -519,6 +539,7 @@ def run(
                 run_dir=run_dir,
                 collector_config=config,
                 obi=obi_inputs,
+                owner_labels=sweep.owner_labels(),
             ),
         )
         started_at = now()
