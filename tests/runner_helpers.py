@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from canitrace.runner.execute import DockerTimeout, Result
-from canitrace.runner.plan import Inputs, Package, RunSpec
+from canitrace.runner.plan import LABEL, Inputs, Package, RunSpec
 
 RUN_ID = "0b7a3c1e-5d2f-4e6a-8b9c-1d2e3f4a5b6c"
 IMAGE_ID = "sha256:" + "ab" * 32
 PROBE_DIR = Path(__file__).parent / "sandbox" / "probe"
+SWEEP_FILTER = f"--filter=label={LABEL}"
 
 
 def make_spec(**overrides: Any) -> RunSpec:
@@ -70,6 +71,8 @@ class FakeDocker:
 
     def default(self, argv: Sequence[str]) -> Result:
         command = tuple(argv[1:3])
+        if SWEEP_FILTER in argv:  # the sweep before a run finds nothing
+            return Result(0, b"", b"")
         if command == ("image", "inspect"):
             info = [{"Id": IMAGE_ID, "Os": "linux", "Architecture": "amd64"}]
             return Result(0, json.dumps(info).encode(), b"")

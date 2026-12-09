@@ -11,19 +11,17 @@ produced, 130 when interrupted.
 
 import argparse
 import json
-import signal
 import sys
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from types import FrameType
 
 import canitrace
 from canitrace.catalogue import CATALOGUE_DIR, CatalogueError, load_subject
 from canitrace.documents import DocumentError
 from canitrace.measure import DEFAULT_REPEATS, DEFAULT_TIMEOUT, MeasureError, measure
 from canitrace.rubric import load_rubric
-from canitrace.runner.execute import RunnerError, harness_info, run
+from canitrace.runner.execute import RunnerError, harness_info, run, signals_interrupt
 from canitrace.runner.plan import PlanError
 from canitrace.scoring import ScoringError
 
@@ -46,19 +44,11 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _interrupt(signum: int, frame: FrameType | None) -> None:
-    raise KeyboardInterrupt(f"signal {signum}")
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    # As in the runner: SIGTERM takes the Ctrl-C path, so the sandbox is always removed.
-    previous = {sig: signal.signal(sig, _interrupt) for sig in (signal.SIGTERM, signal.SIGINT)}
-    try:
+    # As in the runner: SIGTERM and SIGHUP take the Ctrl-C path, so the sandbox is removed.
+    with signals_interrupt():
         return _measure(args)
-    finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
 
 
 def _measure(args: argparse.Namespace) -> int:

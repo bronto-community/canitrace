@@ -6,19 +6,24 @@
 
 Prints a JSON summary. Exits 0 when the run completed (whatever the subject's own exit code),
 1 when the sandbox could not be run.
+
+    python -m canitrace.runner cleanup [--dry-run] [--run-id ID] [--stale-after SECONDS]
+
+Removes the containers and networks of runs whose process is gone (runner.sweep), which every
+run also does before it starts. Exits 1 if something could not be removed.
 """
 
 import argparse
 import json
-import signal
 import sys
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
-from types import FrameType
 
 from canitrace.documents import DocumentError
-from canitrace.runner.execute import RunnerError, run
+from canitrace.runner import sweep
+from canitrace.runner.dockercli import Docker, DockerTimeout, subprocess_docker
+from canitrace.runner.execute import RunnerError, run, signals_interrupt
 from canitrace.runner.plan import Package, PlanError, RunSpec
 
 
@@ -62,21 +67,51 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _interrupt(signum: int, frame: FrameType | None) -> None:
-    raise KeyboardInterrupt(f"signal {signum}")
+def _cleanup_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m canitrace.runner cleanup",
+        description="Remove the sandboxes of runs whose process is gone (ADR-0012).",
+    )
+    add = parser.add_argument
+    add("--dry-run", action="store_true", help="only say what would be removed")
+    add("--run-id", action="append", default=None, help="only this run (repeatable)")
+    add(
+        "--stale-after",
+        type=int,
+        default=sweep.STALE_SECONDS,
+        metavar="SECONDS",
+        help="age after which a run without a judgeable owner counts as gone (default: 6 h)",
+    )
+    return parser
+
+
+def cleanup(argv: Sequence[str], docker: Docker = subprocess_docker) -> int:
+    args = _cleanup_parser().parse_args(argv)
+    try:
+        found = sweep.sweep(
+            docker, dry_run=args.dry_run, run_ids=args.run_id, stale_seconds=args.stale_after
+        )
+    except (RunnerError, DockerTimeout) as error:
+        print(f"canitrace: cleanup failed: {error}", file=sys.stderr)
+        return 1
+    for verdict in found.verdicts:
+        print(sweep.describe(verdict, dry_run=args.dry_run))
+    if not found.verdicts:
+        print("no canitrace sandboxes found")
+    for problem in found.problems:
+        print(f"canitrace: cleanup: {problem}", file=sys.stderr)
+    return 1 if found.problems else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["cleanup"]:
+        return cleanup(argv[1:])
     args = _parser().parse_args(argv)
-    # SIGTERM (a cancelled CI job, a supervisor) takes the same path as Ctrl-C: the runner
-    # removes the run's containers and network before it exits. A SIGINT that was ignored when
-    # the process started (a background job) is turned back on for the same reason.
-    previous = {sig: signal.signal(sig, _interrupt) for sig in (signal.SIGTERM, signal.SIGINT)}
-    try:
+    # SIGTERM and SIGHUP take the same path as Ctrl-C: the runner removes the run's containers
+    # and network before it exits.
+    with signals_interrupt():
         return _run(args)
-    finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
 
 
 def _run(args: argparse.Namespace) -> int:
