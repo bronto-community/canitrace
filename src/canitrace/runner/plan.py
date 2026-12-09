@@ -150,6 +150,9 @@ class Inputs:
     collector_config: Path
     obi: ObiInputs | None = None
     """Given for layer OBI only."""
+    owner_labels: tuple[str, ...] = ()
+    """``key=value`` labels naming the process that runs the plan, put on every container and
+    the network, so a sweep can tell a live run from a leftover (runner.sweep)."""
 
 
 @dataclass(frozen=True)
@@ -356,13 +359,14 @@ def obi_config(spec: RunSpec) -> dict[str, Any]:
     return obi.config(runtime=spec.runtime_name, collector=f"http://collector:{OTLP_HTTP_PORT}")
 
 
-def _base(role: str, name: str, plan_label: str, network: str) -> list[str]:
+def _base(role: str, name: str, plan_label: str, network: str, owner: tuple[str, ...]) -> list[str]:
     return [
         "docker",
         "create",
         f"--name={name}",
         f"--label={plan_label}",
         f"--label=canitrace.role={role}",
+        *(f"--label={item}" for item in owner),
         f"--hostname={role}",
         *policy.hardening(role, network),
     ]
@@ -394,6 +398,11 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
             gate = obi.gate_command(spec.runtime_name, inputs.obi.subject_command)
         except ValueError as error:
             problems.append(str(error))
+    owner = inputs.owner_labels
+    for item in owner:
+        key, sep, value = item.partition("=")
+        if not sep or not key.startswith("canitrace.owner.") or "\n" in value:
+            problems.append(f"not an owner label: {item!r}")
     if problems:
         raise PlanError(problems)
 
@@ -406,6 +415,7 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
         "--internal",
         "--driver=bridge",
         f"--label={label}",
+        *(f"--label={item}" for item in inputs.owner_labels),
         network,
     )
 
@@ -414,7 +424,7 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
         "mock",
         mock_name,
         (
-            *_base("mock", mock_name, label, network),
+            *_base("mock", mock_name, label, network, owner),
             *(f"--network-alias={alias}" for alias in mock_aliases(spec.scenario_api)),
             f"--mount=type=bind,src={src},dst={SRC_DIR},readonly",
             f"--mount=type=bind,src={evidence[JOURNAL_FILE]},dst={EVIDENCE_DIR}/{JOURNAL_FILE}",
@@ -443,7 +453,7 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
         "collector",
         collector_name,
         (
-            *_base("collector", collector_name, label, network),
+            *_base("collector", collector_name, label, network, owner),
             "--network-alias=collector",
             f"--mount=type=bind,src={config},dst={COLLECTOR_CONFIG},readonly",
             *otlp_mounts,
@@ -457,7 +467,7 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
         "subject",
         subject_name,
         (
-            *_base("subject", subject_name, label, network),
+            *_base("subject", subject_name, label, network, owner),
             *([f"--entrypoint={gate[0]}"] if gate else []),
             *(f"--env={name}={value}" for name, value in subject_env(spec)),
             inputs.subject_image_id,
@@ -472,7 +482,7 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
             "obi",
             obi_name,
             (
-                *_base("obi", obi_name, label, network),
+                *_base("obi", obi_name, label, network, owner),
                 *policy.privileges("obi", network),
                 f"--mount=type=bind,src={inputs.obi.config},dst={obi.CONFIG_FILE},readonly",
                 f"--env=OTEL_EBPF_CONFIG_PATH={obi.CONFIG_FILE}",
