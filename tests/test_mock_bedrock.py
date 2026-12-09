@@ -113,9 +113,12 @@ def test_success_body_serves_the_truth(scenario_id: str) -> None:
 def test_cache_counts_appear_only_when_the_cache_is_used() -> None:
     basic = json.loads(respond(bedrock("chat.basic"), converse_request())[0].body)["usage"]
     cached = json.loads(respond(bedrock("chat.cached"), converse_request())[0].body)["usage"]
-    assert set(basic) == {"inputTokens", "outputTokens", "totalTokens"}
+    assert set(basic) == {"inputTokens", "outputTokens", "totalTokens", "serverToolUsage"}
+    assert basic["serverToolUsage"] == {}
     assert (cached["inputTokens"], cached["cacheReadInputTokens"]) == (30, 1280)
     assert cached["cacheWriteInputTokens"] == 0
+    # The real service repeats the cache counts under undeclared names (recorded 2026-12-09).
+    assert (cached["cacheReadInputTokenCount"], cached["cacheWriteInputTokenCount"]) == (1280, 0)
 
 
 def test_bedrock_truth_differs_from_openai_only_where_the_provider_does() -> None:

@@ -204,3 +204,31 @@ success not applicable), summed over the three scenarios:
   credentials; `totalTokens` with cached tokens and undeclared `usage` members are what to check.
 - Adding InvokeModel later is a new API document and probably a new subject, not a change to
   this one.
+
+## Amendment, 2026-12-09: what the recorded responses showed
+
+Responses recorded from `amazon.nova-micro-v1:0` in `us-east-1` (fidelity C,
+`tests/fixtures/bedrock/recorded/`: chat.basic 200, chat.cached 200, chat.error 400) settle the
+open questions:
+
+- `usage.totalTokens` counts the cached tokens: `inputTokens + cacheReadInputTokens +
+  cacheWriteInputTokens + outputTokens` (5 + 6001 + 0 + 17 = 6023). The mock already did so.
+- `usage` has members botocore 1.44.20's service model does not declare: `serverToolUsage: {}`
+  on every success, and, with a cache point, the cache counts a second time as
+  `cacheReadInputTokenCount` and `cacheWriteInputTokenCount`. The mock now serves them, so that
+  its bytes have the real structure. Fidelity B accepts these three members, with the JSON
+  types recorded, and no other undeclared one. botocore's parser drops undeclared members, so
+  boto3, and every instrumentation that reads boto3's parsed response, sees exactly what it saw
+  before; only a reader of the raw bytes (OBI) could notice, and OBI does not recognise the
+  mock as Bedrock (ADR-0021's 2026-12-08 amendment).
+- The 400 for an unknown model carries `x-amzn-ErrorType`, a body with only `message`, and
+  `x-amzn-RequestId`, as the mock's errors do. The recorder kept header names only, so the
+  value is inferred, not seen: `ValidationException` is the only error Converse is modelled to
+  raise with status 400. The recorder now keeps the exception name from that header
+  (`error_type`), to be seen at the next recording.
+- A success's headers are `content-type`, `content-length`, `date`, `x-amzn-requestid` and
+  `connection`, with no `X-Amzn-Bedrock-*` header, as the cassettes showed.
+
+Nothing in the recordings identifies the account: error messages and generated text are
+redacted, header values are not kept. `tests/test_recordings_privacy.py` checks every recording
+for account ids, ARNs and other identifying values.

@@ -1,0 +1,57 @@
+{
+  "body": {
+    "candidates": [
+      {
+        "content": {
+          "parts": [
+            {
+              "text": "REDACTED",
+              "thoughtSignature": "REDACTED"
+            }
+          ],
+          "role": "model"
+        },
+        "finishReason": "STOP",
+        "index": 0
+      }
+    ],
+    "modelVersion": "gemini-3.5-flash-lite",
+    "responseId": "REDACTED",
+    "usageMetadata": {
+      "candidatesTokenCount": 9,
+      "promptTokenCount": 4,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 4
+        }
+      ],
+      "serviceTier": "standard",
+      "totalTokenCount": 13
+    }
+  },
+  "header_names": [
+    "accept-ranges",
+    "alt-svc",
+    "connection",
+    "content-type",
+    "date",
+    "server",
+    "server-timing",
+    "transfer-encoding",
+    "vary",
+    "x-content-type-options",
+    "x-frame-options",
+    "x-gemini-service-tier",
+    "x-xss-protection"
+  ],
+  "request": {
+    "api_version": "v1",
+    "message_count": 1,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "scenario": "chat.basic",
+  "service_tier_header": "standard",
+  "status": 200,
+  "version": 1
+}

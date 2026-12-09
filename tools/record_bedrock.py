@@ -13,7 +13,9 @@ to the model in the region. Each call is a few hundred tokens.
 
 Redaction replaces generated text and error messages (which can name an account or a resource).
 Response header values are not recorded: the request id is per call and the rest is
-transport. Review the files before committing them.
+transport. The one exception is the exception name in ``x-amzn-ErrorType`` (the part before its
+``:``), kept as ``error_type``, since the mock serves one. Review the files before committing
+them.
 
 Shapes per scenario:
 
@@ -49,6 +51,7 @@ SCENARIOS = (("chat.basic", 1), ("chat.cached", 1), ("chat.error", 1))
 REDACTED = "REDACTED"
 MISSING_MODEL = "canitrace-model-that-does-not-exist"
 MAX_TOKENS = 64
+ERROR_TYPE_HEADER = "x-amzn-ErrorType"
 _FILLER = "The quick brown fox jumps over the lazy dog while the mock keeps count. "
 
 
@@ -92,11 +95,14 @@ class _Capture:
     def __init__(self) -> None:
         self.status = 0
         self.headers: list[str] = []
+        self.error_type: str | None = None
         self.body = b""
 
     def __call__(self, http_response: Any, **_: Any) -> None:
         self.status = int(http_response.status_code)
         self.headers = sorted({str(name).lower() for name in http_response.headers})
+        error_type = str(http_response.headers.get(ERROR_TYPE_HEADER) or "")
+        self.error_type = error_type.split(":", 1)[0] or None
         self.body = bytes(http_response.content)
 
 
@@ -138,6 +144,7 @@ def record(scenario_id: str, version: int, model: str, client: Any, capture: _Ca
         },
         "status": status,
         "header_names": headers,
+        **({"error_type": capture.error_type} if status != 200 else {}),
         "body": redact(response),
     }
 

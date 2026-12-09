@@ -239,7 +239,9 @@ def test_redact_removes_generated_values() -> None:
     original = json.loads(reply.body)
     redacted = redact(original)
     assert redacted["responseId"] == REDACTED
-    assert redacted["candidates"][0]["content"]["parts"] == [{"text": REDACTED}]
+    assert redacted["candidates"][0]["content"]["parts"] == [
+        {"text": REDACTED, "thoughtSignature": REDACTED}
+    ]
     assert redacted["usageMetadata"] == original["usageMetadata"]
     assert original["responseId"] != REDACTED, "redact must not change its input"
     thought = {"candidates": [{"content": {"parts": [{"thoughtSignature": "abc", "text": "x"}]}}]}

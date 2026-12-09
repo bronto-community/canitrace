@@ -37,6 +37,19 @@ SERVICE: dict[str, Any] = Loader().load_service_model("bedrock-runtime", "servic
 the machine-readable description of the API."""
 SHAPES: dict[str, dict[str, Any]] = SERVICE["shapes"]
 CONVERSE: dict[str, Any] = SERVICE["operations"]["Converse"]
+UNDECLARED: dict[str, frozenset[str]] = {
+    "TokenUsage": frozenset(
+        {"serverToolUsage", "cacheReadInputTokenCount", "cacheWriteInputTokenCount"}
+    ),
+}
+"""Members the real service sends that the service model does not declare, per shape, as the
+recorded responses show them (recorded/, 2026-12-09, ADR-0022). The mock serves them; botocore
+drops them when it parses. Only these are accepted, and only with the JSON types recorded."""
+_UNDECLARED_TYPES: dict[str, type] = {
+    "serverToolUsage": dict,
+    "cacheReadInputTokenCount": int,
+    "cacheWriteInputTokenCount": int,
+}
 
 
 def _scenario(scenario_id: str) -> dict[str, Any]:
@@ -136,7 +149,17 @@ def shape_problems(value: object, name: str, path: str = "") -> list[str]:
             return [f"{path}: {type(value).__name__}, modelled structure"]
         found = cast(dict[str, object], value)
         members = cast(dict[str, dict[str, str]], shape["members"])
-        problems = [f"{path}.{k}: not modelled" for k in sorted(set(found) - set(members))]
+        undeclared = UNDECLARED.get(name, frozenset())
+        problems = [
+            f"{path}.{k}: not modelled"
+            for k in sorted(set(found) - set(members))
+            if k not in undeclared
+        ]
+        problems += [
+            f"{path}.{k}: {type(found[k]).__name__}, recorded {_UNDECLARED_TYPES[k].__name__}"
+            for k in sorted(set(found) & undeclared)
+            if type(found[k]) is not _UNDECLARED_TYPES[k]
+        ]
         problems += [f"{path}.{k}: missing" for k in shape.get("required", []) if k not in found]
         if shape.get("union") and len(found) != 1:
             problems.append(f"{path}: a union with {len(found)} members")
@@ -203,12 +226,14 @@ def test_shape_check_catches_a_broken_reply() -> None:
     body = json.loads(reply.body)
     del body["usage"]["totalTokens"]
     body["usage"]["outputTokens"] = "7"
-    body["usage"]["serverToolUsage"] = {}
+    body["usage"]["serverToolUsage"] = []
+    body["usage"]["serverToolUse"] = {}
     body["stopReason"] = "stop"
     shape = _reply_shape(200, {})
     assert shape_problems(body, shape) == [
         ".stopReason: 'stop' is not one of the modelled values",
-        ".usage.serverToolUsage: not modelled",
+        ".usage.serverToolUse: not modelled",
+        ".usage.serverToolUsage: list, recorded dict",
         ".usage.totalTokens: missing",
         ".usage.outputTokens: str, modelled integer",
     ]
@@ -257,6 +282,26 @@ def test_reply_has_the_structure_of_a_recorded_response(scenario_id: str) -> Non
     recorded = _recording(scenario_id)
     reply, _ = respond(_scenario(scenario_id), _request())
     assert _structure(json.loads(reply.body)) == _structure(recorded["body"])
+
+
+@pytest.mark.parametrize("scenario_id", SCENARIOS)
+def test_recorded_responses_have_the_modelled_shape(scenario_id: str) -> None:
+    recorded = _recording(scenario_id)
+    # A recorded error's x-amzn-ErrorType value is kept from the second recording on; the first
+    # has only its name. ValidationException is the one Converse error with status 400.
+    status = recorded["status"]
+    kinds = [e["shape"] for e in CONVERSE["errors"]]
+    by_status = [k for k in kinds if SHAPES[k]["error"]["httpStatusCode"] == status]
+    kind = recorded.get("error_type") or (by_status[0] if len(by_status) == 1 else None)
+    shape = CONVERSE["output"]["shape"] if status == 200 else kind
+    assert shape is not None
+    assert shape_problems(recorded["body"], shape) == []
+
+
+def test_recorded_total_tokens_include_cached_tokens() -> None:
+    usage = _recording("chat.cached")["body"]["usage"]
+    cached = usage["cacheReadInputTokens"] + usage["cacheWriteInputTokens"]
+    assert usage["totalTokens"] == usage["inputTokens"] + cached + usage["outputTokens"]
 
 
 def test_recorded_input_tokens_leave_out_cached_tokens() -> None:
