@@ -20,6 +20,7 @@ from canitrace.mock.gemini_generate_content import (
     CONTENT_TYPE,
     EXHAUSTED,
     SERVICE_TIER,
+    THOUGHT_SIGNATURE,
     respond,
     served,
 )
@@ -96,7 +97,8 @@ def test_success_body_serves_the_truth(scenario_id: str) -> None:
     body = json.loads(reply.body)
     assert set(body) == {"candidates", "usageMetadata", "modelVersion", "responseId"}
     (candidate,) = body["candidates"]
-    assert candidate["content"] == {"parts": [{"text": CONTENT}], "role": "model"}
+    parts = [{"text": CONTENT, "thoughtSignature": THOUGHT_SIGNATURE}]
+    assert candidate["content"] == {"parts": parts, "role": "model"}
     assert [candidate["finishReason"]] == truth["finish_reasons"]
     assert (body["responseId"], body["modelVersion"]) == (
         truth["response_id"],

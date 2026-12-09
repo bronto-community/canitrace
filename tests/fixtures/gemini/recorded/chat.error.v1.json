@@ -1,0 +1,32 @@
+{
+  "body": {
+    "error": {
+      "code": 404,
+      "message": "REDACTED",
+      "status": "NOT_FOUND"
+    }
+  },
+  "header_names": [
+    "accept-ranges",
+    "alt-svc",
+    "connection",
+    "content-type",
+    "date",
+    "server",
+    "server-timing",
+    "transfer-encoding",
+    "vary",
+    "x-content-type-options",
+    "x-frame-options",
+    "x-xss-protection"
+  ],
+  "request": {
+    "api_version": "v1",
+    "message_count": 1,
+    "model": "canitrace-model-that-does-not-exist"
+  },
+  "scenario": "chat.error",
+  "service_tier_header": null,
+  "status": 404,
+  "version": 1
+}

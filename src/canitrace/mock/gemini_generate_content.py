@@ -12,6 +12,7 @@ are those of the API's discovery document, which fidelity B checks against
 (``tests/fixtures/gemini/``).
 """
 
+import base64
 import hashlib
 import json
 import re
@@ -34,6 +35,10 @@ SERVICE_TIER = "standard"
 """The tier that served a request, in ``usageMetadata.serviceTier`` and the
 ``x-gemini-service-tier`` header of a success, as real responses to a request that asks for no
 tier carry them (ADR-0023). OBI recognises the Gemini API by that header (ADR-0021)."""
+THOUGHT_SIGNATURE = base64.b64encode(b"canitrace mock thought signature").decode()
+"""The text part's ``thoughtSignature``. Recorded responses (2026-12-09, ADR-0023) carry one on
+the text part even when ``usageMetadata`` reports no thinking tokens; the value is opaque bytes,
+base64 in JSON, and a fixed one keeps replies stable."""
 EXHAUSTED = "Resource has been exhausted (e.g. check quota)."
 """The message of the error scenario's 429 ``RESOURCE_EXHAUSTED``."""
 # Header values the journal keeps. Every other header is recorded by name only (ADR-0011): the
@@ -86,7 +91,10 @@ def _success(truth: Doc) -> bytes:
         {
             "candidates": [
                 {
-                    "content": {"parts": [{"text": CONTENT}], "role": "model"},
+                    "content": {
+                        "parts": [{"text": CONTENT, "thoughtSignature": THOUGHT_SIGNATURE}],
+                        "role": "model",
+                    },
                     "finishReason": truth["finish_reasons"][0],
                     "index": 0,
                 }

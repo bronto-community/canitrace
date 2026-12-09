@@ -66,9 +66,15 @@ def _success(truth: Doc) -> bytes:
     written to the cache ("inputTokens represents only the non-cached input tokens", prompt
     caching guide), which the scenario's ``input_tokens`` (the conventions' count) includes, so
     the cached tokens are taken out. The cache counts appear only when the scenario uses the
-    cache, as in recorded responses without a cache point."""
+    cache, as in recorded responses without a cache point.
+
+    Recorded responses (2026-12-09, ADR-0022) carry members of ``usage`` the service model does
+    not declare, and the mock serves them too: ``serverToolUsage: {}`` on every success, and the
+    cache counts a second time as ``cacheReadInputTokenCount`` and
+    ``cacheWriteInputTokenCount``. botocore drops undeclared members when it parses, so only a
+    reader of the raw bytes sees them. ``totalTokens`` counts the cached tokens, as recorded."""
     cache_read = truth.get("cache_read_input_tokens")
-    usage: Doc = {"outputTokens": truth["output_tokens"]}
+    usage: Doc = {"outputTokens": truth["output_tokens"], "serverToolUsage": {}}
     if cache_read is None:
         usage["inputTokens"] = truth["input_tokens"]
     else:
@@ -76,6 +82,8 @@ def _success(truth: Doc) -> bytes:
             inputTokens=truth["input_tokens"] - cache_read,
             cacheReadInputTokens=cache_read,
             cacheWriteInputTokens=0,
+            cacheReadInputTokenCount=cache_read,
+            cacheWriteInputTokenCount=0,
         )
     usage["totalTokens"] = truth["input_tokens"] + truth["output_tokens"]
     return _dumps(

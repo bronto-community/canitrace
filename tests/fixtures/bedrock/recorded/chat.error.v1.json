@@ -1,0 +1,20 @@
+{
+  "body": {
+    "message": "REDACTED"
+  },
+  "header_names": [
+    "connection",
+    "content-length",
+    "content-type",
+    "date",
+    "x-amzn-errortype",
+    "x-amzn-requestid"
+  ],
+  "request": {
+    "message_count": 1,
+    "model": "canitrace-model-that-does-not-exist"
+  },
+  "scenario": "chat.error",
+  "status": 400,
+  "version": 1
+}

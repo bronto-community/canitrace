@@ -48,16 +48,17 @@ Facts the discovery document does not give, and where they come from:
   developers to read the header; a real response captured by a public project (a Gemini 3.1
   Flash-Lite response, 2026-06-10) shows it with `standard` on an ordinary request, next to
   `serviceTier: "standard"`, `index` 0 on the candidate and `promptTokensDetails`. Whether error
-  responses carry the header is not documented; the mock does not send it on errors.
+  responses carry the header is not documented; the recorded 404 has none, and the mock does
+  not send it on errors.
 - The 429 message, "Resource has been exhausted (e.g. check quota).", is the generic message of
   `RESOURCE_EXHAUSTED` in Google APIs; real quota errors may say more and carry `details`
   (`QuotaFailure`, `RetryInfo`), which the mock leaves out.
 
 ## Recorded responses (fidelity C)
 
-`recorded/` is empty until a maintainer records responses with `tools/record_gemini.py`. Until
-then the tests that compare with them skip. To record, put the key in a private file outside the
-checkout (works from every worktree):
+`recorded/` holds responses recorded on 2026-12-09 from `gemini-3.5-flash-lite` on the `v1` API
+(chat.basic 200, chat.cached 200, chat.error 404). To record again, put the key in a private
+file outside the checkout (works from every worktree):
 
 ```
 mkdir -p ~/.config/canitrace && touch ~/.config/canitrace/secrets.env && chmod 600 ~/.config/canitrace/secrets.env
@@ -65,17 +66,19 @@ echo 'GEMINI_API_KEY=...' >> ~/.config/canitrace/secrets.env
 uv run python -m tools.record_gemini --model gemini-3.5-flash-lite
 ```
 
-`$GEMINI_API_KEY` wins if set; `$CANITRACE_SECRETS_FILE` overrides the file location. What to
-look at when the first recording comes in:
+`$GEMINI_API_KEY` wins if set; `$CANITRACE_SECRETS_FILE` overrides the file location.
+`tests/test_recordings_privacy.py` checks every recording for project numbers, keys and other
+identifying values; review the files before committing them anyway.
 
-- whether a success carries `thoughtsTokenCount` for the subject's own request (Gemini 3.x
-  models may think by default); the mock has no thinking tokens, and if the real API reports
-  some, the mock and the scenario's output tokens need a decision (the conventions count
-  reasoning tokens in `gen_ai.usage.output_tokens`);
-- that `modelVersion` is the requested model id (the mock serves it so);
-- that `service_tier_header` is `standard` on successes, and whether the error carries it;
-- `chat.cached`: that `promptTokenCount` includes `cachedContentTokenCount`, and the
-  `cacheTokensDetails` shape.
+What the 2026-12-09 recording showed (ADR-0023, amendment of that date):
+
+- no `thoughtsTokenCount` for the subject's request (`totalTokenCount` is prompt plus
+  candidates), but the text part carries a `thoughtSignature`; the mock now serves a fixed one;
+- `modelVersion` is the requested model id;
+- `x-gemini-service-tier: standard` on the successes and no such header on the error, as the
+  mock does;
+- `chat.cached` (an implicit cache hit): `promptTokenCount` includes `cachedContentTokenCount`,
+  and `cacheTokensDetails` is a list of modality counts, as the mock serves.
 
 `chat.error` records a 404 `NOT_FOUND` for a model that does not exist, since a real 429 cannot
 be provoked on demand; it has the error envelope of the mock's 429.

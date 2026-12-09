@@ -1,0 +1,38 @@
+{
+  "body": {
+    "metrics": {
+      "latencyMs": 272
+    },
+    "output": {
+      "message": {
+        "content": [
+          {
+            "text": "REDACTED"
+          }
+        ],
+        "role": "assistant"
+      }
+    },
+    "stopReason": "end_turn",
+    "usage": {
+      "inputTokens": 6,
+      "outputTokens": 10,
+      "serverToolUsage": {},
+      "totalTokens": 16
+    }
+  },
+  "header_names": [
+    "connection",
+    "content-length",
+    "content-type",
+    "date",
+    "x-amzn-requestid"
+  ],
+  "request": {
+    "message_count": 1,
+    "model": "amazon.nova-micro-v1:0"
+  },
+  "scenario": "chat.basic",
+  "status": 200,
+  "version": 1
+}

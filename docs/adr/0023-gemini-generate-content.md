@@ -200,3 +200,24 @@ conformance passes out of the scored checks, summed over the three scenarios:
 - Fidelity C is outstanding until a maintainer records responses with a Gemini API key; thinking
   tokens, `modelVersion`, the service tier header on errors and the cached usage shape are what
   to check. If errors carry the header, OBI's error result changes and the mock follows.
+
+## Amendment, 2026-12-09: what the recorded responses showed
+
+Responses recorded from `gemini-3.5-flash-lite` on the `v1` API (fidelity C,
+`tests/fixtures/gemini/recorded/`: chat.basic 200, chat.cached 200, chat.error 404) settle the
+open questions:
+
+- No `thoughtsTokenCount` for the subject's request: `totalTokenCount` is `promptTokenCount +
+  candidatesTokenCount` (4 + 9 = 13). The mock, which reports no thinking, stays as it is.
+- The text part carries a `thoughtSignature` even so. The mock's text part now carries a fixed
+  one (base64, as the field is bytes); `google-genai` 3.8.0 reads it into
+  `Part.thought_signature` and `response.text` is unchanged, without a warning.
+- Errors do not carry `x-gemini-service-tier`: the 404 has no such header, the successes have it
+  with `standard`. The mock already sent it on successes only, so OBI's handling of the mock's
+  429 is unchanged.
+- `modelVersion` is the requested model id. `chat.cached` (an implicit cache hit) has
+  `promptTokenCount` 9006 including `cachedContentTokenCount` 6123, and `cacheTokensDetails` as
+  a list of modality counts, the structure the mock serves.
+
+The recorded error is a 404 `NOT_FOUND`, not the scenario's 429; that a 429 also lacks the
+header is inferred from the 404, not seen.
