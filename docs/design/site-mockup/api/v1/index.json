@@ -1,0 +1,148 @@
+{
+  "schema": "canitrace.recipe-index/1",
+  "rubric": "1",
+  "measured": {
+    "from": "2026-12-07",
+    "to": "2026-12-10"
+  },
+  "packages": {
+    "pypi": {
+      "anthropic": [
+        {
+          "subject": "anthropic-python",
+          "title": "Anthropic Python SDK",
+          "api": "anthropic.messages",
+          "hint": null,
+          "measured_version": "2.18.0",
+          "range": ">=2.18.0,<3",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 100,
+          "out_of_box": 72,
+          "pre_release": true,
+          "href": "subjects/anthropic-python.json"
+        }
+      ],
+      "boto3": [
+        {
+          "subject": "bedrock-python",
+          "title": "Amazon Bedrock via the AWS SDK for Python (boto3)",
+          "api": "aws.bedrock.converse",
+          "hint": null,
+          "measured_version": "1.44.20",
+          "range": ">=1.44.20,<2",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 94,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/bedrock-python.json"
+        }
+      ],
+      "google-genai": [
+        {
+          "subject": "gemini-python",
+          "title": "Gemini API via the Google GenAI SDK for Python (google-genai)",
+          "api": "gcp.gemini.generate_content",
+          "hint": null,
+          "measured_version": "3.8.0",
+          "range": ">=3.8.0,<4",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "percent": 75,
+          "out_of_box": 0,
+          "pre_release": false,
+          "href": "subjects/gemini-python.json"
+        }
+      ],
+      "langchain": [
+        {
+          "subject": "langchain-python",
+          "title": "LangChain (Python)",
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "1.5.2",
+          "range": ">=1.5.2,<2",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 100,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/langchain-python.json"
+        }
+      ],
+      "openai": [
+        {
+          "subject": "azure-openai-python",
+          "title": "Azure OpenAI via the OpenAI Python SDK",
+          "api": "azure.ai.openai.chat_completions",
+          "hint": "openai.OpenAI with base_url set to an Azure OpenAI endpoint (.../openai/v1/).",
+          "measured_version": "3.66.0",
+          "range": ">=3.66.0,<4",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 92,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/azure-openai-python.json"
+        },
+        {
+          "subject": "openai-python",
+          "title": "OpenAI Python SDK",
+          "api": "openai.chat_completions",
+          "hint": "The OpenAI API through openai.OpenAI with its default base URL.",
+          "measured_version": "3.65.0",
+          "range": ">=3.65.0,<4",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 100,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/openai-python.json"
+        }
+      ],
+      "pydantic-ai-slim": [
+        {
+          "subject": "pydantic-ai-python",
+          "title": "Pydantic AI (Python)",
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "2.79.0",
+          "range": ">=2.79.0,<3",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "percent": 100,
+          "out_of_box": 0,
+          "pre_release": false,
+          "href": "subjects/pydantic-ai-python.json"
+        }
+      ]
+    },
+    "npm": {
+      "@anthropic-ai/sdk": [
+        {
+          "subject": "anthropic-node",
+          "title": "Anthropic TypeScript SDK on Node.js",
+          "api": "anthropic.messages",
+          "hint": null,
+          "measured_version": "1.18.0",
+          "range": ">=1.18.0 <2.0.0",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "percent": 89,
+          "out_of_box": 72,
+          "pre_release": false,
+          "href": "subjects/anthropic-node.json"
+        }
+      ]
+    }
+  }
+}

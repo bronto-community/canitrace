@@ -1,0 +1,34 @@
+# canitrace
+
+> The OpenTelemetry GenAI telemetry that AI SDKs and frameworks emit, measured, and the setup that gets the most out of each. Every number comes from running the SDK against a scripted mock model in a sealed sandbox and scoring what it exported against a versioned rubric. The recipes (packages, environment, setup file, start command) are generated from what ran; nobody writes them by hand.
+
+Use this data to instrument a project's AI SDK calls with OpenTelemetry. For each SDK package and version it gives the telemetry the SDK emits out of the box, the setup to use, how to apply it, and what you will and won't get.
+
+To instrument a repository, follow [instrument.md](instrument.md). It tells a coding agent how to find the AI SDKs in a repository, look them up and apply their recipes. Links in this file are relative to it.
+
+## Data
+
+- [Package index](api/v1/index.json): `packages.<ecosystem>.<normalised name>` lists the measured subjects for a dependency. Schema `canitrace.recipe-index/1`.
+- [Subject documents](api/v1/subjects/openai-python.json): one per subject, `api/v1/subjects/<id>.json`, with the score, the verdict, the recipes and every setup compared. Schema `canitrace.recipe/1`.
+- [Schema: recipe](api/v1/schemas/recipe.json) and [schema: index](api/v1/schemas/recipe-index.json): JSON Schema 2020-12.
+- [Instructions for coding agents](instrument.md): how to apply a recipe to a repository.
+- [Human pages](index.html): the same data, one page per subject.
+
+Version 1 of the format lives under `api/v1/`. Optional fields may be added without notice; any other change gets `api/v2/`, and `v1` keeps being published for at least one rubric version.
+
+## How to apply it
+
+See [instrument.md](instrument.md), the step-by-step instructions for coding agents.
+
+## What the numbers mean
+
+- Score: capability checks passing, out of those scored, summed over the subject's scenarios, 0 to 100. Capability means the information is present and correct under any known name; conformance (also given) means under the exact semantic-convention name and type.
+- `score.out_of_box`: the SDK as installed in an application that runs the OpenTelemetry SDK, nothing added for this SDK. `score.recommended`: the verdict's setup. `score.gain`: the difference.
+- Layers: L0 built in, default settings; L1 built in, all options on; L2 the vendor's instrumentation; L3 the OpenTelemetry project's instrumentation; L3-auto the OpenTelemetry zero-code bundle as shipped; OBI eBPF instrumentation in a sidecar.
+- Freshness: every document carries its measured dates and rubric version. There is no build time.
+
+## Limits
+
+- Only what the rubric checks is scored: model calls (spans, attributes, token usage, errors, metrics). Message content, overhead and streaming are not scored in rubric 1.
+- Setups are measured one at a time, not combined.
+- Results come from a mock model that serves the provider's real response shapes; real provider behaviour can differ.
