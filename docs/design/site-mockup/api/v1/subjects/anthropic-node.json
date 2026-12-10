@@ -368,7 +368,7 @@
       "caveats": [
         {
           "kind": "out-of-process",
-          "text": "Runs as a privileged container next to your application, on Linux only, sharing its PID namespace. Not a code change: a deployment change."
+          "text": "Runs as a privileged container next to your application, on Linux only, sharing its PID namespace. You change the deployment, not the code."
         },
         {
           "kind": "duplicate-spans",

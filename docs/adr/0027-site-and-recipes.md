@@ -1,4 +1,4 @@
-# ADR-0027: A site that answers first, and recipes people and agents can apply
+# ADR-0027: Site layout, score ring and recipes for people and agents
 
 - Status: accepted
 - Date: 2026-12-10
@@ -16,10 +16,11 @@ SDK, and how good will it be?" has to add numbers up by eye, and the one answer 
 
 Two more readers are coming:
 
-- **People** who want the answer at a glance, then the steps to get it, then (rarely) the proof.
+- **People** who want the answer quickly and then the steps to get there. Few of them will look
+  at the proof.
 - **Coding agents** in other repositories that read a project's `package.json` or
   `requirements.txt`, look each SDK up here, and apply what we measured to instrument the code.
-  They need data, not pages: stable, versioned, and precise enough to apply without guessing.
+  They need data rather than pages, stable and versioned, and precise enough to apply as it is.
 
 What we measured is more than a score. The catalogue and the manifests already hold, per layer,
 the packages and exact versions (the locks, hashed in every manifest), the configuration, how the
@@ -44,13 +45,13 @@ Numbers today (rubric 1, three scenarios, capability passes summed):
 
 ### 1. Pages: the thing first, then how to get there, then the details
 
-The site leads with what a reader came for: **the thing they want to instrument and how far
-they can get with it**. Everything else (which setup, its caveats, the comparison, the proof)
-is one step further in.
+The site leads with what a reader came for: the SDK or framework they want to instrument and how
+far they can get with it. Which setup to use, its caveats, the comparison and the proof are one
+step further in.
 
 | Level | Page | Question | Shows |
 | --- | --- | --- | --- |
-| 1 | `index.html` | How far can I trace my SDK? | The question as the heading, one sentence, then a strip of five steps that explains the measurement (your SDK; a sealed sandbox with a scripted model; its telemetry; checked against the GenAI semantic conventions; the ring, out of the box and with the best setup). Then one bar with a full-width search box and the runtime filter, the ring's legend once, and one card per subject in a grid, sorted by name then runtime: the SDK or framework's name, its runtime and kind ("Provider SDK", "Framework") with a glyph each, and the score ring with one number. Nothing else on a card: no setup name, no flags, no "out of the box" text. |
+| 1 | `index.html` | How far can I trace my SDK? | The question as the heading, one sentence, then one illustration from the visitor's side, before and after: your AI app out of the box, its traces, metrics and logs not sent and its ring nearly empty; the prompt you give your coding agent, word for word, with a "Copy prompt" button (see **The prompt** below); the same app sending traces, metrics and logs, its ring filled. One caption line under it says the reader can also find their SDK below and follow its recipe. Then one bar with a full-width search box and the runtime filter, the ring's legend once, and one card per subject in a grid, sorted by name then runtime: the SDK or framework's name, its runtime and kind ("Provider SDK", "Framework") with a glyph each, and the score ring with one number. Nothing else on a card: no setup name, no flags, no "out of the box" text. |
 | 2 | `subjects/<id>/` | How do I get there? | Top: the same thing (name, runtime, package and version) and the ring, large, with a link "How to get there". Then the recipe for the verdict's setup: one sentence ("Out of the box you get 72. With eBPF instrumentation (OBI) you get to 89."), the steps (install, configure, setup file, start, and for OBI the sidecar), caveats inside the step they concern (pre-release next to install; Linux and privileges next to the sidecar). Then what you get and the gaps. Then the details, collapsed: the best in-process setup when the winner runs outside the process, every setup compared, check by check, where the numbers come from. |
 | 3 | `subjects/<id>/layers.html` | How do the setups compare? | Checks (rows, by area) by setups (columns), summed over scenarios ("3/3"), symbol and word per cell. |
 | 4 | `subjects/<id>/<layer>.html` | What exactly happened? | Today's matrix (checks by scenario, both axes), packages, configuration, per-check detail: expected, observed. |
@@ -58,39 +59,71 @@ is one step further in.
 
 **Scale.** The start page is built for 50 to 200 subjects: cards wrap in a responsive grid, the
 runtime filter is radio buttons styled as chips and filters with CSS alone (`:has()`), and the
-search box filters by name, runtime and package name. Search is the one script on the site (ADR-0014, amended 2026-12-10):
-inline, about ten lines, no data of its own (it reads the cards' `data-find` attributes, which
-are escaped like everything else), and the page works without it (the box is hidden until the
-script runs; the filter and the full grid remain). This amends ADR-0014's "no JavaScript" for
-this one progressive enhancement; nothing else on any page runs code. The site lists measured
-subjects only: no placeholders, no roadmap. A subject is one card; the
-same SDK in two runtimes is two adjacent cards (sorting by name groups them), so a reader who
+search box filters by name, runtime and package name. Search is one of two scripts on the
+site, both on the start page (ADR-0014, amended 2026-12-10): inline, about ten lines, no data of
+its own (it reads the cards' `data-find` attributes, which are escaped like everything else),
+and the page works without it (the box is hidden until the script runs; the filter and the full
+grid remain). The other is the prompt's copy button. This amends ADR-0014's "no JavaScript" for
+these two progressive enhancements; nothing else on any page runs code. The site lists only
+measured subjects, with no placeholders and no roadmap. A subject is one card; the same SDK in
+two runtimes is two adjacent cards (sorting by name groups them), so a reader who
 filters to their runtime sees only their cards.
 
 **Layout.** One content container on every page: at most 75rem (1200px) wide, centred, with
-responsive side padding (`clamp(1rem, 4vw, 2.5rem)`). The header, the intro, the explainer
-strip, the search bar, the grid, the subject page's top, steps, what you get and details all
-share its left and right edges. Running prose keeps a readable measure (about 44rem) but starts
+responsive side padding (`clamp(1rem, 4vw, 2.5rem)`). The header, the intro, the
+illustration, the search bar, the grid, and the subject page's top, steps, "what you get" and
+details all share its left and right edges. Running prose keeps a readable measure (about 44rem) but starts
 at the same left edge. The grid fills columns automatically (cards at least about 16.5rem), so
-it shows four columns at 1440px, three at 1024px and one at 390px. The explainer strip is five
-tiles in a row on wide screens, two per row below 60rem and a list with the icon on the left
-on phones.
+it shows four columns at 1440px, three at 1024px and one at 390px.
+
+The illustration is HTML, CSS and inline icons, with no image: three panels in a row on wide
+screens, stacked with downward arrows below 52rem. It plays once: the prompt appears, then the
+signals light up and the ring fills, and after that the signal lines pulse slowly. Under
+`prefers-reduced-motion` it shows the end state without motion. Below the grid, a "How we
+measure" band (the header's "How it works" links to it) has five numbered steps: your SDK, the
+sealed sandbox with a scripted model, its telemetry, the check against the GenAI semantic
+conventions, and the ring. The start page starts with what a visitor can do; how we measure
+comes after.
+
+**Rhythm.** The page uses three surfaces so it does not read as one run of grey cards. The
+before-and-after illustration sits in a hero panel that stays dark in both schemes (it has its
+own dark tokens, with AA contrast inside). An accent glow and an accent hairline set it apart. It
+has a heading ("One prompt to instrument your app") and a tag chip on each panel. The "before"
+app is dim, with dashed signal lines; the "after" app glows and its lines are lit in the accent.
+The prompt sits in a terminal-style box with an accent "Copy prompt" button. The grid of cards
+sits on the page background. "How we measure" is a full-bleed band in a second background
+colour; its five steps are numbered in accent circles joined by a line, horizontal on wide
+screens and vertical on phones.
+
+**The prompt.** The illustration's middle panel shows the real prompt a visitor gives their
+coding agent, one line, as other tools do:
+
+> Instrument this repo's AI calls with OpenTelemetry by following `<base>/instrument.md`
+
+The instructions live in `instrument.md` (section 4), not in the prompt. The origin is never
+hard-coded: the build fills `<base>` from the site's configured base URL, the same value it uses
+for `llms.txt` and the API links; the mock-up uses the placeholder `https://canitrace.example`.
+The prompt is a selectable `<pre>` (one click selects it all) without JavaScript; the "Copy
+prompt" button is hidden until the copy script runs and the browser offers
+`navigator.clipboard`, then writes the prompt's text and says "Copied" for a moment, announced
+politely to screen readers.
 
 **Icons.** Inline SVG, 24px grid, 2px round strokes in `currentColor`, hidden from assistive
 technology (the text next to each icon says the same): a glyph per runtime (braces for Python,
 a prompt for Node.js) and per kind (a plug for a provider SDK, layers for a framework), one per
 area of what you get (spans, call attributes, token usage, errors, metrics, message content,
 each in its own muted colour as well as named), one per recipe step (install, configure, setup
-file, start, sidecar) and the explainer's five. The paths are Lucide's (ISC licence; the
-licence text ships with the site where the paths are inlined, and the "spans" glyph is drawn in
-the same style). Never a language's, project's or vendor's logo.
+file, start, sidecar), the ones in the start page's illustration (app, signals, terminal, agent)
+and the five in "How we measure". The paths are Lucide's (ISC licence; the licence text ships
+with the site where the paths are inlined, and the "spans" glyph is drawn in the same style). We
+use no language, project or vendor logos.
 
-**Look.** Calm, dark by default with a light scheme for `prefers-color-scheme: light`: a warm
-near-black background with a soft radial light, raised cards with a hairline ring, one warm
-accent used only for what the page is about (the gain on the ring, the score in the lead
-sentence), pale chips, a tight-tracked grotesque for headings and a monospace for labels, code
-and versions, generous spacing, one entrance (fade up from a little below, out of a slight blur,
-staggered, none under `prefers-reduced-motion`). Tokens are generic (`--bg`, `--surface`,
+**Look.** Dark by default, with a light scheme for `prefers-color-scheme: light`. The background
+is a warm near-black with a soft radial light; cards are raised with a hairline ring. One warm
+accent marks what the page is about (the gain on the ring, the score in the lead sentence).
+Chips are pale. Headings use a tight-tracked grotesque, and labels, code and versions use a
+monospace. Elements enter once, fading up from a little below out of a slight blur, staggered;
+nothing moves under `prefers-reduced-motion`. Tokens are generic (`--bg`, `--surface`,
 `--fg`, `--muted`, `--accent`, `--chip`, `--ring-base`, `--ring-gain`, `--ring-track`). Fonts:
 the mock-up names Radio Canada Big and Geist Mono (both SIL OFL) first in system stacks and
 loads nothing; the real site vendors their `.woff2` files with the OFL text, served from the
@@ -117,7 +150,7 @@ summed over the subject's scenarios, the sum ADR-0020 ranks by.
   passes and 0 only when none does (35 of 36 shows 97, 1 of 36 shows 3).
 - **Out of the box** is L0's score: the SDK as installed, in an application that runs the
   OpenTelemetry SDK with OTLP export, nothing added for this SDK. That is what every layer's
-  driver sets up; the start page's explainer strip says so.
+  driver sets up; the "How we measure" band says so.
 - **Best** is the verdict winner's score (ADR-0020, unchanged).
 - The ring: out of the box as a neutral segment from the top, clockwise; `best − out of the box`
   as the accent segment after it (the gain); the rest as a faint track. A 1.4% gap separates the
@@ -164,7 +197,7 @@ at build time; nothing in it is written by hand.
 | others | every compared layer's counts, rank, the verdict step it lost on, and the checks the winner passes that it does not | the results |
 | provenance | dates (manifests), rubric and semantic conventions (results), result digests, evidence bundles and their release (ADR-0024) | the results |
 
-A recipe includes everything the measurement ran, not a minimum: OBI's recipe is L0's
+A recipe lists everything the measurement ran, not a minimal set: OBI's recipe is L0's
 application setup plus the sidecar, because that is what scored 32 of 36 for anthropic-node.
 
 To make `bootstrap` and `start` data, the catalogue changes (Phase 3):
@@ -185,6 +218,7 @@ To make `bootstrap` and `start` data, the catalogue changes (Phase 3):
 Static files next to the pages, written by the same build, deterministic like them:
 
     llms.txt
+    instrument.md
     api/v1/index.json                 canitrace.recipe-index/1
     api/v1/subjects/<id>.json         canitrace.recipe/1
     api/v1/schemas/recipe.json        copies of the packaged schemas
@@ -214,24 +248,36 @@ optional field is not a new version; anything else is `recipe/2` under `api/v2/`
 keeps writing `v1` for at least one rubric version after. Documents carry no build time (ADR-0014);
 their freshness is the measured dates and the rubric version in them.
 
-**llms.txt** (llmstxt.org format) says what the data is, links the index, schemas and the
-per-subject files, and gives an agent the procedure: read the manifests; normalise; look up; act
-only on `measured` or `assumed`, and report `assumed`; do not add a second SDK where the project
-already starts OpenTelemetry, merge instead; replace `substitute` values; tell the user about
-every caveat, pre-release packages and out-of-process setups first; cite the subject page.
+**llms.txt** (llmstxt.org format) says what the data is and what the numbers mean, and links
+the index, the schemas, the per-subject files and `instrument.md`.
+
+**instrument.md** is the procedure, written for a coding agent and published at the site root,
+where the one-line prompt points. It is versioned with `api/v1/`: it names the fields of format
+version 1, changes with them, and an `api/v2/` gets its own. In short, imperative steps: find the
+AI SDKs and frameworks in the dependency files (resolved versions from the lock); normalise and
+look each up in `api/v1/index.json`; act on `measured`, act on `assumed` and say so (same major,
+same minor below 1.0), ask before anything outside the range, and never invent a recipe for an
+unmeasured package; apply the in-process recipe (exact versions of `pipeline` and `layer`
+packages, `env` with `substitute` values asked for, the bootstrap file at its place, the start
+command adapted to the repo's real entry point), merging into an OpenTelemetry SDK the repo
+already starts instead of adding a second; offer eBPF (OBI) only as an alternative, a privileged
+Linux sidecar and a deployment change; leave message content capture as the recipe sets it and
+send nothing to an endpoint the user has not named; then report what the user gets, the gaps,
+the caveats (pre-release first), measured or assumed, with links to the subject page and its
+evidence.
 
 An MCP server or a skill can come later; it would serve these files, not other data.
 
 ## Alternatives not taken
 
-- **Hand-written recipes.** They would drift from what was measured, which is the one thing the
-  project promises.
+- **Hand-written recipes.** They would drift from what was measured, and the project only
+  publishes what it measured.
 - **A combined score** (capability plus conformance) or a per-scenario average: the gain could go
   negative, and an average weighs scenarios by a choice we do not want to make (ADR-0020).
 - **Colouring the ring by score, red to green.** Colour would encode the value twice and fail
   for red-green colour blindness; the number carries the value.
-- **A table of SDKs by language on the start page.** Readable at 8 subjects, unmanageable at 50 to
-  200 and mostly empty cells; cards with search and a runtime filter scale.
+- **A table of SDKs by language on the start page.** It is readable at 8 subjects but not at 50
+  to 200, and most cells would be empty. Cards with search and a runtime filter scale.
 - **The recommended setup, flags and "N out of the box" on each card.** They push the answer to
   "how far can I get" out of view; they live on the subject page, next to the step they concern.
 - **Dropping OBI from the verdict.** It changes ADR-0020 for a constraint (Linux, privileges) the
@@ -241,18 +287,18 @@ An MCP server or a skill can come later; it would serve these files, not other d
 - **Ranges from each instrumentation's declared support.** The locks do not carry it, and it is
   a claim about versions we did not run.
 - **Client-side rendering from the JSON.** The pages stay static and complete without scripts;
-  only search is enhanced.
+  only search and the copy button use them.
 
 ## Consequences
 
-- The start page answers "how far" for every subject at a glance and grows to hundreds of cards
-  with search and a filter.
+- The start page shows how far each subject gets, and search and the filter keep it usable with
+  hundreds of cards.
 - The site reads the catalogue as well as the results; a catalogue that no longer matches the
   committed results fails the build, as a broken result does today.
 - Drivers lose their own SDK setup; every subject is measured again once (Phase 3), and the
   golden pages and outcomes are regenerated in the same reviewed change.
-- Agents get exact, verified pins and setup files, and an explicit word when we are guessing
-  about their version.
+- Agents get exact, verified pins and setup files, and are told when a version match is assumed
+  rather than measured.
 - `family`, `lookup.hint` and `lookup.also` are judgement, kept small and reviewed in the
   catalogue; everything else in a recipe is computed.
 - URLs change (`subjects/<id>.html` becomes `subjects/<id>/`); the site is private, so nothing
@@ -268,15 +314,15 @@ Small pull requests, each with its tests and golden pages.
    Phase 3, the driver's setup without the export checks.
 2. **Levels 1 to 4 without recipes.** `family` in the catalogue; the score module (percent,
    gain, edge cases, unit tests for every row of the table above); design tokens, vendored OFL
-   fonts; start page with explainer strip, cards, filter and search; subject page with the ring, verdict, details
-   and links; layers page; per-layer pages carrying today's matrices and provenance.
+   fonts; start page with the before-and-after illustration, cards, filter, search and "How we
+   measure"; subject page with the ring, verdict, details and links; layers page; per-layer pages carrying today's matrices and provenance.
 3. **Setup as data.** `start` and `bootstrap` per layer, the shared launcher, drivers checking the
    installed pipeline, the new manifest fields, OBI's harness-only keys listed in
    `runner/obi.py`. Measure every subject again; results in their own pull request.
 4. **Recipes on pages.** `canitrace.site.recipe` builds `canitrace.recipe/1` from catalogue,
    locks and results, validated against the schema; level 2 renders it.
-5. **Files for agents.** `api/v1/`, schema copies, `llms.txt`, lookup (`lookup.hint`,
-   `lookup.also`); tests for normalisation, ranges and `fit`, determinism, and that every link in
+5. **Files for agents.** `api/v1/`, schema copies, `llms.txt`, `instrument.md`, lookup
+   (`lookup.hint`, `lookup.also`); tests for normalisation, ranges and `fit`, determinism, and that every link in
    the JSON resolves inside the site.
 6. **Later**: an MCP server or skill reading those files.
 
@@ -291,6 +337,6 @@ Small pull requests, each with its tests and golden pages.
    and reviewed.
 4. **The ring's centre** shows a percent; the counts ("32 of 36") are in its tooltip and on the
    subject page.
-5. **One script**, search on the start page, as a progressive enhancement (section 1; ADR-0014
-   amended).
+5. **Two scripts**, search and copy-the-prompt, both on the start page, as progressive
+   enhancements (section 1; ADR-0014 amended).
 6. **Measured subjects only.** No "not measured yet" cards and no roadmap on the site.
