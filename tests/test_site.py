@@ -182,6 +182,7 @@ def test_verdicts_of_the_committed_results() -> None:
         "anthropic-node": ("OBI", "capability", "L0", False),
         "anthropic-python": ("L3", "capability", "OBI", True),
         "azure-openai-python": ("L3", "capability", "L0", True),
+        "bedrock-node": ("L3", "preference", "L3-auto", False),
         "bedrock-python": ("L3", "conformance", "L3-auto", True),
         "gemini-python": ("OBI", "capability", "L0", False),
         "langchain-python": ("L3", "preference", "OBI", True),

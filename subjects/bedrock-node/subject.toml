@@ -1,0 +1,152 @@
+# The AWS SDK for JavaScript v3 on Node.js (ADR-0013, ADR-0026) calling Amazon Bedrock Runtime's
+# Converse API, which the mock speaks for it (ADR-0022), with the same call as bedrock-python.
+#
+# Each layer is an npm project: <layer>/package.json pins the subject, the application's
+# OpenTelemetry pipeline and the layer's packages exactly; <layer>/package-lock.json is npm's
+# lock (lockfile version 3, every package with its sha512 integrity hash), installed with
+# `npm ci --ignore-scripts`. Regenerate them from the repository root, L0 first, since the other
+# layers start from L0's lock and only add to it:
+#
+#   uv run python -m tools.refresh_locks --subject bedrock-node
+#
+# which runs, in the pinned Node.js image, `npm install --package-lock-only --ignore-scripts
+# --no-audit --no-fund --lockfile-version=3` in L0 with its lock removed, then in every other
+# layer with L0's new lock copied in. Update the versions below, which a test keeps equal to the
+# locks.
+#
+# The application's pipeline, in every layer and no layer's packages, as for anthropic-node:
+# @opentelemetry/sdk-node 0.302.0 (NodeSDK) with the OTLP/HTTP protobuf exporters 0.302.0 for
+# traces, metrics and logs, @opentelemetry/sdk-metrics and sdk-logs 3.1.2 and
+# @opentelemetry/api 1.10.0, the newest releases on 2026-12-10.
+#
+# Every layer also depends on @smithy/node-http-handler 4.14.2, the release the SDK itself pulls
+# in, for the driver's HTTP/1.1 request handler: Bedrock Runtime's client defaults to its HTTP/2
+# handler (NodeHttp2Handler, in the client's runtime configuration), which opens HTTP/2 without
+# TLS on the mock's http endpoint, and the mock speaks HTTP/1.1 (ADR-0026's 2026-12-10
+# amendment). Nothing above the handler changes.
+#
+# Layers, researched 2026-12-10 (ADR-0013: chosen by dated research, never from memory):
+# - native: @aws-sdk/client-bedrock-runtime 3.1188.0 (2026-12-09) has no OpenTelemetry support
+#   and no telemetry option. Neither it nor its runtime (@aws-sdk/core, @smithy/core 3.42.0)
+#   depends on @opentelemetry/api or calls a tracer; AWS publishes no OpenTelemetry package for
+#   the SDK. Its only diagnostic output is a `logger` the application passes to the client in
+#   code; no environment variable turns anything on. Hence L0 only, which emits nothing, as for
+#   bedrock-python. The SDK reads its region from AWS_REGION only (@smithy/core's
+#   config submodule, REGION_ENV_NAME) and a per-service endpoint from
+#   AWS_ENDPOINT_URL_BEDROCK_RUNTIME (its endpoints submodule), so the sandbox wiring sets both.
+#   https://www.npmjs.com/package/@aws-sdk/client-bedrock-runtime/v/3.1188.0
+#   https://github.com/aws/aws-sdk-js-v3 (clients/client-bedrock-runtime)
+# - vendor first-class: none measured. AWS Distro for OpenTelemetry JavaScript,
+#   @aws/aws-distro-opentelemetry-node-autoinstrumentation 0.15.0 (2026-11-21), is maintained but
+#   is a distribution of the OpenTelemetry project's packages: its Bedrock GenAI telemetry is
+#   @opentelemetry/instrumentation-aws-sdk, which it pins exactly at 0.74.0 (L3 measures 0.81.1),
+#   with @opentelemetry/auto-instrumentations-node 0.77.0, @opentelemetry/sdk-node 0.219.0 and
+#   @opentelemetry/api 1.9.1, all below L0's pipeline. Its own patch of the Bedrock Runtime
+#   extension adds InvokeModel attributes for one model family (AI21 Jamba); its other Bedrock
+#   extensions are for the control plane, Agents and AgentCore; nothing for Converse
+#   (build/src/patches/instrumentation-patch.js in the 0.15.0 tarball). As for bedrock-python
+#   (ADR-0022) it is not an instrumentation package of AWS's own (L2): measuring it would measure
+#   the project's extension again, seven minor releases behind.
+#   https://www.npmjs.com/package/@aws/aws-distro-opentelemetry-node-autoinstrumentation/v/0.15.0
+#   https://github.com/aws-observability/aws-otel-js-instrumentation
+# - OpenTelemetry community: @opentelemetry/instrumentation-aws-sdk 0.81.1 (2026-12-03, from
+#   opentelemetry-js-contrib) instruments every AWS SDK v3 client (`@aws-sdk/client-*` >=3.0.0
+#   <4, its README) by wrapping the Smithy client's `send` and middleware stack. Its Bedrock
+#   Runtime extension (src/services/bedrock-runtime.ts) covers Converse, ConverseStream,
+#   InvokeModel and InvokeModelWithResponseStream: a CLIENT span `chat <modelId>` with
+#   gen_ai.system "aws.bedrock" (the attribute semconv replaced in 1.37.0 with
+#   gen_ai.provider.name), operation, request model and parameters, finish reasons as Bedrock's
+#   stopReason, input and output tokens (Bedrock's inputTokens, no cached tokens), and the
+#   gen_ai.client.token.usage and gen_ai.client.operation.duration histograms; no content, no
+#   events, no semconv opt-in. On an error it sets the span's status and records the exception,
+#   with no error.type. It is the project's only Bedrock instrumentation for Node.js, and it is
+#   part of the zero-code bundle. L3 registers it alone with NodeSDK, as its README shows, with
+#   default options.
+#   https://www.npmjs.com/package/@opentelemetry/instrumentation-aws-sdk/v/0.81.1
+#   https://github.com/open-telemetry/opentelemetry-js-contrib (packages/instrumentation-aws-sdk)
+# - Not measured: third-party instrumentation (L4). @arizeai/openinference-instrumentation-bedrock
+#   0.5.15 (2026-12-09) covers Converse with OpenInference attributes, not GenAI semconv;
+#   Traceloop's @traceloop/instrumentation-bedrock 0.27.0 (2026-06-01, no release since) covers
+#   InvokeModel only.
+#
+# L3-auto, researched 2026-12-10 (ADR-0019, ADR-0026): the OpenTelemetry project's zero-code
+# bundle for Node.js, @opentelemetry/auto-instrumentations-node 0.84.1 (2026-12-03), installed as
+# its documentation shows and preloaded with `node --import
+# @opentelemetry/auto-instrumentations-node/register`, configured by OTEL_* variables only. Its
+# instrumentations include aws-sdk (^0.81.1, so the release L3 measures) and http, which the SDK's
+# Node.js request handler uses.
+#   https://www.npmjs.com/package/@opentelemetry/auto-instrumentations-node/v/0.84.1
+#   https://opentelemetry.io/docs/zero-code/js/
+#
+# OBI, researched 2026-12-10 (ADR-0021, ADR-0022, ADR-0026): OpenTelemetry eBPF Instrumentation
+# v1.0.0 as a privileged sidecar next to the unchanged L0 image, instrumenting the node
+# executable. As for bedrock-python it is expected to see only HTTP: it recognises Bedrock by the
+# X-Amzn-Bedrock-Input-Token-Count response header (InvokeModel's) or a
+# bedrock-runtime.*.amazonaws.com host, neither of which a Converse call to the mock has.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+
+schema = "canitrace.subject/1"
+id = "bedrock-node"
+title = "Amazon Bedrock via the AWS SDK for JavaScript v3 on Node.js"
+language = "javascript"
+package = { ecosystem = "npm", name = "@aws-sdk/client-bedrock-runtime", version = "3.1188.0" }
+runtime = { name = "node", image = "node" }
+lock_format = "npm-package-lock"
+api = "aws.bedrock.converse"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+
+[[not_applicable]]
+check = "call.response_id"
+reason = "Bedrock's Converse response has no response id (only the request id of every AWS call), so no telemetry can carry one."
+
+[[not_applicable]]
+check = "call.response_model"
+reason = "Bedrock's Converse response does not name the model that answered, so no telemetry can carry it."
+
+[layers.L0]
+description = """\
+The AWS SDK for JavaScript with default settings. It has no telemetry of its own. The driver \
+starts the OpenTelemetry SDK for Node.js with OTLP export, as an application would, so anything \
+the AWS SDK emitted through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/package-lock.json"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's AWS SDK instrumentation, whose Bedrock Runtime extension \
+covers Converse, registered with the OpenTelemetry SDK as its README shows, with the ESM loader \
+hook and default options."""
+packages = [
+  { ecosystem = "npm", name = "@opentelemetry/instrumentation-aws-sdk", version = "0.81.1" },
+]
+config = {}
+lock = "L3/package-lock.json"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle for Node.js exactly as shipped: L0 plus \
+@opentelemetry/auto-instrumentations-node, preloaded with node --import, exporting OTLP/HTTP. \
+Its AWS SDK instrumentation is L3's release, next to the bundle's HTTP and runtime \
+instrumentations."""
+packages = [
+  { ecosystem = "npm", name = "@opentelemetry/auto-instrumentations-node", version = "0.84.1" },
+]
+lock = "L3-auto/package-lock.json"
+
+# The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the
+# bundle's default protocol, and everything else is the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+The AWS SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation \
+(OBI) runs in a privileged sidecar and instruments the node process from outside with eBPF, with \
+HTTP payload extraction for OpenAI, Anthropic and Bedrock on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/package-lock.json"

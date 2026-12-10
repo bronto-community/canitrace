@@ -56,6 +56,7 @@ RESERVED_ENV = frozenset(
         "AWS_ACCESS_KEY_ID",
         "AWS_DEFAULT_REGION",
         "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_REGION",
         "AWS_SECRET_ACCESS_KEY",
         "AZURE_OPENAI_AD_TOKEN",
         "AZURE_OPENAI_API_KEY",
@@ -257,8 +258,10 @@ def _provider_wiring(api: str) -> list[tuple[str, str]]:
     The OpenAI SDK appends paths to a base URL ending in /v1, the Anthropic SDK to the bare host.
     The AWS SDKs read a per-service endpoint (``AWS_ENDPOINT_URL_<SERVICE>``), credentials and a
     region from the environment; they sign every request (SigV4), which the mock does not check
-    (ADR-0022). The Google GenAI SDK reads the Gemini API's base URL from GOOGLE_GEMINI_BASE_URL
-    and appends ``/v1/models/...``, and its key from GEMINI_API_KEY (ADR-0023). GOOGLE_API_KEY,
+    (ADR-0022). boto3 reads the region from AWS_DEFAULT_REGION, the JavaScript SDK only from
+    AWS_REGION, so both are set to the same region (ADR-0026's 2026-12-10 amendment). The Google
+    GenAI SDK reads the Gemini API's base URL from GOOGLE_GEMINI_BASE_URL and appends
+    ``/v1/models/...``, and its key from GEMINI_API_KEY (ADR-0023). GOOGLE_API_KEY,
     which the SDK prefers, the API version and the switch to Vertex AI are reserved, so that no
     layer can point the SDK elsewhere. An Azure OpenAI driver builds its OpenAI client from the
     resource endpoint and key, AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_API_KEY, as Microsoft's
@@ -280,6 +283,7 @@ def _provider_wiring(api: str) -> list[tuple[str, str]]:
             ("AWS_ACCESS_KEY_ID", DUMMY_AWS_ACCESS_KEY_ID),
             ("AWS_DEFAULT_REGION", AWS_REGION),
             ("AWS_ENDPOINT_URL_BEDROCK_RUNTIME", f"http://mock:{MOCK_PORT}"),
+            ("AWS_REGION", AWS_REGION),
             ("AWS_SECRET_ACCESS_KEY", DUMMY_AWS_SECRET_ACCESS_KEY),
         ]
     if api == "anthropic.messages":

@@ -1,7 +1,7 @@
 # ADR-0026: Node.js as a subject runtime, and anthropic-node
 
 - Status: accepted
-- Date: 2026-12-09
+- Date: 2026-12-09, amended 2026-12-10 (bedrock-node)
 - Amends: ADR-0012 (Images), ADR-0013 (The catalogue, Locks), ADR-0017 (image pins),
   ADR-0019 (Python: bootstrap, locked), ADR-0021 (OBI's configuration, the gate)
 
@@ -214,3 +214,95 @@ the scored checks, summed over the three scenarios:
   duplicate `traceparent` a user of the bundle gets by default.
 - `--experimental-loader` prints an ExperimentalWarning on Node.js 26 that suggests
   `module.register()`; when esm-support.md moves, L3 and L3-auto follow it.
+
+## Amendment, 2026-12-10: bedrock-node
+
+The second Node.js subject is `bedrock-node`: the AWS SDK for JavaScript v3,
+`@aws-sdk/client-bedrock-runtime` 3.1188.0 (2026-12-09), calling Bedrock Runtime's Converse API
+against the Converse mock of bedrock-python (ADR-0022), unchanged, with bedrock-python's call:
+one non-streamed `ConverseCommand` for `amazon.nova-micro-v1:0`, `maxTokens` 64, retries off
+(`maxAttempts: 1`), `ThrottlingException` expected for chat.error, the same facts printed. Its
+`not_applicable` checks are bedrock-python's (no response id or model in Converse). Research
+dated 2026-12-10, sources in `subjects/bedrock-node/subject.toml`.
+
+### Two differences from boto3 the harness has to meet
+
+- **The region.** The JavaScript SDK reads its region from `AWS_REGION` only
+  (`@smithy/core`'s config submodule); boto3 reads `AWS_DEFAULT_REGION`. Without a region the
+  SDK falls back to the instance metadata service, which the sandbox cannot reach. The Bedrock
+  wiring (`runner.plan._provider_wiring`) now sets both to `us-east-1`, and `AWS_REGION` is
+  reserved. The run environment is not part of a manifest or result, and boto3 is given the same
+  region it had, so bedrock-python's results stand. The endpoint (`AWS_ENDPOINT_URL_BEDROCK_RUNTIME`,
+  the SDK's per-service variable) and the dummy credentials were already read by both SDKs.
+- **HTTP/2.** Bedrock Runtime's client defaults to the SDK's HTTP/2 handler (`NodeHttp2Handler`
+  in its runtime configuration; the STS client, for one, defaults to HTTP/1.1): on the real API's
+  https endpoint it negotiates HTTP/2 through TLS; on the mock's plain http endpoint it opens
+  HTTP/2 without TLS (prior knowledge), which the mock, an HTTP/1.1 server, cannot answer
+  (`ERR_HTTP2_ERROR`). Teaching every mock h2c would change the mocks for one client, so the
+  driver gives the client the SDK's HTTP/1.1 handler instead (`NodeHttpHandler` from
+  `@smithy/node-http-handler` 4.14.2, the version the SDK pulls in, now a direct dependency of
+  every layer), as the SDK's documentation configures a handler. The SDK's middleware, and so
+  everything the AWS SDK instrumentation sees, is the same with either handler; what differs is
+  below it: L3-auto's HTTP instrumentation patches `http`, not `http2`, so its HTTP span exists
+  here and would not against the real API, and OBI sees HTTP/1.1 where the real call is HTTP/2
+  in TLS. Both are said with the results.
+
+### Layers of bedrock-node
+
+- **L0**: the SDK as is, `NodeSDK` started by the driver. It has no telemetry: it does not depend
+  on `@opentelemetry/api`, and its only diagnostic output is a `logger` passed in code.
+- **No L1**: no telemetry option, as for boto3.
+- **No L2**: AWS Distro for OpenTelemetry JavaScript
+  (`@aws/aws-distro-opentelemetry-node-autoinstrumentation` 0.15.0, 2026-11-21, maintained) is,
+  like its Python sibling (ADR-0022), a distribution of the OpenTelemetry project's packages. It
+  pins `@opentelemetry/instrumentation-aws-sdk` 0.74.0 (L3 measures 0.81.1),
+  `auto-instrumentations-node` 0.77.0, `sdk-node` 0.219.0 and `@opentelemetry/api` 1.9.1, all
+  below L0's pipeline. Its only change to the Bedrock Runtime extension adds InvokeModel
+  attributes for AI21 Jamba models; its other Bedrock extensions are for the control plane,
+  Agents and AgentCore. Nothing for Converse, so not an instrumentation of AWS's own.
+- **L3**: `@opentelemetry/instrumentation-aws-sdk` 0.81.1, the OpenTelemetry project's only
+  Bedrock instrumentation for Node.js: its Bedrock Runtime extension covers Converse,
+  ConverseStream, InvokeModel and InvokeModelWithResponseStream. Registered alone with `NodeSDK`
+  as its README shows, default options, the driver started with the ESM loader hook as for
+  anthropic-node. The driver checks that it is enabled and has wrapped the client's `send`.
+  Python has two project packages for Bedrock and measures one per layer (ADR-0022); Node.js has
+  one, which the zero-code bundle includes at the same release, so L3 and L3-auto differ only
+  by what the bundle adds around it.
+- **L3-auto**: `@opentelemetry/auto-instrumentations-node` 0.84.1, started as for
+  anthropic-node, `OTEL_SERVICE_NAME` only.
+- **OBI**: L0 with OBI next to it. As for bedrock-python, OBI v1.0.0 recognises Bedrock by an
+  InvokeModel header or an AWS host, neither of which a Converse call to the mock has.
+- **Not measured** (L4, third-party): `@arizeai/openinference-instrumentation-bedrock` 0.5.15
+  (OpenInference attributes, not GenAI semconv) and `@traceloop/instrumentation-bedrock` 0.27.0
+  (2026-06-01, nothing since, InvokeModel only).
+
+### Results of a try run on 2026-12-10
+
+Docker Desktop, the docker tests' two repeats per scenario (golden
+`tests/fixtures/golden/measure/bedrock-node.json`) and a one-repeat trial of every layer and
+scenario with the same outcomes; capability and conformance passes out of the scored checks
+(two checks per success not applicable), summed over the three scenarios:
+
+- L0 and OBI: 0 of 32 and 0 of 29, as bedrock-python's. The SDK emits nothing; OBI exports an
+  HTTP client span and recognises no Bedrock call; on chat.error its `error.type` is on that
+  non-call span, so the check fails.
+- L3: 27 of 32 and 18 of 29. One CLIENT span `chat amazon.nova-micro-v1:0` with operation,
+  request model, finish reason (`end_turn`), token counts and both metrics. Capability misses
+  chat.cached's input tokens (Bedrock's `inputTokens`, 30, without the 1280 cached ones, on the
+  span and the token-usage metric) and its cache-read tokens (not reported at all), and
+  chat.error's `error.type` and operation-duration metric (the error path sets the span's status
+  and records the exception, nothing else). Conformance also fails the provider (`gen_ai.system`,
+  on spans and metrics) and so both metrics on every success. bedrock-python's L3-auto, the
+  botocore extension, scores 30 of 32 and 20 of 29: it reports cache reads, an `error.type` and
+  the error's duration.
+- L3-auto: the same 27 of 32 and 18 of 29, the same Converse span from the same release, except
+  that chat.error's `error.type` now fails instead of missing: the HTTP instrumentation's span for
+  the 429 carries `error.type`, and that is not the call span. The bundle adds HTTP client spans,
+  a `tcp.connect` span, `http.client.request.duration` and Node.js runtime metrics. Under the ESM
+  loader hook each request has **two nested HTTP CLIENT spans** (`POST`, the same URL): the
+  `http` module is patched twice, once through the loader hook and once through `require`. A
+  probe in the same image without the loader flag has one; nothing in this subject is an ES
+  module the hook is needed for (the SDK loads as CommonJS), but the start is esm-support.md's
+  for an ES module application, as for anthropic-node, so L3-auto keeps it. Against the real API
+  the default HTTP/2 handler would bypass the HTTP instrumentation, so neither HTTP span would
+  exist there (above).

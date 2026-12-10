@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
   anthropic-python; bedrock-python) and 2026-12-09 (gemini-python, azure-openai-python,
-  anthropic-node and the Node.js runtime)
+  anthropic-node and the Node.js runtime) and 2026-12-10 (bedrock-node)
 
 ## Context
 
@@ -380,3 +380,9 @@ Python, it now says "the runtime's":
   `@opentelemetry/instrumentation-anthropic` 0.3.1 as released, which declines the SDK (L3, the
   SDK's tracing left on), `@opentelemetry/auto-instrumentations-node` 0.84.1 (L3-auto) and OBI.
   ADR-0026 has the reasoning and the sources.
+- For bedrock-node the research is dated 2026-12-10: `@aws-sdk/client-bedrock-runtime` 3.1188.0
+  calling Converse, as bedrock-python. No telemetry and no option (L0, no L1); AWS Distro for
+  OpenTelemetry JavaScript is a distribution of the project's packages (no L2);
+  `@opentelemetry/instrumentation-aws-sdk` 0.81.1 with its Bedrock Runtime extension (L3),
+  `@opentelemetry/auto-instrumentations-node` 0.84.1 (L3-auto) and OBI. ADR-0026's 2026-12-10
+  amendment has the reasoning and the sources.

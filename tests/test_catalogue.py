@@ -42,6 +42,7 @@ def test_catalogue_lists_its_subjects() -> None:
         "anthropic-node",
         "anthropic-python",
         "azure-openai-python",
+        "bedrock-node",
         "bedrock-python",
         "gemini-python",
         "langchain-python",

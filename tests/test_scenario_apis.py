@@ -184,7 +184,7 @@ def test_bedrock_wiring() -> None:
     env = dict(subject_env(make_spec(scenario_api=BEDROCK)))
     assert env["AWS_ENDPOINT_URL_BEDROCK_RUNTIME"] == "http://mock:8080"
     assert env["AWS_ACCESS_KEY_ID"] == DUMMY_AWS_ACCESS_KEY_ID
-    assert env["AWS_DEFAULT_REGION"] == AWS_REGION == "us-east-1"
+    assert env["AWS_DEFAULT_REGION"] == env["AWS_REGION"] == AWS_REGION == "us-east-1"
     assert "AWS_SECRET_ACCESS_KEY" in env
     assert not {"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"} & set(env)
     assert env["CANITRACE_REQUEST_MODEL"] == "amazon.nova-micro-v1:0"
@@ -192,6 +192,7 @@ def test_bedrock_wiring() -> None:
         "AWS_ACCESS_KEY_ID",
         "AWS_DEFAULT_REGION",
         "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+        "AWS_REGION",
         "AWS_SECRET_ACCESS_KEY",
     }
     assert wiring <= RESERVED_ENV
