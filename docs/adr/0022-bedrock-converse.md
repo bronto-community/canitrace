@@ -1,7 +1,8 @@
 # ADR-0022: Amazon Bedrock through boto3, the Converse mock and values an API does not report
 
 - Status: accepted
-- Date: 2026-12-08
+- Date: 2026-12-08, amended 2026-12-09 (recorded responses) and 2026-12-10 (bedrock-node,
+  AWS_REGION)
 - Amends: ADR-0013 (subjects), ADR-0018 (per-API truth), ADR-0021 (OBI's configuration)
 
 ## Context
@@ -232,3 +233,12 @@ open questions:
 Nothing in the recordings identifies the account: error messages and generated text are
 redacted, header values are not kept. `tests/test_recordings_privacy.py` checks every recording
 for account ids, ARNs and other identifying values.
+
+## Amendment, 2026-12-10: a second Converse subject, and AWS_REGION
+
+`bedrock-node` (ADR-0026's 2026-12-10 amendment) calls the same mock with the AWS SDK for
+JavaScript v3: same model, call, scenarios, truth and `not_applicable` declarations. The mock is
+unchanged. The JavaScript SDK reads the region from `AWS_REGION`, not `AWS_DEFAULT_REGION`, so
+the wiring above now also sets `AWS_REGION=us-east-1` (reserved like the others); boto3 is given
+the region it had, so bedrock-python's results stand. Its client defaults to HTTP/2, which the
+mock does not speak; the driver gives it the SDK's HTTP/1.1 handler, as that amendment explains.
