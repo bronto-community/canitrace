@@ -1,0 +1,41 @@
+# canitrace
+
+> Measured OpenTelemetry GenAI telemetry of AI SDKs and frameworks, and the setup that gets the most out of each. Every number comes from running the SDK against a scripted mock model in a sealed sandbox and scoring what it exported against a versioned rubric. Recipes (packages, environment, setup file, start command) are derived from what ran, never written by hand.
+
+Use this data to instrument a project's AI SDK calls with OpenTelemetry. It answers, per SDK package and version: what telemetry it emits out of the box, which setup to use, exactly how to apply it, and what you will (and will not) get.
+
+## Data
+
+- [Package index](api/v1/index.json): `packages.<ecosystem>.<normalised name>` lists the measured subjects for a dependency. Schema `canitrace.recipe-index/1`.
+- [Subject documents](api/v1/subjects/openai-python.json): one per subject, `api/v1/subjects/<id>.json`, with the score, the verdict, the recipes and every setup compared. Schema `canitrace.recipe/1`.
+- [Schema: recipe](api/v1/schemas/recipe.json) and [schema: index](api/v1/schemas/recipe-index.json): JSON Schema 2020-12.
+- [Human pages](index.html): the same data, one page per subject.
+
+Version 1 of the format lives under `api/v1/`. Optional fields may be added without notice; any other change gets `api/v2/`, and `v1` keeps being published for at least one rubric version.
+
+## How to apply it
+
+1. Read the project's dependency files: `package.json` (ecosystem `npm`, exact names) and `requirements*.txt`, `pyproject.toml`, `uv.lock` or `poetry.lock` (ecosystem `pypi`; normalise names as PEP 503: lower case, runs of `-`, `_`, `.` become `-`). Use the resolved version from the lock when there is one.
+2. Look each dependency up in `api/v1/index.json`. One package can map to several subjects (the `openai` package serves both the OpenAI API and Azure OpenAI): pick by `hint` and by how the code calls it.
+3. Decide the fit. `measured_version` equal to the project's version: apply. Inside `range` (from the measured version up to the next major): apply, and tell the user the result is assumed, not measured. Outside `range`: do not apply without asking.
+4. Fetch the subject document (`href`) and take `recipes[0]` (role `recommended`). If its `runs` is `sidecar` (eBPF instrumentation, Linux, privileged container), it is a deployment change, not a code change: show it to the user and use the `in_process` recipe, if there is one, for the code.
+5. Apply the recipe:
+   - `install.command`: add the `pipeline` and `layer` packages at the exact versions given; do not loosen pins of `pre_release` packages without saying so. `app` packages are what the measured application had; do not install them.
+   - `env`: set every variable. Replace values marked `substitute` (service name) and supply `wiring` (your OTLP endpoint).
+   - `bootstrap`: when `needed`, add the file verbatim at `place`. When not needed, add no setup code.
+   - `start`: change how the process starts, e.g. `opentelemetry-instrument python {entrypoint}` instead of `python {entrypoint}`.
+6. If the project already starts the OpenTelemetry SDK, do not add a second one: keep its pipeline and add only the `layer` packages and settings, and check the recipe's start command does not set up a second SDK.
+7. Tell the user what to expect (`expect.summary`, `expect.gaps`), every item in `caveats` (pre-release packages first), and link the subject page (`links.page`).
+
+## What the numbers mean
+
+- Score: capability checks passing, out of those scored, summed over the subject's scenarios, 0 to 100. Capability means the information is present and correct under any known name; conformance (also given) means under the exact semantic-convention name and type.
+- `score.out_of_box`: the SDK as installed in an application that runs the OpenTelemetry SDK, nothing added for this SDK. `score.recommended`: the verdict's setup. `score.gain`: the difference.
+- Layers: L0 built in, default settings; L1 built in, all options on; L2 the vendor's instrumentation; L3 the OpenTelemetry project's instrumentation; L3-auto the OpenTelemetry zero-code bundle as shipped; OBI eBPF instrumentation in a sidecar.
+- Freshness: every document carries its measured dates and rubric version. There is no build time.
+
+## Limits
+
+- Only what the rubric checks is scored: model calls (spans, attributes, token usage, errors, metrics). Message content, overhead and streaming are not scored in rubric 1.
+- Setups are measured one at a time, not combined.
+- Results come from a mock model that serves the provider's real response shapes; real provider behaviour can differ.

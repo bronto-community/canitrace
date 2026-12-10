@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<!-- Icons: Lucide (lucide.dev), ISC licence. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>canitrace: how far can you trace your AI SDK?</title>
+<style>
+:root{
+--sans:"Radio Canada Big","Avenir Next","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+--mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+--bg:#141411;--bg-glow:#1e1e1a;--surface:#1d1d19;--surface-2:#24241f;--line:#2c2c27;
+--fg:#f7f6f1;--muted:#afa896;--faint:#8c8676;--accent:#f8b93c;--on-accent:#151514;
+--chip:#efece4;--on-chip:#151514;--ring-base:#8c8676;--ring-gain:#f8b93c;--ring-track:#2c2c27;
+--note-bg:#2a2414;--note-line:#6b5420;--shadow:0 0 0 1px var(--line);
+--c-span:#14b8a6;--c-call:#60a5fa;--c-usage:#f8b93c;--c-error:#f87171;--c-metric:#22d3ee;--c-content:#a78bfa;
+--container:75rem;--gutter:clamp(1rem,4vw,2.5rem);--measure:44rem;
+color-scheme:dark}
+@media (prefers-color-scheme:light){:root{
+--bg:#f8f7f3;--bg-glow:#f8f7f3;--surface:#ffffff;--surface-2:#f4f3ef;--line:#e2decc;
+--fg:#151513;--muted:#5b5b59;--faint:#787878;--accent:#b7791f;--on-accent:#ffffff;
+--chip:#f1efe7;--on-chip:#2c2e25;--ring-base:#6b6a63;--ring-gain:#b7791f;--ring-track:#ece9df;
+--note-bg:#fff6d6;--note-line:#e8c873;
+--c-span:#0f766e;--c-call:#2563eb;--c-usage:#b7791f;--c-error:#dc2626;--c-metric:#0e7490;--c-content:#7c3aed;
+--shadow:0 0 0 1.5px #3d37290d,0 2px 4px #3d37290a,0 4px 12px -2px #3d37290f,0 12px 28px -12px #3d372914;
+color-scheme:light}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--fg);font:17px/1.55 var(--sans);letter-spacing:-.005em;
+background:radial-gradient(ellipse 80% 50% at 50% 0%,var(--bg-glow) 0%,var(--bg) 70%) no-repeat;
+-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration-color:var(--faint);text-underline-offset:.2em}
+a:hover{text-decoration-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{max-width:calc(var(--container) + 2*var(--gutter));margin:0 auto;padding:0 var(--gutter)}
+.measure{max-width:var(--measure)}
+.i{width:1.05em;height:1.05em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.17em}
+.tile{display:inline-flex;align-items:center;justify-content:center;width:2.4rem;height:2.4rem;flex:none;border-radius:12px;background:var(--surface-2);color:var(--fg)}
+.tile .i{width:1.25rem;height:1.25rem}
+.ic-span{color:var(--c-span)}.ic-call{color:var(--c-call)}.ic-usage{color:var(--c-usage)}.ic-error{color:var(--c-error)}.ic-metric{color:var(--c-metric)}.ic-content{color:var(--c-content)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:1.4rem 0}
+.brand{font-weight:700;font-size:1.15rem;letter-spacing:-.04em;text-decoration:none}
+.top nav{display:flex;gap:1.5rem;font-size:.95rem;color:var(--muted)}
+.top nav a{text-decoration:none}.top nav a:hover{color:var(--fg)}
+.label{font:500 .75rem/1.2 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.label.accent{color:var(--accent)}
+h1{font-weight:700;letter-spacing:-.045em;line-height:1.02;margin:0}
+h2{font-weight:650;letter-spacing:-.03em;line-height:1.1;font-size:1.9rem;margin:0 0 .6rem}
+h3{font-weight:600;letter-spacing:-.02em;font-size:1.15rem;margin:0 0 .4rem}
+.muted{color:var(--muted)}
+code,pre,kbd{font-family:var(--mono);font-size:.84em}
+:not(pre)>code{background:var(--surface-2);padding:.08rem .35rem;border-radius:6px}
+pre{background:var(--surface);box-shadow:var(--shadow);border-radius:12px;padding:1rem 1.15rem;
+overflow-x:auto;margin:.6rem 0;line-height:1.6}
+/* start page */
+.intro{padding:3.2rem 0 2rem}
+.intro h1{font-size:clamp(2.4rem,6vw,4.2rem);margin:.9rem 0 1rem}
+.intro p{font-size:1.15rem;color:var(--muted);margin:0}
+.tools{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;margin:0 0 1rem;padding:.5rem;
+border-radius:20px;background:var(--surface);box-shadow:var(--shadow)}
+.search{flex:1 1 20rem;display:none;position:relative}
+.js .search{display:block}
+.search .i{position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:var(--faint)}
+.search input{width:100%;height:3.1rem;font:inherit;font-size:1.05rem;color:var(--fg);background:var(--bg);
+border:0;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px;padding:0 1rem 0 2.8rem}
+.search input:focus{outline:2px solid var(--accent);outline-offset:0}
+.search input::placeholder{color:var(--faint)}
+.filter{display:flex;gap:.5rem;flex-wrap:wrap;border:0;margin:0;padding:0}
+.filter legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.filter input{position:absolute;opacity:0;pointer-events:none}
+.filter label{cursor:pointer;font-size:.95rem;font-weight:500;height:3.1rem;padding:0 1.1rem;border-radius:14px;
+color:var(--muted);display:inline-flex;align-items:center;gap:.5rem}
+.filter label:hover{color:var(--fg)}
+.filter input:checked+label{background:var(--chip);color:var(--on-chip)}
+.filter input:focus-visible+label{outline:2px solid var(--accent);outline-offset:3px}
+.key{display:flex;flex-wrap:wrap;gap:.4rem 1.3rem;align-items:center;font-size:.85rem;color:var(--muted);
+margin:0 0 1.6rem}
+.sw{display:inline-block;width:.8rem;height:.8rem;border-radius:3px;margin-right:.45rem;vertical-align:-.08rem}
+.sw.base{background:var(--ring-base)}.sw.gain{background:var(--ring-gain)}.sw.track{background:var(--ring-track)}
+.grid{list-style:none;margin:0;padding:0;display:grid;gap:1rem;
+grid-template-columns:repeat(auto-fill,minmax(16.5rem,1fr))}
+.card{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:7.6rem;
+padding:1.15rem 1.15rem 1.15rem 1.35rem;border-radius:20px;background:var(--surface);box-shadow:var(--shadow);
+text-decoration:none;color:inherit;transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+a.card:hover{transform:translateY(-2px);box-shadow:var(--shadow),0 0 0 1.5px var(--accent)}
+.card .what{display:flex;flex-direction:column;gap:.45rem;min-width:0}
+.card .name{font-size:1.25rem;font-weight:650;letter-spacing:-.03em;line-height:1.12}
+.meta{display:flex;flex-wrap:wrap;gap:.3rem .9rem}
+.meta .label{display:inline-flex;align-items:center;gap:.4rem}
+/* explainer */
+.flow{list-style:none;margin:0 0 2.6rem;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.75rem}
+.flow li{position:relative;padding:1rem 1rem 1.05rem;border-radius:18px;background:var(--surface);box-shadow:var(--shadow);
+display:flex;flex-direction:column;gap:.55rem}
+.flow li:not(:last-child)::after{content:"";position:absolute;right:-.62rem;top:50%;width:.5rem;height:.5rem;
+border-top:2px solid var(--faint);border-right:2px solid var(--faint);transform:translate(0,-50%) rotate(45deg);z-index:1}
+.flow li>div{display:flex;flex-direction:column;gap:.3rem}
+.flow b{font-weight:650;letter-spacing:-.02em;line-height:1.2}
+.flow span.t{font-size:.86rem;color:var(--muted);line-height:1.4}
+.flow .tile.ring{background:none}
+@media (max-width:60rem){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.flow li::after{display:none}
+.flow li:last-child{grid-column:1/-1}}
+@media (max-width:30rem){.flow{grid-template-columns:1fr;gap:.5rem}.flow li{flex-direction:row;align-items:center;gap:.9rem;padding:.8rem 1rem}
+.flow li:last-child{grid-column:auto}}
+.empty{color:var(--muted);padding:2rem 0;display:none}
+body:has(#l-python:checked) .grid>li:not([data-runtime=python]),
+body:has(#l-node:checked) .grid>li:not([data-runtime=node]){display:none}
+.grid>li[hidden]{display:none}
+.donut{flex:none;display:block;overflow:visible}
+.donut .track{stroke:var(--ring-track)}.donut .base{stroke:var(--ring-base)}.donut .gain{stroke:var(--ring-gain)}
+.donut text{fill:var(--fg);font-family:var(--sans);font-weight:700;letter-spacing:-.04em}
+@keyframes rise{from{opacity:0;transform:translateY(14px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.rise{animation:rise .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*45ms)}
+@media (prefers-reduced-motion:reduce){.rise{animation:none}.card{transition:none}}
+.foot{margin-top:3.5rem;padding:1.4rem 0 3rem;border-top:1px solid var(--line);font-size:.88rem;color:var(--muted)}
+.foot p{margin:.3rem 0}
+/* subject page */
+.crumbs{font-size:.9rem;color:var(--muted);margin:.6rem 0 0}
+.hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2rem;
+padding:2.6rem 0 3rem}
+.hero .meta{margin-bottom:.2rem}
+.hero h1{font-size:clamp(2.6rem,7vw,4.6rem);margin:.7rem 0 .7rem}
+.hero .pkg{font:.95rem var(--mono);color:var(--muted)}
+.go{display:inline-flex;align-items:center;gap:.5rem;margin-top:1.6rem;font-weight:600;text-decoration:none;
+background:var(--chip);color:var(--on-chip);border-radius:999px;padding:.6rem 1.15rem}
+.go:hover{filter:brightness(1.05)}
+section.block{padding:2.6rem 0;border-top:1px solid var(--line)}
+.lead{font-size:1.2rem;max-width:var(--measure);margin:0 0 1.6rem}
+.lead b{font-weight:650}
+.lead .hl{color:var(--accent);font-weight:700}
+.panel{background:var(--surface);box-shadow:var(--shadow);border-radius:20px;padding:1.6rem 1.6rem .6rem}
+.panel+.panel{margin-top:1rem}
+.panel-head{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin-bottom:1.2rem}
+.panel-head h3{margin:0;font-size:1.35rem}
+.chip{font-size:.8rem;font-weight:500;padding:.18rem .65rem;border-radius:8px;background:var(--surface-2);
+color:var(--muted)}
+ol.steps{list-style:none;counter-reset:s;margin:0;padding:0}
+ol.steps>li{counter-increment:s;display:grid;grid-template-columns:2.4rem 1fr;gap:0 .8rem;padding:0 0 1.5rem}
+ol.steps>li::before{content:counter(s);font:600 .85rem/1 var(--mono);width:2rem;height:2rem;border-radius:999px;
+display:flex;align-items:center;justify-content:center;background:var(--chip);color:var(--on-chip);margin-top:-.1rem}
+ol.steps>li>div{min-width:0}
+ol.steps p{margin:.2rem 0}
+ol.steps h3{display:flex;align-items:center;gap:.55rem}
+ol.steps h3 .i{color:var(--muted)}
+@media (max-width:30rem){ol.steps>li{grid-template-columns:1fr}ol.steps>li::before{display:none}}
+.small{font-size:.88rem}
+.note{background:var(--note-bg);box-shadow:inset 0 0 0 1px var(--note-line);border-radius:12px;
+padding:.65rem .9rem;margin:.7rem 0;font-size:.92rem}
+.note b{font-weight:650}
+table.env{border-collapse:collapse;width:100%;font-size:.92rem;margin:.4rem 0}
+.env th,.env td{border-bottom:1px solid var(--line);padding:.55rem .6rem .55rem 0;text-align:left;vertical-align:top}
+.env thead th{font:500 .72rem var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.env th[scope=row] code{overflow-wrap:anywhere}
+.yours{font:500 .7rem var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--accent);margin-left:.4rem}
+.gets{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.4rem 2rem}
+.gets .label{display:inline-flex;align-items:center;gap:.5rem}
+.gets .label .i{width:1.15rem;height:1.15rem}
+.gets ul{list-style:none;margin:.4rem 0 1rem;padding:0}
+.gets li{padding:.15rem 0 .15rem 1.5rem;position:relative}
+.gets li::before{content:"";position:absolute;left:.1rem;top:.62rem;width:.6rem;height:.6rem;border-radius:999px;
+background:var(--ring-gain)}
+.gets li.gap::before{background:none;box-shadow:inset 0 0 0 1.5px var(--ring-base)}
+.gets li small{display:block;color:var(--muted);font-size:.84rem}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:1.1rem 0;font-size:1.15rem;font-weight:600;letter-spacing:-.02em;
+display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:400 1.4rem var(--mono);color:var(--muted)}
+details[open] summary::after{content:"\2212"}
+details>div{padding:0 0 1.6rem}
+.opts{list-style:none;margin:0;padding:0}
+.opts li{display:grid;grid-template-columns:minmax(12rem,17rem) 1fr;gap:.25rem 1.2rem;align-items:center;
+padding:.7rem 0;border-bottom:1px solid var(--line)}
+.opts li:last-child{border-bottom:0}
+.opts .n{font-weight:600}.opts .n small{display:block;font:400 .8rem var(--mono);color:var(--muted)}
+.bar{display:flex;align-items:center;gap:.8rem}
+.bar .b{flex:1;max-width:24rem;height:.5rem;border-radius:99px;background:var(--ring-track);overflow:hidden}
+.bar .b span{display:block;height:100%;border-radius:99px;background:var(--ring-base)}
+.opts li.win .bar .b span{background:var(--ring-gain)}
+.bar .v{font-weight:700;min-width:2.4rem;text-align:right;font-variant-numeric:tabular-nums}
+.opts .why{grid-column:2;font-size:.88rem;color:var(--muted)}
+@media (max-width:44rem){.opts li{grid-template-columns:1fr}.opts .why{grid-column:1}
+table.env,.env tbody,.env tr,.env th,.env td{display:block}.env thead{display:none}
+.env tr{padding:.5rem 0;border-bottom:1px solid var(--line)}.env th,.env td{border:0;padding:.1rem 0}
+.panel{padding:1.2rem 1.1rem .4rem}}
+.scroll{overflow-x:auto}
+table.m{border-collapse:collapse;font-size:.88rem;min-width:36rem}
+.m th,.m td{border-bottom:1px solid var(--line);padding:.4rem .7rem .4rem 0;text-align:left;white-space:nowrap}
+.m thead th{font:500 .72rem var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.m td{font-family:var(--mono);font-size:.82rem}.m td.y{color:var(--fg)}.m td.n{color:var(--faint)}
+.m th[scope=rowgroup]{padding-top:1rem;font:500 .72rem var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1.4rem;margin:0;font-size:.92rem}
+dl.facts dt{color:var(--muted)}dl.facts dd{margin:0;overflow-wrap:anywhere}
+.content{display:flex;gap:.5rem;align-items:flex-start}
+@media (forced-colors:active){.donut .base{stroke:GrayText}.donut .gain{stroke:Highlight}.donut .track{stroke:Canvas}}
+</style>
+<script>
+document.documentElement.classList.add('js');
+addEventListener('DOMContentLoaded',()=>{const q=document.getElementById('q'),items=[...document.querySelectorAll('.grid>li')],none=document.querySelector('.empty');
+q.addEventListener('input',()=>{const t=q.value.trim().toLowerCase();let n=0;for(const li of items){const hit=!t||li.dataset.find.includes(t);li.hidden=!hit;n+=hit}none.style.display=n?'none':'block'})});
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><a class="brand" href="index.html">canitrace</a>
+<nav aria-label="Site"><a href="index.html#how">How it works</a><a href="llms.txt">For agents</a></nav></header>
+
+<main>
+<section class="intro rise">
+<span class="label accent">OpenTelemetry GenAI, measured</span>
+<h1 class="measure">How far can you trace your AI&nbsp;SDK?</h1>
+<p class="measure">Every SDK and framework we run, and how much of the GenAI telemetry you can get out of it.</p>
+</section>
+<ol class="flow rise" id="how" aria-label="How it works" style="--i:2">
+<li><span class="tile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span><div><b>Your SDK</b><span class="t">As installed, in an app that runs the OpenTelemetry SDK; then with every setup we know of.</span></div></li>
+<li><span class="tile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span><div><b>Sealed sandbox</b><span class="t">The same calls to a scripted model. No network.</span></div></li>
+<li><span class="tile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg></span><div><b>Its telemetry</b><span class="t">Every span, metric and log it exports over OTLP.</span></div></li>
+<li><span class="tile"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><div><b>Checked</b><span class="t">Against the GenAI semantic conventions: there, and right?</span></div></li>
+<li><span class="tile ring"><svg class="donut" width="30" height="30" viewBox="0 0 100 100" role="img" aria-label=""><title></title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="14"/><circle class="base" cx="50" cy="50" r="42" fill="none" stroke-width="14" pathLength="100" stroke-dasharray="43.6 56.4" transform="rotate(-90 50 50)"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="14" pathLength="100" stroke-dasharray="40 60" stroke-dashoffset="-45" transform="rotate(-90 50 50)"/></svg></span><div><b>How far you get</b><span class="t">Out of the box, and with the best setup.</span></div></li>
+</ol>
+<div class="tools">
+<div class="search"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><label for="q" class="label" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Search</label>
+<input id="q" type="search" placeholder="Search SDKs, frameworks, packages" autocomplete="off"></div>
+<fieldset class="filter"><legend>Runtime</legend>
+<input type="radio" name="l" id="l-all" checked><label for="l-all">All</label>
+<input type="radio" name="l" id="l-python"><label for="l-python"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</label>
+<input type="radio" name="l" id="l-node"><label for="l-node"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>Node.js</label>
+</fieldset>
+</div>
+<div class="key" aria-hidden="true">
+<svg class="donut" width="30" height="30" viewBox="0 0 100 100" role="img" aria-label=""><title></title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="14"/><circle class="base" cx="50" cy="50" r="42" fill="none" stroke-width="14" pathLength="100" stroke-dasharray="43.6 56.4" transform="rotate(-90 50 50)"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="14" pathLength="100" stroke-dasharray="40 60" stroke-dashoffset="-45" transform="rotate(-90 50 50)"/></svg>
+<span><span class="sw base"></span>out of the box</span>
+<span><span class="sw gain"></span>with the best setup we measured</span>
+<span><span class="sw track"></span>not reached</span>
+<span>The number: how far you get, of 100</span>
+</div>
+<ul class="grid"><li class="rise" style="--i:0" data-runtime="python" data-find="amazon bedrock python python provider sdk boto3 amazon bedrock via the aws sdk for python (boto3)"><div class="card" title="Mock-up: no page built for this subject"><span class="what"><span class="name">Amazon Bedrock</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Provider SDK</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="94 of 100: 30 of 32 checks with the best setup. Out of the box: 0 of 32 (0)."><title>94 of 100: 30 of 32 checks with the best setup. Out of the box: 0 of 32 (0).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="94 6" stroke-dashoffset="0" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="34">94</text></svg></div></li><li class="rise" style="--i:1" data-runtime="node" data-find="anthropic sdk node.js javascript provider sdk @anthropic-ai/sdk anthropic typescript sdk on node.js"><a class="card" href="subjects/anthropic-node/index.html"><span class="what"><span class="name">Anthropic SDK</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>Node.js</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Provider SDK</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="89 of 100: 32 of 36 checks with the best setup. Out of the box: 26 of 36 (72)."><title>89 of 100: 32 of 36 checks with the best setup. Out of the box: 26 of 36 (72).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="base" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="70.6 29.4" transform="rotate(-90 50 50)"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="17 83" stroke-dashoffset="-72" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="34">89</text></svg></a></li><li class="rise" style="--i:2" data-runtime="python" data-find="anthropic sdk python python provider sdk anthropic anthropic python sdk"><div class="card" title="Mock-up: no page built for this subject"><span class="what"><span class="name">Anthropic SDK</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Provider SDK</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="100 of 100: 36 of 36 checks with the best setup. Out of the box: 26 of 36 (72)."><title>100 of 100: 36 of 36 checks with the best setup. Out of the box: 26 of 36 (72).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="base" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="70.6 29.4" transform="rotate(-90 50 50)"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="26.6 73.4" stroke-dashoffset="-72" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="29">100</text></svg></div></li><li class="rise" style="--i:3" data-runtime="python" data-find="azure openai python python provider sdk openai azure openai via the openai python sdk"><div class="card" title="Mock-up: no page built for this subject"><span class="what"><span class="name">Azure OpenAI</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Provider SDK</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="92 of 100: 33 of 36 checks with the best setup. Out of the box: 0 of 36 (0)."><title>92 of 100: 33 of 36 checks with the best setup. Out of the box: 0 of 36 (0).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="92 8" stroke-dashoffset="0" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="34">92</text></svg></div></li><li class="rise" style="--i:4" data-runtime="python" data-find="google gen ai sdk python python provider sdk google-genai gemini api via the google genai sdk for python (google-genai)"><div class="card" title="Mock-up: no page built for this subject"><span class="what"><span class="name">Google Gen AI SDK</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Provider SDK</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="75 of 100: 27 of 36 checks with the best setup. Out of the box: 0 of 36 (0)."><title>75 of 100: 27 of 36 checks with the best setup. Out of the box: 0 of 36 (0).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="75 25" stroke-dashoffset="0" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="34">75</text></svg></div></li><li class="rise" style="--i:5" data-runtime="python" data-find="langchain python python framework langchain langchain (python)"><div class="card" title="Mock-up: no page built for this subject"><span class="what"><span class="name">LangChain</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>Framework</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="100 of 100: 36 of 36 checks with the best setup. Out of the box: 0 of 36 (0)."><title>100 of 100: 36 of 36 checks with the best setup. Out of the box: 0 of 36 (0).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="100 0" stroke-dashoffset="0" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="29">100</text></svg></div></li><li class="rise" style="--i:6" data-runtime="python" data-find="openai sdk python python provider sdk openai openai python sdk"><a class="card" href="subjects/openai-python/index.html"><span class="what"><span class="name">OpenAI SDK</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Provider SDK</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="100 of 100: 36 of 36 checks with the best setup. Out of the box: 0 of 36 (0)."><title>100 of 100: 36 of 36 checks with the best setup. Out of the box: 0 of 36 (0).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="100 0" stroke-dashoffset="0" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="29">100</text></svg></a></li><li class="rise" style="--i:7" data-runtime="python" data-find="pydantic ai python python framework pydantic-ai-slim pydantic ai (python)"><div class="card" title="Mock-up: no page built for this subject"><span class="what"><span class="name">Pydantic AI</span><span class="meta"><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>Python</span><span class="label"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>Framework</span></span></span><svg class="donut" width="82" height="82" viewBox="0 0 100 100" role="img" aria-label="100 of 100: 36 of 36 checks with the best setup. Out of the box: 0 of 36 (0)."><title>100 of 100: 36 of 36 checks with the best setup. Out of the box: 0 of 36 (0).</title><circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="9"/><circle class="gain" cx="50" cy="50" r="42" fill="none" stroke-width="9" pathLength="100" stroke-dasharray="100 0" stroke-dashoffset="0" transform="rotate(-90 50 50)"/><text x="50" y="51" text-anchor="middle" dominant-baseline="central" font-size="29">100</text></svg></div></li></ul>
+<p class="empty">Nothing matches.</p>
+</main>
+<footer class="foot">
+<p>Measured 2026-12-07 to 2026-12-10 · rubric 1 · GenAI semantic conventions 1.41.0</p>
+<p>For agents: <a href="llms.txt">llms.txt</a> · <a href="api/v1/index.json">api/v1/index.json</a></p>
+</footer>
+
+</div>
+</body>
+</html>

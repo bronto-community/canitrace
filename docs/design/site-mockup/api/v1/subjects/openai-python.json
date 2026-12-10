@@ -1,0 +1,488 @@
+{
+  "schema": "canitrace.recipe/1",
+  "subject": {
+    "id": "openai-python",
+    "title": "OpenAI Python SDK",
+    "family": {
+      "id": "openai",
+      "title": "OpenAI SDK",
+      "kind": "sdk"
+    },
+    "language": "python",
+    "runtime": {
+      "name": "python",
+      "version": "3.14.10"
+    },
+    "package": {
+      "ecosystem": "pypi",
+      "name": "openai",
+      "version": "3.65.0"
+    },
+    "api": "openai.chat_completions",
+    "lookup": {
+      "names": [
+        "openai"
+      ],
+      "range": ">=3.65.0,<4",
+      "basis": "same-major",
+      "hint": "The OpenAI API through openai.OpenAI with its default base URL."
+    }
+  },
+  "rubric": {
+    "version": "1",
+    "semconv": "1.41.0"
+  },
+  "scenarios": [
+    "chat.basic/1",
+    "chat.cached/1",
+    "chat.error/1"
+  ],
+  "measured": {
+    "from": "2026-12-07",
+    "to": "2026-12-08"
+  },
+  "score": {
+    "axis": "capability",
+    "out_of_box": {
+      "layer": "L0",
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0
+    },
+    "recommended": {
+      "layer": "L3",
+      "capability": {
+        "passed": 36,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 33,
+        "scored": 33
+      },
+      "percent": 100
+    },
+    "gain": 100,
+    "in_process": null
+  },
+  "verdict": {
+    "layer": "L3",
+    "decided_by": "preference",
+    "runner_up": "OBI",
+    "not_compared": []
+  },
+  "recipes": [
+    {
+      "role": "recommended",
+      "layer": "L3",
+      "title": "OpenTelemetry instrumentation",
+      "runs": "in-process",
+      "standing": {
+        "layer": "L3",
+        "capability": {
+          "passed": 36,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 33,
+          "scored": 33
+        },
+        "percent": 100
+      },
+      "measured": {
+        "from": "2026-12-07",
+        "to": "2026-12-07"
+      },
+      "install": {
+        "ecosystem": "pypi",
+        "requires": {
+          "ecosystem": "pypi",
+          "name": "openai",
+          "version": "3.65.0"
+        },
+        "packages": [
+          {
+            "name": "opentelemetry-exporter-otlp-proto-http",
+            "version": "1.46.1",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "opentelemetry-sdk",
+            "version": "1.46.1",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "opentelemetry-distro",
+            "version": "0.67b1",
+            "role": "layer",
+            "pre_release": true
+          },
+          {
+            "name": "opentelemetry-instrumentation-genai-openai",
+            "version": "1.3b0",
+            "role": "layer",
+            "pre_release": true
+          }
+        ],
+        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.46.1' 'opentelemetry-sdk==1.46.1' 'opentelemetry-distro==0.67b1' 'opentelemetry-instrumentation-genai-openai==1.3b0'",
+        "lock": {
+          "format": "requirements-txt",
+          "path": "subjects/openai-python/L3/requirements.txt",
+          "sha256": "21745aa579ea534db81b574062f01e40b5612a74b8eefa1314e4cf1c46a9f331"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_EXPORTER_OTLP_PROTOCOL",
+          "value": "http/protobuf",
+          "origin": "layer",
+          "substitute": false,
+          "note": "OTLP over HTTP with protobuf."
+        },
+        {
+          "name": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT",
+          "value": "no_content",
+          "origin": "layer",
+          "substitute": false,
+          "note": "Whether prompts and replies are recorded."
+        },
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": "canitrace-driver",
+          "origin": "layer",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": false,
+        "reason": "opentelemetry-instrument (from opentelemetry-distro) sets up the OpenTelemetry SDK, the OTLP exporters and the instrumentation from the environment before your code runs."
+      },
+      "start": {
+        "kind": "command",
+        "command": "opentelemetry-instrument python {entrypoint}",
+        "replaces": "python {entrypoint}"
+      },
+      "expect": {
+        "summary": "16 of 16 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (call duration metric · token usage metric). No gaps.",
+        "get": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span"
+          },
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span"
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span"
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span"
+          },
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call"
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call"
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call"
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error"
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric"
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric"
+          }
+        ],
+        "gaps": [],
+        "content": {
+          "captured": false,
+          "setting": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=no_content",
+          "scored": false
+        }
+      },
+      "caveats": [
+        {
+          "kind": "pre-release",
+          "text": "Pre-release packages: opentelemetry-distro 0.67b1, opentelemetry-instrumentation-genai-openai 1.3b0. Exact pins install them without --pre."
+        }
+      ],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "4d19fdb97cc1df29eb39db750515cca78752ddf4e91aa41fa07178c9b81da88a",
+          "bundles": [
+            {
+              "digest": "f76e9a85a6776e89e5082d1752cab0c178186b5a0f88be84458405c807d1969a",
+              "release": "evidence-2026-12-07"
+            },
+            {
+              "digest": "3d107aec2e03cc2ceceae78edbf53d62fa30c924e38b30154e5299ef962dee8b",
+              "release": "evidence-2026-12-07"
+            },
+            {
+              "digest": "ccc928f340a91f51da94b309911438b2de8001c438b0aec6b0eabc0302afcf34",
+              "release": "evidence-2026-12-07"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "37596584fb197d83c76a0d888418a62f2f7edc6ee5fe14b20ab94fbc64f1bd94",
+          "bundles": [
+            {
+              "digest": "bd7ec7a5f8fe3f7e040ada82f0882fc6773ee66a4ffdfdf4d6828226ccc9f088",
+              "release": "evidence-2026-12-07"
+            },
+            {
+              "digest": "c30fe6cdf917fb961bd7a6c2514c99d67971803ad6a1841c700a043f0415e781",
+              "release": "evidence-2026-12-07"
+            },
+            {
+              "digest": "f97eeed5525cc0b2184d1200524f8debfac19cca830e76013e5857b0108f0342",
+              "release": "evidence-2026-12-07"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "296dffbb6406fdc7aad1acc817aaefe1c892d3de9da734b89d2878d1fe84afae",
+          "bundles": [
+            {
+              "digest": "e8287baa1299b4504e85a1781bb7674b806cbef36e343b679cbbc90d13a1e429",
+              "release": "evidence-2026-12-07"
+            },
+            {
+              "digest": "f4458aef42c94a85b63ca0d028003b4354ec2a623e6128524e1b66bbc973b396",
+              "release": "evidence-2026-12-07"
+            },
+            {
+              "digest": "0ecd864e7b202e17c0e823cef585c2bce79dfcf0eb5a8df019a4ae3e354df0a7",
+              "release": "evidence-2026-12-07"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "layer": "L3",
+      "title": "OpenTelemetry instrumentation",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 1,
+      "capability": {
+        "passed": 36,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 33,
+        "scored": 33
+      },
+      "percent": 100,
+      "lost_on": null,
+      "lacks": [],
+      "page": "subjects/openai-python/L3.html"
+    },
+    {
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "compared": true,
+      "rank": 2,
+      "capability": {
+        "passed": 36,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 33,
+        "scored": 33
+      },
+      "percent": 100,
+      "lost_on": "preference",
+      "lacks": [],
+      "page": "subjects/openai-python/OBI.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 3,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage",
+        "span.kind",
+        "span.name",
+        "span.single",
+        "span.status_error",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens"
+      ],
+      "page": "subjects/openai-python/L0.html"
+    },
+    {
+      "layer": "L1",
+      "title": "Built in, all options on",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage",
+        "span.kind",
+        "span.name",
+        "span.single",
+        "span.status_error",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens"
+      ],
+      "page": "subjects/openai-python/L1.html"
+    },
+    {
+      "layer": "L3-auto",
+      "title": "OpenTelemetry zero-code bundle",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 5,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage",
+        "span.kind",
+        "span.name",
+        "span.single",
+        "span.status_error",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens"
+      ],
+      "page": "subjects/openai-python/L3-auto.html"
+    }
+  ],
+  "links": {
+    "page": "subjects/openai-python/",
+    "layers": "subjects/openai-python/layers.html",
+    "evidence_base": null
+  }
+}
