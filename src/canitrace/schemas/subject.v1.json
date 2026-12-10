@@ -22,7 +22,10 @@
         "image": { "$ref": "#/$defs/slug" }
       }
     },
-    "lock_format": { "$ref": "#/$defs/slug" },
+    "lock_format": {
+      "description": "The runtime's lock format: requirements-txt for python, npm-package-lock for node (checked in code, ADR-0026).",
+      "$ref": "#/$defs/slug"
+    },
     "api": {
       "description": "The provider API the driver calls, which the mock speaks for it. Absent: openai.chat_completions. See ADR-0018.",
       "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.chat_completions"]

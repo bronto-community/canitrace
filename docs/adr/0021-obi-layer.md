@@ -231,3 +231,11 @@ switch and recognises an Azure OpenAI call only as OpenAI, by the `openai-*` res
 which the Azure mock does not send (Azure's v1 API documents none). OBI's span for the call
 carries the Azure-shaped host the subject calls, so the docker test that OBI saw the call looks
 for the mock's name as each API is wired (`runner.plan.mock_host`).
+
+## Amendment, 2026-12-09: Node.js
+
+With anthropic-node (ADR-0026) OBI also runs for the runtime `node`: discovery instruments
+`*node*`, the rest of the configuration is unchanged, and the gate is a Node.js program
+(`obi.NODE_GATE`) with the same protocol. Node.js cannot fork, so it spawns a waiting `node`
+that replaces itself with the image's command (`process.execve`, same PID) on the go signal.
+"All four Python subjects offer it" now reads: every subject offers it.

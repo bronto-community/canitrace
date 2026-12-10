@@ -217,3 +217,9 @@ second `--network-alias` next to `mock`, so that the subject calls a host shaped
 OpenAI resource's. The alias exists only on the run's `--internal` network; nothing resolves it
 outside the sandbox and no request leaves it. Every other API keeps `mock` alone
 (`runner.plan.mock_aliases`).
+
+## Amendment, 2026-12-09: the Node.js pin
+
+Node.js subjects (ADR-0026) build on `node:26.14.0-trixie-slim`, pinned by its multi-arch index
+digest in `runner/images.Dockerfile` under the key `node`, next to the collector, Python and OBI.
+The mock and the probe stay on Python.

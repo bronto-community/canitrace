@@ -1,4 +1,6 @@
+import json
 import re
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -7,9 +9,13 @@ import pytest
 
 from canitrace.catalogue import (
     CATALOGUE_DIR,
+    NPM_MANIFEST,
     CatalogueError,
     load_subject,
+    lock_pins,
     normalise,
+    npm_lock_pins,
+    npm_lock_problems,
     obi_package,
     requirement_pins,
     subject_ids,
@@ -22,6 +28,7 @@ from canitrace.rubric import (
     truth_keys,
     unreported_keys,
 )
+from canitrace.runner import obi
 from canitrace.runner.plan import Package, pinned_images
 from tests.catalogue_helpers import BASE_PINS, L3_PINS, subject_document, write_subject
 
@@ -32,6 +39,7 @@ Doc = dict[str, Any]
 
 def test_catalogue_lists_its_subjects() -> None:
     assert subject_ids() == [
+        "anthropic-node",
         "anthropic-python",
         "azure-openai-python",
         "bedrock-python",
@@ -104,6 +112,39 @@ def test_anthropic_python_entry() -> None:
     assert l3["ANTHROPIC_OPEN_TELEMETRY"] == "false"
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_anthropic_node_entry() -> None:
+    subject = load_subject("anthropic-node")
+    assert subject.package == Package("npm", "@anthropic-ai/sdk", subject.package.version)
+    assert (subject.language, subject.runtime_name, subject.runtime_image) == (
+        "javascript",
+        "node",
+        "node",
+    )
+    assert subject.lock_format == "npm-package-lock"
+    assert subject.api == "anthropic.messages"
+    # The same scenarios and native layers as anthropic-python, the SDK's tracing on in L0.
+    python = load_subject("anthropic-python")
+    assert subject.scenarios == python.scenarios
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
+    assert subject.layers["L0"].config == {}
+    assert subject.layers["L1"].config == python.layers["L1"].config
+    # L1 adds nothing: its npm project is L0's, byte for byte.
+    for name in ("package.json", "package-lock.json"):
+        l0, l1 = (subject.layers[k].lock.with_name(name).read_bytes() for k in ("L0", "L1"))
+        assert l0 == l1
+    # L3: the OpenTelemetry instrumentation as released; nothing turns the SDK's tracing off.
+    assert [p.name for p in subject.layers["L3"].packages] == [
+        "@opentelemetry/instrumentation-anthropic"
+    ]
+    assert subject.layers["L3"].config == {}
+    # L3-auto: the Node.js bundle, configured by OTEL_* variables only.
+    assert [p.name for p in subject.layers["L3-auto"].packages] == [
+        "@opentelemetry/auto-instrumentations-node"
+    ]
+    assert all(name.startswith("OTEL_") for name in subject.layers["L3-auto"].config)
+    assert subject.not_applicable == {}
 
 
 def test_bedrock_python_entry() -> None:
@@ -214,8 +255,20 @@ def test_pydantic_ai_python_entry() -> None:
 
 @pytest.mark.parametrize("subject_id", subject_ids())
 def test_locks_match_their_inputs(subject_id: str) -> None:
-    """Every ``==`` pin of a layer's requirements.in is in its lock: regenerate it otherwise."""
+    """Every ``==`` pin of a layer's requirements.in is in its lock, and an npm lock was resolved
+    from the package.json next to it, whose versions are exact: regenerate it otherwise."""
     subject = load_subject(subject_id)
+    if subject.lock_format == "npm-package-lock":
+        for layer in subject.layers.values():
+            wanted = json.loads(layer.lock.with_name(NPM_MANIFEST).read_text("utf-8"))
+            lock = json.loads(layer.lock.read_text("utf-8"))
+            assert lock["packages"][""]["dependencies"] == wanted["dependencies"]
+            assert not wanted.get("devDependencies")
+            pins = npm_lock_pins(layer.lock.read_text("utf-8"))
+            for name, version in wanted["dependencies"].items():
+                assert re.fullmatch(r"\d+\.\d+\.\d+", version), f"{name} {version} is not exact"
+                assert pins[name] == version, f"{layer.lock}: regenerate"
+        return
     for layer in subject.layers.values():
         source = layer.lock.with_suffix(".in")
         if not source.is_file():
@@ -228,7 +281,14 @@ def test_locks_match_their_inputs(subject_id: str) -> None:
 
 @pytest.mark.parametrize("subject_id", subject_ids())
 def test_locks_carry_hashes(subject_id: str) -> None:
-    for layer in load_subject(subject_id).layers.values():
+    subject = load_subject(subject_id)
+    if subject.lock_format == "npm-package-lock":
+        for layer in subject.layers.values():
+            text = layer.lock.read_text("utf-8")
+            assert npm_lock_pins(text)
+            assert npm_lock_problems(text) == []
+        return
+    for layer in subject.layers.values():
         text = layer.lock.read_text("utf-8")
         pins = re.findall(r"^[A-Za-z0-9][^\s]*==", text, flags=re.MULTILINE)
         assert pins
@@ -248,6 +308,45 @@ def test_requirement_pins_reads_uv_output() -> None:
         "unpinned>=1\n"
     )
     assert requirement_pins(text) == {"typing-extensions": "4.16.0", "h11": "0.16.0"}
+
+
+def _npm_lock(packages: dict[str, Any], version: int = 3) -> str:
+    return json.dumps(
+        {"name": "canitrace-subject", "lockfileVersion": version, "packages": packages}
+    )
+
+
+def _npm_entry(name: str, version: str) -> dict[str, str]:
+    tarball = f"https://registry.npmjs.org/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz"
+    return {"version": version, "resolved": tarball, "integrity": "sha512-AAAA"}
+
+
+def test_npm_lock_pins_reads_install_paths() -> None:
+    text = _npm_lock(
+        {
+            "": {"name": "canitrace-subject", "dependencies": {"@scope/sdk": "1.2.3"}},
+            "node_modules/@scope/sdk": _npm_entry("@scope/sdk", "1.2.3"),
+            "node_modules/a/node_modules/b": _npm_entry("b", "2.0.0"),
+            "node_modules/linked": {"link": True, "resolved": "packages/linked"},
+        }
+    )
+    assert npm_lock_pins(text) == {"@scope/sdk": "1.2.3", "a/node_modules/b": "2.0.0"}
+    assert lock_pins("npm-package-lock", text) == npm_lock_pins(text)
+    assert npm_lock_problems(text) == []
+
+
+def test_npm_lock_problems() -> None:
+    assert npm_lock_problems("{") != []
+    assert "lockfileVersion 2" in npm_lock_problems(_npm_lock({}, version=2))[0]
+    unhashed = _npm_entry("x", "1.0.0") | {"integrity": ""}
+    elsewhere = _npm_entry("y", "1.0.0") | {"resolved": "https://example.invalid/y.tgz"}
+    problems = npm_lock_problems(
+        _npm_lock({"node_modules/x": unhashed, "node_modules/y": elsewhere})
+    )
+    assert problems == [
+        "node_modules/x has no sha512 integrity hash",
+        "node_modules/y is not resolved from the npm registry",
+    ]
 
 
 def test_normalise_follows_pep_503() -> None:
@@ -366,11 +465,85 @@ def test_only_requirements_locks_are_supported(tmp_path: Path) -> None:
     _expect(tmp_path, "not supported", document=subject_document(lock_format="uv-lock"))
 
 
+def test_the_lock_format_must_be_the_runtimes(tmp_path: Path) -> None:
+    document = subject_document(lock_format="npm-package-lock")
+    _expect(tmp_path, "not supported for runtime 'python'", document=document)
+
+
+def test_unknown_runtimes_are_refused(tmp_path: Path) -> None:
+    document = subject_document(runtime={"name": "ruby", "image": "python"})
+    _expect(tmp_path, "runtime 'ruby' is not supported", document=document)
+
+
+def test_packages_come_from_the_runtimes_ecosystem(tmp_path: Path) -> None:
+    document = subject_document(package={"ecosystem": "npm", "name": "example-sdk", "version": "1"})
+    _expect(tmp_path, "example-sdk is a npm package, not pypi", document=document)
+
+
+def _write_node_subject(
+    root: Path, lock: dict[str, dict[str, Any]] | None = None, *, manifest: bool = True
+) -> None:
+    document = subject_document(
+        package={"ecosystem": "npm", "name": "@example/sdk", "version": "1.0.0"},
+        runtime={"name": "node", "image": "node"},
+        lock_format="npm-package-lock",
+    )
+    document["layers"] = {
+        "L0": {
+            "description": "The SDK.",
+            "packages": [],
+            "config": {},
+            "lock": "L0/package-lock.json",
+        }
+    }
+    write_subject(root, document, locks={})
+    packages = (
+        lock
+        if lock is not None
+        else {
+            "": {"dependencies": {"@example/sdk": "1.0.0"}},
+            "node_modules/@example/sdk": _npm_entry("@example/sdk", "1.0.0"),
+        }
+    )
+    layer = root / "example-sdk" / "L0"
+    layer.mkdir()
+    (layer / "package-lock.json").write_text(_npm_lock(packages), "utf-8")
+    if manifest:
+        (layer / NPM_MANIFEST).write_text('{"dependencies": {"@example/sdk": "1.0.0"}}', "utf-8")
+
+
+def test_a_node_subject_loads(tmp_path: Path) -> None:
+    _write_node_subject(tmp_path)
+    subject = load_subject("example-sdk", tmp_path)
+    assert subject.layer("L0").lock.name == "package-lock.json"
+
+
+def test_a_node_lock_needs_its_package_json(tmp_path: Path) -> None:
+    _write_node_subject(tmp_path, manifest=False)
+    with pytest.raises(CatalogueError, match=r"no package\.json next to its lock"):
+        load_subject("example-sdk", tmp_path)
+
+
+def test_a_node_lock_must_pin_the_subject_with_integrity(tmp_path: Path) -> None:
+    entry = _npm_entry("@example/sdk", "1.0.1") | {"integrity": "sha1-AAAA"}
+    _write_node_subject(tmp_path, {"node_modules/@example/sdk": entry})
+    with pytest.raises(CatalogueError, match="has no sha512 integrity hash"):
+        load_subject("example-sdk", tmp_path)
+    shutil.rmtree(tmp_path / "example-sdk")
+    _write_node_subject(
+        tmp_path, {"node_modules/@example/sdk": _npm_entry("@example/sdk", "1.0.1")}
+    )
+    with pytest.raises(
+        CatalogueError, match=r"@example/sdk is 1\.0\.0 in subject.toml but 1\.0\.1"
+    ):
+        load_subject("example-sdk", tmp_path)
+
+
 # --- layer OBI (ADR-0021) -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("subject_id", subject_ids())
-def test_every_python_subject_offers_obi_on_its_l0(subject_id: str) -> None:
+def test_every_subject_offers_obi_on_its_l0(subject_id: str) -> None:
     subject = load_subject(subject_id)
     layer = subject.layers["OBI"]
     base = subject.layers["L0"]
@@ -431,7 +604,8 @@ def test_obi_needs_l0(tmp_path: Path) -> None:
     _expect(tmp_path, "OBI: needs layer L0", document=document, locks={"L3": L3_PINS})
 
 
-def test_obi_needs_a_runtime_it_can_instrument(tmp_path: Path) -> None:
-    document = _with_obi()
-    document["runtime"] = {"name": "node", "image": "python"}
-    _expect(tmp_path, "OBI is not set up for runtime 'node'", document=document)
+def test_obi_needs_a_runtime_it_can_instrument(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(obi, "EXECUTABLES", {"node": "*node*"})
+    _expect(tmp_path, "OBI is not set up for runtime 'python'", document=_with_obi())
