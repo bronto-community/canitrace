@@ -179,6 +179,7 @@ def test_verdicts_of_the_committed_results() -> None:
         if v is not None
     }
     assert summary == {
+        "anthropic-node": ("OBI", "capability", "L0", False),
         "anthropic-python": ("L3", "capability", "OBI", True),
         "azure-openai-python": ("L3", "capability", "L0", True),
         "bedrock-python": ("L3", "conformance", "L3-auto", True),
