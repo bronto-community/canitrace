@@ -65,6 +65,7 @@
 schema = "canitrace.subject/1"
 id = "pydantic-ai-python"
 title = "Pydantic AI (Python)"
+family = { id = "pydantic-ai", title = "Pydantic AI", kind = "framework" }
 language = "python"
 package = { ecosystem = "pypi", name = "pydantic-ai-slim", version = "2.79.0" }
 runtime = { name = "python", image = "python" }

@@ -61,6 +61,17 @@ def test_every_subject_loads(subject_id: str) -> None:
     assert set(subject.not_applicable) <= rubric_checks
 
 
+def test_a_family_has_one_title_and_kind() -> None:
+    # The site's cards name a subject by its family (ADR-0027); two runtimes of one SDK must
+    # read the same.
+    families: dict[str, set[tuple[str, str]]] = {}
+    for subject_id in subject_ids():
+        family = load_subject(subject_id).family
+        families.setdefault(family.id, set()).add((family.title, family.kind))
+    assert all(len(found) == 1 for found in families.values()), families
+    assert load_subject("anthropic-node").family == load_subject("anthropic-python").family
+
+
 def test_openai_python_entry() -> None:
     subject = load_subject("openai-python")
     assert subject.package == Package("pypi", "openai", subject.package.version)

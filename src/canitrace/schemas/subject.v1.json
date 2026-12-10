@@ -5,11 +5,22 @@
   "description": "One subject, how each of its layers is installed and configured, and what it declares not applicable. Lives in subjects/<id>/subject.toml. See ADR-0013.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "id", "title", "language", "package", "runtime", "lock_format", "scenarios", "layers", "not_applicable"],
+  "required": ["schema", "id", "title", "family", "language", "package", "runtime", "lock_format", "scenarios", "layers", "not_applicable"],
   "properties": {
     "schema": { "const": "canitrace.subject/1" },
     "id": { "$ref": "#/$defs/slug" },
     "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "family": {
+      "description": "What the site's card names: the SDK or framework this subject is one runtime of, and its kind. Reviewed; title and kind are the same for every subject of a family (checked in a test). See ADR-0027.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "kind": { "enum": ["sdk", "framework"] }
+      }
+    },
     "language": { "$ref": "#/$defs/slug" },
     "package": { "$ref": "#/$defs/package" },
     "runtime": {

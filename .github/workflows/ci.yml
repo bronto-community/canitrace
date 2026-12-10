@@ -180,9 +180,14 @@ jobs:
       - run: uv sync --locked
       - run: uv run python -m canitrace.results check --results results
       # Evidence digests link to their bundles, this repository's release assets (ADR-0024).
-      - run: uv run python -m canitrace.site --results results --out site --evidence-url "$EVIDENCE_URL"
+      # The start page's agent prompt names instrument.md under the site's address (ADR-0027),
+      # the repository variable SITE_BASE_URL; without it the prompt names the file alone.
+      - run: >-
+          uv run python -m canitrace.site --results results --out site
+          --evidence-url "$EVIDENCE_URL" ${BASE_URL:+--base-url "$BASE_URL"}
         env:
           EVIDENCE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download
+          BASE_URL: ${{ vars.SITE_BASE_URL }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site

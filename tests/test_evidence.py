@@ -458,18 +458,20 @@ URL = "https://github.com/example/canitrace/releases/download"
 
 
 def test_site_links_every_evidence_digest_to_its_bundle() -> None:
+    # Each setup's page carries the provenance of its results (ADR-0027, level 4).
     pages = build(RESULTS, URL)
-    footer = pages["subjects/openai-python.html"].decode("utf-8").split("<footer>", 1)[1]
+    without = build(RESULTS)
     for entry in load_results(RESULTS):
         if entry.subject_id != "openai-python":
             continue
+        page = f"subjects/openai-python/{entry.layer}.html"
+        provenance = pages[page].decode("utf-8").split('id="provenance"', 1)[1]
         for index in entry.indexes:
             href = f"{URL}/{release_tag(index)}/{digest(index)}.tar.gz"
-            assert f'<a href="{href}">' in footer
-    assert "it is not published yet" not in footer
-    assert "python -m canitrace.evidence verify" in footer
-    without = build(RESULTS)["subjects/openai-python.html"].decode("utf-8")
-    assert URL not in without
+            assert f'<a href="{href}">' in provenance
+        assert "it is not published yet" not in provenance
+        assert "python -m canitrace.evidence verify" in provenance
+        assert URL not in without[page].decode("utf-8")
 
 
 @pytest.mark.parametrize("url", ["javascript:alert(1)", "http://example.com", URL + "/"])

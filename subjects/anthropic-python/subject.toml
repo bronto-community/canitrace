@@ -70,6 +70,7 @@
 schema = "canitrace.subject/1"
 id = "anthropic-python"
 title = "Anthropic Python SDK"
+family = { id = "anthropic", title = "Anthropic SDK", kind = "sdk" }
 language = "python"
 package = { ecosystem = "pypi", name = "anthropic", version = "2.18.0" }
 runtime = { name = "python", image = "python" }

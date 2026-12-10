@@ -55,6 +55,7 @@
 schema = "canitrace.subject/1"
 id = "openai-python"
 title = "OpenAI Python SDK"
+family = { id = "openai", title = "OpenAI SDK", kind = "sdk" }
 language = "python"
 package = { ecosystem = "pypi", name = "openai", version = "3.65.0" }
 runtime = { name = "python", image = "python" }

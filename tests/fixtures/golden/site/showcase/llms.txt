@@ -1,0 +1,12 @@
+# canitrace
+
+> Measures how much OpenTelemetry GenAI telemetry AI SDKs and frameworks emit, out of the box
+> and with each setup we know of, in a sealed sandbox against a scripted model.
+
+This file is a work in progress. The machine-readable data for agents (recipes, an index by
+package name, their schemas) is not published yet, and neither are the instructions in
+instrument.md. Until then, the results are on the site's HTML pages only.
+
+## Pages
+
+- [Start page](index.html): every measured SDK and framework with its score out of 100.

@@ -1,10 +1,13 @@
 """Result trees for the results and site tests, built from the committed results."""
 
 import copy
+import json
 import shutil
+import tomllib
 from pathlib import Path
 from typing import Any
 
+from canitrace.catalogue import CATALOGUE_DIR, SUBJECT_FILE
 from canitrace.documents import canonical_json, digest, validate
 from canitrace.results import (
     INDEX_FILE,
@@ -15,6 +18,7 @@ from canitrace.results import (
     entry_path,
     load_entry,
 )
+from tests.catalogue_helpers import toml_value
 
 Doc = dict[str, Any]
 REPO = Path(__file__).resolve().parents[1]
@@ -66,7 +70,7 @@ def _check(result: Doc, check_id: str) -> Doc:
 
 def showcase(root: Path) -> Path:
     """One made-up subject at L2 whose results show every outcome, with hostile notes and a
-    hostile layer setting, next to nothing else."""
+    hostile layer setting, next to nothing else. Its catalogue is ``showcase_catalogue``."""
     template = committed("openai-python", "L3", "chat.basic.v1")
     result = copy.deepcopy(template.result)
     result["subject"]["id"] = "example-sdk"
@@ -89,9 +93,26 @@ def showcase(root: Path) -> Path:
     for manifest in template.manifests:
         changed = copy.deepcopy(manifest)
         changed["subject"]["id"] = "example-sdk"
-        changed["subject"]["package"]["name"] = "example"
         changed["layer"]["id"] = "L2"
         changed["layer"]["config"] = {"EXAMPLE_SETTING": HOSTILE}
         manifests.append(changed)
     write_entry(root, result, manifests, list(template.indexes))
+    return root
+
+
+def showcase_catalogue(root: Path) -> Path:
+    """A catalogue holding the showcase's subject: openai-python's files, its L3 as layer L2
+    with the hostile setting, and a hostile family title."""
+    source = CATALOGUE_DIR / "openai-python"
+    directory = root / "example-sdk"
+    shutil.copytree(source, directory)
+    document = tomllib.loads((source / SUBJECT_FILE).read_text("utf-8"))
+    layer = document["layers"]["L3"] | {"config": {"EXAMPLE_SETTING": HOSTILE}}
+    document |= {
+        "id": "example-sdk",
+        "family": {"id": "example", "title": HOSTILE, "kind": "framework"},
+        "layers": {"L2": layer},
+    }
+    text = "\n".join(f"{json.dumps(k)} = {toml_value(v)}" for k, v in document.items())
+    (directory / SUBJECT_FILE).write_text(text + "\n", "utf-8")
     return root

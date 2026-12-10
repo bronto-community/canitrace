@@ -63,6 +63,7 @@
 schema = "canitrace.subject/1"
 id = "langchain-python"
 title = "LangChain (Python)"
+family = { id = "langchain", title = "LangChain", kind = "framework" }
 language = "python"
 package = { ecosystem = "pypi", name = "langchain", version = "1.5.2" }
 runtime = { name = "python", image = "python" }

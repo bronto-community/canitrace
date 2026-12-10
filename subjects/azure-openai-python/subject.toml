@@ -76,6 +76,7 @@
 schema = "canitrace.subject/1"
 id = "azure-openai-python"
 title = "Azure OpenAI via the OpenAI Python SDK"
+family = { id = "azure-openai", title = "Azure OpenAI", kind = "sdk" }
 language = "python"
 package = { ecosystem = "pypi", name = "openai", version = "3.66.0" }
 runtime = { name = "python", image = "python" }

@@ -1,12 +1,16 @@
-"""Build the static site from the committed results (ADR-0014).
+"""Build the static site from the committed results (ADR-0014, ADR-0027).
 
     python -m canitrace.site --results results --out site \
-        [--evidence-url https://github.com/OWNER/NAME/releases/download]
+        [--evidence-url https://github.com/OWNER/NAME/releases/download] \
+        [--base-url https://OWNER.github.io/NAME] [--catalogue subjects]
 
-Reads only the results tree and the packaged rubric and scenarios it names. Replaces an earlier
+Reads only the results tree, the packaged rubric and scenarios it names, and the catalogue
+entries of its subjects, which must match the results' manifests. Replaces an earlier
 build in --out but refuses to touch a non-empty directory that holds no built site. Prints the
 path of index.html. With --evidence-url, each evidence digest links to its bundle, a release
-asset (ADR-0024). Exits 0 when the site was written, 1 otherwise.
+asset (ADR-0024). With --base-url, the start page's prompt for a coding agent names
+instrument.md under it; without it, the prompt names the file alone. Exits 0 when the site was
+written, 1 otherwise.
 """
 
 import argparse
@@ -14,6 +18,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from canitrace.catalogue import CATALOGUE_DIR, CatalogueError
 from canitrace.documents import DocumentError
 from canitrace.results import ResultsError
 from canitrace.site import SiteError, build, write
@@ -29,14 +34,21 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--results", type=Path, default=Path("results"), help="results tree")
     parser.add_argument("--out", type=Path, default=Path("site"), help="output directory")
     parser.add_argument("--evidence-url", help="where evidence bundles are downloaded from")
+    parser.add_argument("--base-url", help="where the site is served, without a final /")
+    parser.add_argument(
+        "--catalogue", type=Path, default=CATALOGUE_DIR, help="subject catalogue directory"
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        write(build(args.results, args.evidence_url), args.out)
-    except (DocumentError, ResultsError, SiteError, OSError) as error:
+        files = build(
+            args.results, args.evidence_url, catalogue=args.catalogue, base_url=args.base_url
+        )
+        write(files, args.out)
+    except (CatalogueError, DocumentError, ResultsError, SiteError, OSError) as error:
         print(f"canitrace: building the site failed: {error}", file=sys.stderr)
         return 1
     print((args.out / INDEX_PAGE).resolve())

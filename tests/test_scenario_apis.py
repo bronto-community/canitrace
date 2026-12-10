@@ -29,7 +29,7 @@ from canitrace.runner.plan import (
     subject_env,
 )
 from canitrace.scoring import Repeat, ScoringError, score, true_values
-from canitrace.site.pages import expected
+from canitrace.site.layer import expected
 from tests import otlp_build as b
 from tests.runner_helpers import make_inputs, make_spec
 from tests.test_scoring import COMMIT, RUBRIC, evidence_index, manifest

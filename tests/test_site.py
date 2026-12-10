@@ -1,33 +1,61 @@
-"""The static site (ADR-0014): golden pages, escaping, determinism and the CLI."""
+"""The static site (ADR-0014, ADR-0027): golden pages, escaping, scripts, determinism, the CLI."""
 
 import copy
 import os
+import shutil
 from dataclasses import replace
 from html.parser import HTMLParser
+from importlib import resources
 from pathlib import Path
 
 import pytest
 
+from canitrace.catalogue import CATALOGUE_DIR, load_subject
 from canitrace.results import Entry, load_results
 from canitrace.site import MARKER, SiteError, build, write
 from canitrace.site import __main__ as cli
-from canitrace.site.pages import headline, render, score, score_class
+from canitrace.site.pages import ASSETS, headline, render
+from canitrace.site.start import SCRIPTS
 from canitrace.site.verdict import LAYER_PREFERENCE, is_pre_release, verdict
-from tests.results_helpers import HOSTILE, HOSTILE_ESCAPED, REPO, RESULTS, copy_results, showcase
+from tests.results_helpers import (
+    HOSTILE,
+    HOSTILE_ESCAPED,
+    REPO,
+    RESULTS,
+    copy_results,
+    showcase,
+    showcase_catalogue,
+)
 
 GOLDEN = REPO / "tests" / "fixtures" / "golden" / "site"
+TEXT = (".html", ".md", ".txt")
+
+
+def _golden_files(pages: dict[str, bytes]) -> dict[str, bytes]:
+    """The files a golden snapshot holds: what the build writes, without the vendored assets,
+    which a test compares with their packaged copies instead."""
+    return {p: d for p, d in pages.items() if p.endswith(TEXT) and p not in ASSETS}
 
 
 def _check_golden(name: str, pages: dict[str, bytes]) -> None:
     directory = GOLDEN / name
+    files = _golden_files(pages)
     if os.environ.get("CANITRACE_UPDATE_GOLDEN") == "1":
-        for path, data in pages.items():
+        if directory.exists():
+            shutil.rmtree(directory)
+        for path, data in files.items():
             (directory / path).parent.mkdir(parents=True, exist_ok=True)
             (directory / path).write_bytes(data)
-    found = sorted(p.relative_to(directory).as_posix() for p in directory.rglob("*.html"))
-    assert found == sorted(pages), "rerun with CANITRACE_UPDATE_GOLDEN=1"
-    for path, data in pages.items():
+    found = sorted(p.relative_to(directory).as_posix() for p in directory.rglob("*") if p.is_file())
+    assert found == sorted(files), "rerun with CANITRACE_UPDATE_GOLDEN=1"
+    for path, data in files.items():
         assert (directory / path).read_bytes() == data, "rerun with CANITRACE_UPDATE_GOLDEN=1"
+
+
+def _showcase(tmp_path: Path) -> dict[str, bytes]:
+    return build(
+        showcase(tmp_path / "results"), catalogue=showcase_catalogue(tmp_path / "catalogue")
+    )
 
 
 def test_golden_pages_of_the_committed_results() -> None:
@@ -35,7 +63,11 @@ def test_golden_pages_of_the_committed_results() -> None:
 
 
 def test_golden_pages_of_every_outcome(tmp_path: Path) -> None:
-    _check_golden("showcase", build(showcase(tmp_path / "results")))
+    _check_golden("showcase", _showcase(tmp_path))
+
+
+def _html(pages: dict[str, bytes]) -> dict[str, bytes]:
+    return {p: d for p, d in pages.items() if p.endswith(".html")}
 
 
 # --- escaping and what the pages may contain ------------------------------------------------
@@ -48,16 +80,26 @@ class _Collect(HTMLParser):
         self.attributes: set[str] = set()
         self.links: list[str] = []
         self.text: list[str] = []
+        self.scripts: list[str] = []
+        self._in_script = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self.tags.add(tag)
+        self._in_script = tag == "script"
         for name, value in attrs:
             self.attributes.add(name)
             if name in ("href", "src", "action"):
                 self.links.append(value or "")
 
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script":
+            self._in_script = False
+
     def handle_data(self, data: str) -> None:
-        self.text.append(data)
+        if self._in_script:
+            self.scripts.append(data)
+        else:
+            self.text.append(data)
 
 
 def _parse(data: bytes) -> _Collect:
@@ -68,25 +110,38 @@ def _parse(data: bytes) -> _Collect:
 
 
 def test_untrusted_text_renders_inert(tmp_path: Path) -> None:
-    pages = build(showcase(tmp_path / "results"))
-    subject = pages["subjects/example-sdk.html"].decode("utf-8")
-    assert HOSTILE_ESCAPED in subject  # the observed note and the layer setting
-    for path, data in pages.items():
+    pages = _showcase(tmp_path)
+    layer = pages["subjects/example-sdk/L2.html"].decode("utf-8")
+    assert HOSTILE_ESCAPED in layer  # the observed note and the layer setting
+    subject = pages["subjects/example-sdk/index.html"].decode("utf-8")
+    assert HOSTILE_ESCAPED in subject  # the family title from the catalogue, and the gap note
+    assert HOSTILE_ESCAPED.lower() in pages["index.html"].decode("utf-8")  # the search text
+    for path, data in _html(pages).items():
         text = data.decode("utf-8")
-        assert "<script" not in text.lower(), path
-        assert "<b>" not in text, path
         parsed = _parse(data)
-        assert "script" not in parsed.tags
-        assert not {a for a in parsed.attributes if a.startswith("on")}
+        assert not {a for a in parsed.attributes if a.startswith("on")}, path
+        assert HOSTILE not in text, path
     # Escaped, the note still reads as the text that was observed.
-    assert HOSTILE in "".join(_parse(pages["subjects/example-sdk.html"]).text)
+    assert HOSTILE in "".join(_parse(pages["subjects/example-sdk/L2.html"]).text)
+
+
+def test_only_the_start_page_runs_code_and_only_its_two_scripts() -> None:
+    # ADR-0014, amended: search and copying the prompt, inline, nothing loaded.
+    for path, data in _html(build(RESULTS)).items():
+        parsed = _parse(data)
+        if path == "index.html":
+            assert data.decode("utf-8").count("<script") == len(SCRIPTS)
+            expected = [s.removeprefix("<script>").removesuffix("</script>\n") for s in SCRIPTS]
+            assert parsed.scripts == expected
+        else:
+            assert "script" not in parsed.tags, path
 
 
 def test_pages_fetch_nothing_and_link_only_within_the_site() -> None:
     pages = build(RESULTS)
-    for path, data in pages.items():
+    for path, data in _html(pages).items():
         parsed = _parse(data)
-        assert {"script", "link", "img", "iframe", "object"}.isdisjoint(parsed.tags), path
+        assert {"link", "img", "iframe", "object"}.isdisjoint(parsed.tags), path
         assert "src" not in parsed.attributes
         for link in parsed.links:
             assert "://" not in link, (path, link)
@@ -95,11 +150,15 @@ def test_pages_fetch_nothing_and_link_only_within_the_site() -> None:
             if target:
                 resolved = (Path("/site") / path).parent.joinpath(target).resolve()
                 assert resolved.relative_to("/site").as_posix() in pages, (path, link)
+        # Fonts come from the site itself, relative to the page.
+        for font in ("RadioCanadaBig-wght.woff2", "GeistMono-wght.woff2"):
+            depth = "../" * path.count("/")
+            assert f"url({depth}fonts/{font})" in data.decode("utf-8"), path
 
 
 def test_every_anchor_link_has_a_target(tmp_path: Path) -> None:
-    for pages in (build(RESULTS), build(showcase(tmp_path / "results"))):
-        for path, data in pages.items():
+    for pages in (build(RESULTS), _showcase(tmp_path)):
+        for path, data in _html(pages).items():
             text = data.decode("utf-8")
             for link in _parse(data).links:
                 page_path, _, anchor = link.partition("#")
@@ -113,15 +172,70 @@ def test_every_anchor_link_has_a_target(tmp_path: Path) -> None:
                     .as_posix()
                 )
                 assert f'id="{anchor}"' in pages[target].decode("utf-8"), (path, link)
-            assert text.count("<table>") == text.count("<caption")
+            assert text.count("<table") == text.count("<caption")
 
 
 def test_tables_are_labelled_for_assistive_technology() -> None:
-    for data in build(RESULTS).values():
+    for data in _html(build(RESULTS)).values():
         text = data.decode("utf-8")
         assert '<html lang="en">' in text
         assert 'name="viewport"' in text
         assert "<th>" not in text, "every header cell has a scope"
+
+
+def test_vendored_assets_ship_unchanged_with_their_licences() -> None:
+    pages = build(RESULTS)
+    for name in ASSETS:
+        packaged = resources.files("canitrace.site").joinpath("assets", *name.split("/"))
+        assert pages[name] == packaged.read_bytes()
+    for name in ("fonts/OFL-RadioCanadaBig.txt", "fonts/OFL-GeistMono.txt"):
+        assert b"SIL OPEN FONT LICENSE Version 1.1" in pages[name]
+    assert pages["licenses/lucide.txt"].startswith(b"ISC License")
+    assert pages["fonts/RadioCanadaBig-wght.woff2"][:4] == b"wOF2"
+    assert pages["fonts/GeistMono-wght.woff2"][:4] == b"wOF2"
+
+
+# --- the start page -------------------------------------------------------------------------
+
+
+def test_one_card_per_measured_subject() -> None:
+    pages = build(RESULTS)
+    index = pages["index.html"].decode("utf-8")
+    subjects = sorted({e.subject_id for e in load_results(RESULTS)})
+    assert {"bedrock-node", "vercel-ai-node"} <= set(subjects)
+    for subject in subjects:
+        assert index.count(f'href="subjects/{subject}/index.html"') == 1, subject
+    assert index.count('<li class="rise"') == len(subjects)
+    # The runtime filter has a chip per runtime and works without scripts.
+    assert 'id="l-python"' in index
+    assert 'id="l-node"' in index
+    assert "body:has(#l-node:checked) .grid&gt;li" not in index
+    assert "body:has(#l-node:checked) .grid>li:not([data-runtime=node])" in index
+
+
+def test_the_prompt_names_instrument_md_under_the_base_url() -> None:
+    index = build(RESULTS, base_url="https://example.org/canitrace")["index.html"].decode()
+    assert (
+        "Instrument this repo&#x27;s AI calls with OpenTelemetry by following "
+        "https://example.org/canitrace/<wbr>instrument.md</code>"
+    ) in index
+    without = build(RESULTS)["index.html"].decode("utf-8")
+    assert "by following instrument.md</code>" in without
+    with pytest.raises(SiteError, match="base URL"):
+        build(RESULTS, base_url="https://example.org/")
+
+
+def test_agent_files_are_honest_placeholders() -> None:
+    pages = build(RESULTS)
+    for name in ("instrument.md", "llms.txt"):
+        text = pages[name].decode("utf-8")
+        assert "work in progress" in text
+        assert "api/v1" not in text
+    # llms.txt links only to files the site has.
+    for line in pages["llms.txt"].decode("utf-8").splitlines():
+        if "](" in line:
+            target = line.split("](", 1)[1].split(")", 1)[0]
+            assert target in pages, target
 
 
 # --- what the pages say ---------------------------------------------------------------------
@@ -147,21 +261,38 @@ def test_not_applicable_is_not_scored(tmp_path: Path) -> None:
     assert headline(entry.result) == "9/12 capability, 8/11 conformance"
 
 
-def test_footer_names_every_input(tmp_path: Path) -> None:
+def test_each_setup_page_names_every_input() -> None:
     entries = load_results(RESULTS)
-    page = render(entries)["subjects/openai-python.html"].decode("utf-8")
-    footer = page.split("<footer>", 1)[1]
-    openai = [e for e in entries if e.subject_id == "openai-python"]
-    for entry in openai:
-        assert entry.result_sha256 in footer
+    pages = build(RESULTS)
+    for entry in [e for e in entries if e.subject_id == "openai-python"]:
+        page = pages[f"subjects/openai-python/{entry.layer}.html"].decode("utf-8")
+        provenance = page.split('id="provenance"', 1)[1]
+        assert entry.result_sha256 in provenance
         for evidence in entry.result["inputs"]["evidence"]:
-            assert evidence in footer
+            assert evidence in provenance
         for manifest in entry.manifests:
-            assert manifest["environment"]["image_digest"] in footer
-            assert manifest["harness"]["commit"] in footer
+            assert manifest["environment"]["image_digest"] in provenance
+            assert manifest["harness"]["commit"] in provenance
             for package in manifest["layer"]["packages"]:
-                assert package["name"] in footer
-    assert openai[0].result["inputs"]["scorer"]["commit"] in footer
+                assert package["name"] in provenance
+        assert entry.result["inputs"]["scorer"]["commit"] in provenance
+
+
+def test_evidence_links_to_its_bundle() -> None:
+    url = "https://github.com/OWNER/NAME/releases/download"
+    pages = build(RESULTS, url)
+    page = pages["subjects/anthropic-node/OBI.html"].decode("utf-8")
+    assert f'href="{url}/evidence-' in page
+    assert "/releases/download" not in build(RESULTS)["subjects/anthropic-node/OBI.html"].decode()
+
+
+def test_the_site_refuses_a_catalogue_that_no_longer_matches(tmp_path: Path) -> None:
+    catalogue = tmp_path / "subjects"
+    shutil.copytree(CATALOGUE_DIR, catalogue)
+    lock = catalogue / "openai-python" / "L3" / "requirements.txt"
+    lock.write_text(lock.read_text("utf-8") + "# changed after the measurement\n", "utf-8")
+    with pytest.raises(SiteError, match="openai-python L3: the lock differs"):
+        build(RESULTS, catalogue=catalogue)
 
 
 # --- the verdict (ADR-0020) ---------------------------------------------------------------
@@ -229,6 +360,9 @@ def test_a_layer_with_fewer_scenarios_is_not_compared() -> None:
     assert (found.winner.layer, found.not_compared) == ("L1", ("L2",))
     assert found.runner_up is not None
     assert found.runner_up.layer == "L0"
+    page = render(fewer, {"pydantic-ai-python": load_subject("pydantic-ai-python")})
+    text = page["subjects/pydantic-ai-python/index.html"].decode("utf-8")
+    assert 'Not compared, because not measured on every scenario: <a href="L2.html">' in text
 
 
 def test_capability_then_conformance_then_preference() -> None:
@@ -263,7 +397,11 @@ def test_capability_then_conformance_then_preference() -> None:
 def test_no_verdict_without_a_capability_pass() -> None:
     entries = [e for e in _subject("openai-python") if e.layer in ("L0", "L1")]
     assert verdict(entries) is None
-    assert "No verdict" in render(entries)["subjects/openai-python.html"].decode("utf-8")
+    pages = render(entries, {"openai-python": load_subject("openai-python")})
+    subject = pages["subjects/openai-python/index.html"].decode("utf-8")
+    assert '<p class="lead">No telemetry measured in any setup.</p>' in subject
+    # An empty ring, without a number.
+    assert "<text" not in subject.split('class="hero', 1)[1].split("</section>", 1)[0]
 
 
 def test_pre_release_versions() -> None:
@@ -275,14 +413,27 @@ def test_pre_release_versions() -> None:
 
 def test_the_verdict_is_on_the_pages() -> None:
     pages = build(RESULTS)
-    subject = pages["subjects/openai-python.html"].decode("utf-8")
-    assert "Tied with OBI on capability and conformance passes; decided by layer" in subject
-    assert "Telemetry only" in subject
-    assert 'href="#verdict-method"' in subject
-    openai = pages["subjects/openai-python.html"].decode("utf-8")
-    assert "<strong>Pre-release.</strong>" in openai
-    index = pages["index.html"].decode("utf-8")
-    assert 'href="subjects/openai-python.html#verdict"' in index
+    openai = pages["subjects/openai-python/index.html"].decode("utf-8")
+    assert (
+        "Out of the box you get nothing. With OpenTelemetry instrumentation you get to "
+        '<span class="hl">100</span>.'
+    ) in openai
+    assert "It ties with eBPF instrumentation (OBI) on every count" in openai
+    assert "Same score. On a tie we prefer the setup that runs in your process." in openai
+    assert "Telemetry only" in openai
+    assert '<span class="chip">pre-release</span>' in openai
+    assert "<b>Pre-release.</b>" in openai
+    assert 'href="layers.html#verdict-method"' in openai
+    anthropic = pages["subjects/anthropic-node/index.html"].decode("utf-8")
+    assert (
+        "Out of the box you get <b>72</b>. With eBPF instrumentation (OBI) you get to "
+        '<span class="hl">89</span>.'
+    ) in anthropic
+    assert "Without a sidecar: built in, 72" in anthropic
+    assert "<b>Linux only, privileged.</b>" in anthropic
+    assert "Misses 4 checks that the best setup passes" in anthropic
+    gemini = pages["subjects/gemini-python/index.html"].decode("utf-8")
+    assert "Without a sidecar: nothing" in gemini
 
 
 # --- determinism ----------------------------------------------------------------------------
@@ -296,8 +447,12 @@ def test_building_twice_gives_identical_bytes(tmp_path: Path) -> None:
         for d in (tmp_path / "one", tmp_path / "two")
     ]
     assert files[0] == files[1]
-    subjects = {e.subject_id for e in load_results(RESULTS)}
-    assert len(files[0]) == 2 + len(subjects), "index, build marker and one page per subject"
+    entries = load_results(RESULTS)
+    subjects = {e.subject_id for e in entries}
+    layers = {(e.subject_id, e.layer) for e in entries}
+    # The marker, the start page, the agent files, the assets, and per subject its page, its
+    # setups compared and one page per setup.
+    assert len(files[0]) == 1 + 1 + 2 + len(ASSETS) + 2 * len(subjects) + len(layers)
 
 
 # --- writing and the CLI --------------------------------------------------------------------
@@ -305,10 +460,13 @@ def test_building_twice_gives_identical_bytes(tmp_path: Path) -> None:
 
 def test_cli_builds_the_site(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     out = tmp_path / "site"
-    assert cli.main(["--results", str(RESULTS), "--out", str(out)]) == 0
+    argv = ["--results", str(RESULTS), "--out", str(out), "--base-url", "https://example.org"]
+    assert cli.main(argv) == 0
     assert capsys.readouterr().out.strip() == str((out / "index.html").resolve())
     assert (out / MARKER).is_file()
-    assert (out / "subjects" / "openai-python.html").is_file()
+    assert (out / "subjects" / "openai-python" / "index.html").is_file()
+    assert (out / "subjects" / "openai-python" / "L3.html").is_file()
+    assert "https://example.org/<wbr>instrument.md" in (out / "index.html").read_text("utf-8")
 
 
 def test_a_rebuild_replaces_the_earlier_build(tmp_path: Path) -> None:
@@ -336,19 +494,11 @@ def test_cli_reports_an_invalid_results_tree(
     assert not (tmp_path / "site").exists()
 
 
-def test_score_class_grades_by_ratio() -> None:
-    assert score_class(0, 12) == "sc-0"
-    assert score_class(12, 12) == "sc-10"
-    assert score_class(0, 0) == "sc-none"
-    assert score_class(1, 100) == "sc-1"
-    assert score_class(99, 100) == "sc-9"
-    assert score_class(6, 12) == "sc-5"
-    ranks = [int(score_class(n, 13).removeprefix("sc-")) for n in range(14)]
-    assert ranks == sorted(ranks)
-
-
-def test_score_keeps_the_numbers_as_text_with_a_reading() -> None:
-    html_ = score(8, 13, "capability")
-    assert ">8/13<" in html_
-    assert 'title="8 of 13 capability checks pass"' in html_
-    assert "sc-none" in score(0, 0)
+def test_cli_reports_a_subject_missing_from_the_catalogue(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "site"
+    argv = ["--results", str(RESULTS), "--out", str(out), "--catalogue", str(tmp_path)]
+    assert cli.main(argv) == 1
+    assert "no subject" in capsys.readouterr().err
+    assert not out.exists()
