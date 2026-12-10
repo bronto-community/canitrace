@@ -48,6 +48,7 @@ def test_catalogue_lists_its_subjects() -> None:
         "langchain-python",
         "openai-python",
         "pydantic-ai-python",
+        "vercel-ai-node",
     ]
 
 

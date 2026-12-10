@@ -1,0 +1,147 @@
+"""vercel-ai-node measured for real: image, sandbox, repeats, scoring (ADR-0013, ADR-0028).
+
+Every layer and scenario is measured with two repeats against the OpenAI Chat Completions mock,
+the calls of the Python framework subjects. The outcomes are compared with a small golden table
+(check to capability and conformance outcome), never with evidence digests. OBI is measured by
+test_measure_obi.py, like every subject's.
+
+To update the golden after a reviewed change, rerun with CANITRACE_UPDATE_GOLDEN=1.
+"""
+
+import hashlib
+import json
+import re
+
+import pytest
+
+from canitrace.catalogue import load_subject
+from canitrace.documents import canonical_json, validate
+from canitrace.rubric import DEFAULT_API
+from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+
+pytestmark = pytest.mark.docker
+
+SUBJECT = "vercel-ai-node"
+REPEATS = 2
+CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L2", "L3-auto") for scenario in SCENARIOS]
+"""Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
+SCOPES = {
+    (SUBJECT, "L2"): {"gen_ai"},
+    (SUBJECT, "L3-auto"): {
+        "@opentelemetry/instrumentation-net",
+        "@opentelemetry/instrumentation-undici",
+    },
+}
+"""The instrumentation scopes each instrumented layer's spans come from, and no others. The AI
+SDK's OpenTelemetry integration (L2) uses the tracer `gen_ai`. The zero-code bundle (L3-auto)
+has nothing for the AI SDK; it adds a span for the fetch (undici) and for its TCP connection."""
+BUNDLE_VOLATILE = re.compile(
+    r"\[(network\.(peer|local)\.address|network\.local\.port|container\.id)\]\.\w+Value$"
+)
+"""The bundle's spans and resource also carry the containers' addresses on the run's network and
+an ephemeral port, which Docker picks per run, and the container's id."""
+DURATION_VOLATILE = re.compile(r"\.attributes\[gen_ai\.client\.operation\.duration\]\.doubleValue$")
+"""@ai-sdk/otel puts the measured response time on the chat span as an attribute."""
+
+
+@pytest.fixture(scope="module")
+def measurements(tmp_path_factory: pytest.TempPathFactory) -> Subjects:
+    cases = {SUBJECT: [(layer, scenario) for _, layer, scenario in CASES]}
+    return Subjects(tmp_path_factory.mktemp("measurements"), cases, REPEATS)
+
+
+@pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
+def test_result_is_valid_and_canonical(
+    measurements: Subjects, subject: str, layer: str, scenario: str
+) -> None:
+    measurement = measurements[subject][layer, scenario]
+    written = (measurement.directory / "result.json").read_bytes()
+    assert validate(json.loads(written)) == "result"
+    assert written == canonical_json(measurement.result)
+    assert measurement.result["scenario"].get("api", DEFAULT_API) == DEFAULT_API
+    assert measurement.result["subject"]["language"] == "javascript"
+    assert len(measurement.result["inputs"]["evidence"]) == REPEATS
+
+
+@pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
+def test_outcomes_match_the_golden(
+    measurements: Subjects, subject: str, layer: str, scenario: str
+) -> None:
+    outcomes = measurements[subject][layer, scenario].summary["outcomes"]
+    assert outcomes == measurements.golden(subject)[layer][scenario]
+
+
+@pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
+def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenario: str) -> None:
+    """Spans and logs vary only in times, ids, addresses and the response time @ai-sdk/otel
+    records on its span. The bundle's runtime metrics (event loop, heap, GC) differ from run to
+    run by nature; the golden pins what its metrics carry."""
+    summary = measurements[subject][layer, scenario].summary
+    assert summary["flaky_checks"] == []
+    for signal, fields in summary["otlp_varying"].items():
+        if layer == "L3-auto" and signal == "metrics":
+            continue
+        unexpected = [
+            f
+            for f in fields
+            if not (VOLATILE.search(f) or BUNDLE_VOLATILE.search(f) or DURATION_VOLATILE.search(f))
+        ]
+        assert not unexpected, f"{signal} varies beyond times, ids and addresses: {unexpected}"
+
+
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
+    """The AI SDK has no OpenTelemetry code of its own: nothing until an integration is
+    registered."""
+    for scenario in SCENARIOS:
+        for sizes in otlp_sizes(measurements[subject]["L0", scenario]):
+            assert set(sizes.values()) == {0}
+
+
+@pytest.mark.parametrize(("subject", "layer"), SCOPES)
+def test_spans_come_from_the_layers_instrumentation(
+    measurements: Subjects, subject: str, layer: str
+) -> None:
+    for scenario in SCENARIOS:
+        for outcome in measurements[subject][layer, scenario].outcomes:
+            assert span_scopes(outcome) == SCOPES[subject, layer], scenario
+
+
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_l2_emits_traces_and_metrics_but_no_logs(measurements: Subjects, subject: str) -> None:
+    """@ai-sdk/otel records spans and its duration histogram, and no logs."""
+    for scenario in SCENARIOS:
+        for sizes in otlp_sizes(measurements[subject]["L2", scenario]):
+            assert sizes["otlp-traces"] > 0
+            assert sizes["otlp-metrics"] > 0
+            assert sizes["otlp-logs"] == 0
+
+
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_requests_reach_the_chat_completions_route(measurements: Subjects, subject: str) -> None:
+    """openai.chat(model) calls Chat Completions, which the mock serves (the provider's default,
+    the Responses API, it does not); the AI SDK propagates no trace context of its own."""
+    for (layer, _), measurement in measurements[subject].items():
+        for outcome in measurement.outcomes:
+            journal = (outcome.run_dir / "mock-journal.jsonl").read_text("utf-8").splitlines()
+            entries = [json.loads(line) for line in journal]
+            assert [(e["path"], e["violation"]) for e in entries] == [
+                ("/v1/chat/completions", None)
+            ]
+            request = entries[0]["request"]
+            assert request["user_agent"].startswith("ai/7.1.4 ")
+            assert ("traceparent" in request["header_names"]) == (layer == "L3-auto")
+
+
+@pytest.mark.parametrize("subject", [SUBJECT])
+def test_runs_record_the_image_and_lock(measurements: Subjects, subject: str) -> None:
+    catalogue = load_subject(subject)
+    for (layer, _), measurement in measurements[subject].items():
+        lock = catalogue.layers[layer].lock.read_bytes()
+        manifests = [o.manifest for o in measurement.outcomes]
+        assert len({m["environment"]["image_digest"] for m in manifests}) == 1
+        assert {m["lock"]["sha256"] for m in manifests} == {hashlib.sha256(lock).hexdigest()}
+        assert {m["lock"]["format"] for m in manifests} == {"npm-package-lock"}
+        assert {m["environment"]["runtime"]["name"] for m in manifests} == {"node"}
+        assert {m["scenario"].get("api", DEFAULT_API) for m in manifests} == {DEFAULT_API}
+        assert all(o.execution.exit_code == 0 for o in measurement.outcomes)

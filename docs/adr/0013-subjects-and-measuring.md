@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
   anthropic-python; bedrock-python) and 2026-12-09 (gemini-python, azure-openai-python,
-  anthropic-node and the Node.js runtime) and 2026-12-10 (bedrock-node)
+  anthropic-node and the Node.js runtime) and 2026-12-10 (bedrock-node, vercel-ai-node)
 
 ## Context
 
@@ -386,3 +386,7 @@ Python, it now says "the runtime's":
   `@opentelemetry/instrumentation-aws-sdk` 0.81.1 with its Bedrock Runtime extension (L3),
   `@opentelemetry/auto-instrumentations-node` 0.84.1 (L3-auto) and OBI. ADR-0026's 2026-12-10
   amendment has the reasoning and the sources.
+- For vercel-ai-node the research is dated 2026-12-10: `ai` 7.1.4 with `@ai-sdk/openai`
+  4.0.133, whose OpenTelemetry code is the vendor's separate package `@ai-sdk/otel` 1.0.194: L0
+  emits nothing, no L1 (no native option makes telemetry without adding a package), L2 is
+  `@ai-sdk/otel`, no L3, L3-auto and OBI. ADR-0028 has the reasoning and the sources.
