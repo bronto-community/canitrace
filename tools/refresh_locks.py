@@ -6,9 +6,14 @@ header (same resolver, universal, Python version, ``--generate-hashes``) plus ``
 first because every other layer is constrained to L0's pins, and L3-auto's ``requirements.in``
 regenerated first with ``tools/bootstrap_requirements.py`` (ADR-0019, needs Docker).
 
+Node.js subjects lock with npm (ADR-0026): L0's ``package-lock.json`` is resolved afresh from its
+``package.json`` (``npm install --package-lock-only --ignore-scripts``), every other layer starts
+from L0's new lock and adds its own packages, so L0's pins stay. npm runs in the pinned Node.js
+image (network on, as an image build), so every lock is written by the same npm.
+
 Everything is resolved in a scratch copy of ``subjects/``; the checkout is only written without
-``--check``. Direct pins in ``requirements.in`` (the measured versions, chosen by dated research)
-are never moved: only what they pull in changes.
+``--check``. Direct pins in ``requirements.in`` and ``package.json`` (the measured versions,
+chosen by dated research) are never moved: only what they pull in changes.
 
     uv run python -m tools.refresh_locks [--subject ID] [--check] [--no-bootstrap]
 
@@ -19,6 +24,7 @@ fails. A changed lock is a changed measured input: re-measure the subject before
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -31,9 +37,11 @@ from pathlib import Path
 
 from canitrace.catalogue import (
     CATALOGUE_DIR,
+    NPM_MANIFEST,
     CatalogueError,
     Subject,
     load_subject,
+    lock_pins,
     requirement_pins,
     subject_ids,
 )
@@ -158,27 +166,90 @@ def _bootstrap(subject: Subject, scratch: Path) -> None:
     out.write_text(bootstrap.render(subject.id, pins, lines, version), "utf-8")
 
 
+NPM_INSTALL = (
+    "npm",
+    "install",
+    "--package-lock-only",
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "--lockfile-version=3",
+)
+"""How a Node.js layer's lock is resolved from its package.json: the lock only, no install, no
+lifecycle scripts (ADR-0026)."""
+
+
+def npm_command(directory: Path, image: str) -> list[str]:
+    """`NPM_INSTALL` in ``directory``, run by the npm of the pinned Node.js ``image``."""
+    owner = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else "1000:1000"
+    return [
+        "docker", "run", "--rm", f"--user={owner}", "--tmpfs=/tmp",
+        f"--mount=type=bind,src={directory},dst=/work", "--workdir=/work",
+        "--env=HOME=/tmp", "--env=npm_config_update_notifier=false",
+        "--entrypoint=npm", image, *NPM_INSTALL[1:],
+    ]  # fmt: skip
+
+
+def _run_npm(directory: Path, image: str) -> None:
+    command = npm_command(directory, image)
+    done = subprocess.run(  # noqa: S603 (a fixed command on our own scratch directory)
+        command, capture_output=True, text=True, check=False, timeout=900
+    )
+    if done.returncode != 0:
+        raise SystemExit(f"npm in {directory} failed:\n{done.stderr[-3000:]}")
+
+
+def _layer_order(subject: Subject) -> list[str]:
+    return ["L0", *(k for k in subject.layers if k not in ("L0", "OBI"))]
+
+
+def _resolve_npm(subject: Subject, scratch: Path) -> None:
+    """L0's lock afresh, then every other layer from L0's new lock plus its own packages."""
+    image = pinned_images()[subject.runtime_image].reference
+    root = scratch / "subjects" / subject.id
+    base = root / subject.layers["L0"].lock.relative_to(subject.directory)
+    for layer in _layer_order(subject):
+        lock = root / subject.layers[layer].lock.relative_to(subject.directory)
+        if layer == "L0":
+            lock.unlink(missing_ok=True)
+        else:
+            shutil.copyfile(base, lock)
+        _run_npm(lock.parent, image)
+
+
+def _inputs(subject: Subject, lock: Path) -> list[Path]:
+    """A lock and the file it is resolved from, relative to the subject directory."""
+    relative = lock.relative_to(subject.directory)
+    if subject.lock_format == "npm-package-lock":
+        return [relative, relative.with_name(NPM_MANIFEST)]
+    return [relative, relative.with_suffix(".in")]
+
+
 def refresh_subject(subject: Subject, scratch: Path, *, run_bootstrap: bool) -> list[LayerResult]:
     """Refresh one subject's layers inside ``scratch``; returns what differs from the checkout."""
-    order = ["L0", *(k for k in subject.layers if k not in ("L0", "OBI"))]
+    order = _layer_order(subject)
     locks = {k: subject.layers[k].lock for k in order}
-    for layer in order:
-        if layer == bootstrap.LAYER and run_bootstrap:
-            _bootstrap(subject, scratch)
-        relative = Path("subjects") / subject.id / locks[layer].relative_to(subject.directory)
-        _run_compile(scratch, relative)
+    if subject.lock_format == "npm-package-lock":
+        _resolve_npm(subject, scratch)
+    else:
+        for layer in order:
+            if layer == bootstrap.LAYER and run_bootstrap:
+                _bootstrap(subject, scratch)
+            relative = Path("subjects") / subject.id / locks[layer].relative_to(subject.directory)
+            _run_compile(scratch, relative)
     results: list[LayerResult] = []
     for layer in order:
         lock = locks[layer]
         relative = lock.relative_to(subject.directory)
         changed = [
             str(path)
-            for path in (relative, relative.with_suffix(".in"))
+            for path in _inputs(subject, lock)
             if (subject.directory / path).read_bytes()
             != (scratch / "subjects" / subject.id / path).read_bytes()
         ]
-        old = requirement_pins(lock.read_text("utf-8"))
-        new = requirement_pins((scratch / "subjects" / subject.id / relative).read_text("utf-8"))
+        new_text = (scratch / "subjects" / subject.id / relative).read_text("utf-8")
+        old = lock_pins(subject.lock_format, lock.read_text("utf-8"))
+        new = lock_pins(subject.lock_format, new_text)
         results.append(LayerResult(layer, diff_pins(old, new), changed))
     return results
 
@@ -211,9 +282,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         shutil.copytree(CATALOGUE_DIR, scratch / "subjects")
         for subject_id in ids:
             subject = load_subject(subject_id)
-            if subject.language != "python":
-                print(f"{subject_id}: skipped ({subject.language} locks are not supported)")
-                continue
             results = refresh_subject(subject, scratch, run_bootstrap=not args.no_bootstrap)
             print(format_subject(subject_id, results))
             if any(r.files_changed for r in results):

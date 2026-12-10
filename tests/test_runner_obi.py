@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -166,10 +167,10 @@ def test_obi_inputs_go_with_layer_obi_only(tmp_path: Path) -> None:
         make_plan(make_spec(), make_inputs(tmp_path, obi=obi_inputs(tmp_path)))
 
 
-def test_the_gate_needs_python_and_a_command(tmp_path: Path) -> None:
-    node = make_spec(layer_id="OBI", runtime_name="node")
-    with pytest.raises(PlanError, match="needs a Python runtime"):
-        make_plan(node, make_inputs(tmp_path, obi=obi_inputs(tmp_path)))
+def test_the_gate_needs_a_known_runtime_and_a_command(tmp_path: Path) -> None:
+    ruby = make_spec(layer_id="OBI", runtime_name="ruby")
+    with pytest.raises(PlanError, match="no program for runtime 'ruby'"):
+        make_plan(ruby, make_inputs(tmp_path, obi=obi_inputs(tmp_path)))
     empty = ObiInputs(OBI_IMAGE, tmp_path / "obi.yaml", ())
     with pytest.raises(PlanError, match="no entrypoint or command"):
         make_plan(make_spec(layer_id="OBI"), make_inputs(tmp_path, obi=empty))
@@ -192,8 +193,28 @@ def test_obi_config() -> None:
         assert config[signal_]["endpoint"] == "http://collector:4318"
         assert config[signal_]["protocol"] == "http/protobuf"
     assert "genai" in config["otel_traces_export"]["instrumentations"]
-    with pytest.raises(ValueError, match="runtime 'node'"):
-        obi.config(runtime="node", collector="http://collector:4318")
+    with pytest.raises(ValueError, match="runtime 'ruby'"):
+        obi.config(runtime="ruby", collector="http://collector:4318")
+
+
+def test_obi_config_for_node_differs_only_in_the_executable() -> None:
+    """A Node.js subject's process is node (ADR-0026); everything else is the same."""
+    python = obi.config(runtime="python", collector="http://collector:4318")
+    node = obi.config(runtime="node", collector="http://collector:4318")
+    assert node["discovery"].pop("instrument") == [{"exe_path": "*node*"}]
+    python["discovery"].pop("instrument")
+    assert node == python
+
+
+def test_a_node_subject_runs_its_command_behind_the_node_gate(tmp_path: Path) -> None:
+    spec = make_spec(layer_id="OBI", runtime_name="node")
+    plan = make_plan(spec, make_inputs(tmp_path, obi=obi_inputs(tmp_path)))
+    subject = list(plan.subject.argv)
+    image = subject.index(IMAGE_ID)
+    assert "--entrypoint=node" in subject[:image]
+    assert subject[image + 1 :] == ["-e", obi.NODE_GATE, *COMMAND]
+    for name in (obi.GO_SIGNAL, obi.RELEASE_SIGNAL, obi.GATE_EXIT):
+        assert name in obi.NODE_GATE
 
 
 # --- the gate, for real ---------------------------------------------------------------------
@@ -219,6 +240,46 @@ def test_the_gate_holds_runs_reports_and_waits(tmp_path: Path) -> None:
     try:
         _wait_for(fifo)
         time.sleep(0.5)
+        assert not marker.exists()  # held behind the gate
+        os.kill(process.pid, getattr(signal, obi.GO_SIGNAL))
+        assert fifo.read_text() == "3\n"
+        assert marker.exists()
+        time.sleep(0.2)
+        assert process.poll() is None  # still there, keeping the PID namespace alive
+        os.kill(process.pid, getattr(signal, obi.RELEASE_SIGNAL))
+        assert process.wait(timeout=10) == 3
+    finally:
+        process.kill()
+        process.wait()
+
+
+def _gnu_env() -> bool:
+    """The Node.js gate resets signals with GNU env's --default-signal, as in the subject image."""
+    try:
+        done = subprocess.run(
+            ["/usr/bin/env", "--default-signal=PIPE", "true"], capture_output=True, check=False
+        )
+    except OSError:
+        return False
+    return done.returncode == 0
+
+
+@pytest.mark.skipif(
+    shutil.which("node") is None or not _gnu_env(), reason="needs node and GNU env (Linux)"
+)
+def test_the_node_gate_holds_runs_reports_and_waits(tmp_path: Path) -> None:
+    """The Node.js gate keeps GATE's protocol, and the command keeps the gate's waiting PID."""
+    fifo = tmp_path / "exit"
+    marker = tmp_path / "ran"
+    gate = obi.NODE_GATE.replace(repr(obi.GATE_EXIT), repr(str(fifo)))
+    child = f"echo $$ > {marker}; exit 3"
+    node = shutil.which("node") or "node"
+    process = subprocess.Popen(  # noqa: S603 (a fixed argument list, no shell)
+        [node, "-e", gate, "/bin/sh", "-c", child]
+    )
+    try:
+        _wait_for(fifo)
+        time.sleep(1)
         assert not marker.exists()  # held behind the gate
         os.kill(process.pid, getattr(signal, obi.GO_SIGNAL))
         assert fifo.read_text() == "3\n"

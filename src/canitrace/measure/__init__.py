@@ -10,8 +10,10 @@ all repeats into one ``canitrace.result/1``. The layout under ``out``::
         summary.json        how the repeats compare; informational, not a versioned document
 
 A subject's Dockerfile may copy from the build context ``shared``: the files every subject of its
-language shares, ``subjects/_shared/<language>/`` (a driver helper, for example). Only a subject
+runtime shares, ``subjects/_shared/<runtime>/`` (a driver helper, for example). Only a subject
 whose Dockerfile names that context gets it, and its files count towards the image's content tag.
+The pinned runtime image reaches the Dockerfile as the runtime's build argument (``PYTHON_IMAGE``,
+``NODE_IMAGE``; ADR-0026).
 
 The image builder and the runner are parameters, so tests replace them.
 """
@@ -25,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from canitrace.catalogue import DOCKERFILE, Layer, Subject
+from canitrace.catalogue import DOCKERFILE, RUNTIMES, Layer, Subject
 from canitrace.documents import canonical_json, digest
 from canitrace.rubric import checks_for, load_scenario, scenario_versions
 from canitrace.runner import evidence
@@ -69,11 +71,11 @@ def _files(directory: Path) -> Iterator[Path]:
 
 
 def shared_context(subject: Subject) -> Path | None:
-    """The shared files of the subject's language, if its Dockerfile copies from them."""
+    """The shared files of the subject's runtime, if its Dockerfile copies from them."""
     dockerfile = (subject.directory / DOCKERFILE).read_text("utf-8")
     if f"--from={SHARED_CONTEXT} " not in dockerfile:
         return None
-    directory = subject.directory.parent / SHARED_DIR / subject.language
+    directory = subject.directory.parent / SHARED_DIR / subject.runtime_name
     if not directory.is_dir():
         raise MeasureError(f"{subject.id} copies from {directory}, which does not exist")
     return directory
@@ -117,7 +119,8 @@ def ensure_subject_image(subject: Subject, layer: Layer, docker: Docker = subpro
             f"--label=canitrace.subject={subject.id}",
             f"--label=canitrace.layer={layer.id}",
             f"--label=canitrace.inputs_sha256={image_inputs_sha256(subject, layer)}",
-            f"--build-arg=PYTHON_IMAGE={pinned_images()[subject.runtime_image].reference}",
+            f"--build-arg={RUNTIMES[subject.runtime_name].build_arg}="
+            f"{pinned_images()[subject.runtime_image].reference}",
             f"--build-arg=LAYER={layer.id}",
             f"--tag={tag}",
             *contexts,

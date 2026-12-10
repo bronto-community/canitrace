@@ -71,3 +71,9 @@ are updated by hand with the commands in each `subject.toml` until a lock-refres
 hand, a maintainer runs the tool and re-measures; nothing runs it automatically. `--check` exits
 non-zero when a lock would change, so the weekly canary can use it later to report stale locks
 without changing any.
+
+## Amendment, 2026-12-09: Node.js
+
+`images.Dockerfile` also pins Node.js (ADR-0026); Node.js subjects take it as `NODE_IMAGE`.
+Dependabot ignores its minor and major tags, as Python's: a new minor changes the measured
+runtime. npm locks of subjects are not given to Dependabot either, for the reasons above.

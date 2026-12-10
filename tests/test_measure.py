@@ -431,6 +431,22 @@ def test_a_missing_image_is_built_with_labels_and_pins() -> None:
     assert build[-1] == str(SUBJECT.directory)
 
 
+def test_a_node_subject_is_built_from_the_node_pin_with_its_shared_files() -> None:
+    """Each runtime passes its pinned image as its own build argument, and shares the files of
+    ``subjects/_shared/<runtime>/`` (ADR-0026)."""
+
+    def missing(argv: Sequence[str]) -> Result:
+        return Result(1, b"", b"No such image")
+
+    node = load_subject("anthropic-node")
+    docker = FakeDocker({("docker", "image", "inspect"): missing})
+    ensure_subject_image(node, node.layers["L0"], docker)
+    build = docker.calls[-1]
+    assert any(a.startswith("--build-arg=NODE_IMAGE=node:26.") for a in build)
+    assert not any(a.startswith("--build-arg=PYTHON_IMAGE=") for a in build)
+    assert f"--build-context=shared={node.directory.parent / SHARED_DIR / 'node'}" in build
+
+
 def test_a_failed_build_is_reported() -> None:
     def fails(argv: Sequence[str]) -> Result:
         return Result(1, b"", b"pip: hash mismatch")

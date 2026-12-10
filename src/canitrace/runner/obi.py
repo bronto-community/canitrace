@@ -38,7 +38,7 @@ LINGER_SECONDS = 10
 after the call; its shutdown flush does not reliably include them."""
 STOP_SECONDS = 30
 
-EXECUTABLES = {"python": "*python*"}
+EXECUTABLES = {"node": "*node*", "python": "*python*"}
 """The executable OBI instruments, by subject runtime: a glob on the executable path."""
 
 GATE_EXIT = "/tmp/canitrace-driver-exit"  # noqa: S108 (the subject's private tmpfs)
@@ -83,14 +83,62 @@ the same code. The PID namespace OBI joins dies with the subject's init, killing
 can flush, so the subject must outlive the driver until OBI is stopped. No polling, no files but
 the FIFO in the subject's own tmpfs, nothing in the image changes."""
 
+NODE_GATE = f"""\
+const {{ execFileSync, spawn }} = require("node:child_process");
+const {{ writeFileSync }} = require("node:fs");
+const {{ constants }} = require("node:os");
+const command = process.argv.slice(1);
+const child = `
+const env = {{ ...process.env }};
+delete env.NODE_CHANNEL_FD;
+delete env.NODE_CHANNEL_SERIALIZATION_MODE;
+const command = ["env", "--default-signal=PIPE,XFSZ", ...process.argv.slice(1)];
+process.on("{GO_SIGNAL}", () => process.execve("/usr/bin/env", command, env));
+process.once("disconnect", () => setInterval(() => {{}}, 2 ** 30));
+process.send("ready");
+`;
+const alive = setInterval(() => {{}}, 2 ** 30);
+let ready = false, go = false, released = false, code = null;
+const finish = () => {{ if (code !== null && released) process.exit(code); }};
+process.on("{GO_SIGNAL}", () => {{ go = true; if (ready) waiting.kill("{GO_SIGNAL}"); }});
+process.on("{RELEASE_SIGNAL}", () => {{ released = true; finish(); }});
+execFileSync("mkfifo", ["-m", "600", {GATE_EXIT!r}]);
+const waiting = spawn(process.execPath, ["-e", child, ...command], {{
+  stdio: ["inherit", "inherit", "inherit", "ipc"],
+}});
+waiting.once("message", () => {{
+  waiting.disconnect();
+  ready = true;
+  if (go) waiting.kill("{GO_SIGNAL}");
+}});
+waiting.on("exit", (status, signal) => {{
+  code = signal ? 128 + constants.signals[signal] : status;
+  writeFileSync({GATE_EXIT!r}, `${{code}}\\n`);
+  finish();
+}});
+"""
+"""The gate of a Node.js subject, the same protocol as GATE in the image's ``node``.
+
+Node.js cannot fork, so the parent spawns a second ``node`` that waits (OBI's one poll finds
+both) and reports over IPC that its handler is in place. The parent forwards GO_SIGNAL to it,
+and the waiting process replaces itself (``process.execve``, same PID) with the image's command
+through ``env --default-signal=PIPE,XFSZ``, which resets the two signals Node.js ignores to their
+defaults, as GATE does, and leaves the IPC channel out of the environment (its socket is closed
+on disconnect). The parent writes the exit code to the FIFO (``mkfifo`` from coreutils) and
+exits with it on RELEASE_SIGNAL; a timer keeps it alive until then, as Node.js would otherwise
+exit with nothing left to do."""
+
+GATES = {"node": ("node", "-e", NODE_GATE), "python": ("python", "-I", "-B", "-c", GATE)}
+"""The command each runtime's gate runs as, before the image's command."""
+
 
 def gate_command(runtime: str, image_command: tuple[str, ...]) -> tuple[str, ...]:
     """``--entrypoint`` value and arguments that run ``image_command`` behind the gate."""
-    if runtime != "python":
-        raise ValueError(f"the OBI gate needs a Python runtime, not {runtime!r}")
+    if runtime not in GATES:
+        raise ValueError(f"the OBI gate has no program for runtime {runtime!r}")
     if not image_command:
         raise ValueError("the subject image has no entrypoint or command to run")
-    return ("python", "-I", "-B", "-c", GATE, *image_command)
+    return (*GATES[runtime], *image_command)
 
 
 def config(*, runtime: str, collector: str) -> dict[str, Any]:

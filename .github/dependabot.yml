@@ -1,8 +1,8 @@
 # Reviewed, weekly updates of our own pins with a seven-day cool-down (ADR-0006, ADR-0017):
 # at most one pull request per ecosystem and group each week. Never auto-merged.
-# The subjects' locks (subjects/*/L*/requirements.txt) are not listed on purpose: they are
-# measured inputs whose versions subject.toml declares and whose layers share L0's pins, which
-# Dependabot cannot keep in step (ADR-0017).
+# The subjects' locks (subjects/*/L*/requirements.txt and package-lock.json) are not listed on
+# purpose: they are measured inputs whose versions subject.toml declares and whose layers share
+# L0's pins, which Dependabot cannot keep in step (ADR-0017).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -29,9 +29,9 @@ updates:
       runtime:
         dependency-type: production
 
-  # The collector, Python and OBI images, pinned by tag and digest in images.Dockerfile. A new
-  # Python minor is a deliberate change of the measured runtime, so only patch tags and digest
-  # refreshes are proposed for it. OBI is a measured input (layer OBI, ADR-0021): its own group,
+  # The collector, Node.js, Python and OBI images, pinned by tag and digest in images.Dockerfile.
+  # A new Node.js or Python minor is a deliberate change of the measured runtime, so only patch
+  # tags and digest refreshes are proposed for them (ADR-0026). OBI is a measured input (layer OBI, ADR-0021): its own group,
   # so that its update, which also needs each subject.toml's OBI package and a new measurement,
   # does not hold up the others.
   - package-ecosystem: docker
@@ -46,5 +46,7 @@ updates:
       images:
         patterns: ["*"]
     ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]

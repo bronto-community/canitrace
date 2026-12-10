@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from canitrace.catalogue import RUNTIMES
 from canitrace.runner import policy
 from canitrace.runner.plan import (
     COLLECTOR_CONFIG,
@@ -198,12 +199,18 @@ def test_collector_config_writes_each_signal_to_its_file() -> None:
 
 def test_images_are_pinned_by_digest() -> None:
     images = pinned_images()
-    assert set(images) == {"collector", "obi", "python"}
+    assert set(images) == {"collector", "node", "obi", "python"}
     for image in images.values():
         assert re.fullmatch(r"sha256:[0-9a-f]{64}", image.digest)
         assert image.reference == f"{image.name}:{image.tag}@{image.digest}"
     assert images["collector"].name == "otel/opentelemetry-collector-contrib"
     assert images["obi"].name == "otel/ebpf-instrument"
+    assert images["node"].name == "node"
+
+
+def test_every_runtime_has_a_pinned_image() -> None:
+    """Each runtime's image is pinned under its own name (ADR-0026)."""
+    assert set(RUNTIMES) <= set(pinned_images())
 
 
 DIGEST = "sha256:" + "0" * 64

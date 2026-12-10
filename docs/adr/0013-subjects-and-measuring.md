@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
-  anthropic-python; bedrock-python) and 2026-12-09 (gemini-python, azure-openai-python)
+  anthropic-python; bedrock-python) and 2026-12-09 (gemini-python, azure-openai-python,
+  anthropic-node and the Node.js runtime)
 
 ## Context
 
@@ -361,3 +362,21 @@ accept any allowed outcome for it, and nothing else; the committed result keeps 
 measured. The first entry: LangSmith's OTel export (langchain-python L1) can leave the error span
 of chat.error with status OK when the span's start and end are exported in separate batches
 (langchain-ai/langsmith-python#147, open).
+
+## Amendment, 2026-12-09: Node.js subjects
+
+ADR-0026 adds the runtime `node` and its first subject, anthropic-node. Where this record says
+Python, it now says "the runtime's":
+
+- A subject's Dockerfile takes its runtime's build argument (`PYTHON_IMAGE` or `NODE_IMAGE`)
+  and `LAYER`. Shared code lives in `subjects/_shared/<runtime>/`, not `<language>/` (the same
+  directory for every Python subject).
+- A Node.js layer's lock is npm's `package-lock.json` next to its `package.json`, installed with
+  `npm ci --ignore-scripts`; the loader checks integrity hashes, and L0's pins by install path.
+  `tools/refresh_locks.py` refreshes both formats; for npm, L0 is resolved afresh and the other
+  layers start from L0's new lock.
+- For anthropic-node the research is dated 2026-12-09: `@anthropic-ai/sdk` 1.18.0 with its own
+  tracing (L0, L1 with content and debug logging), no L2,
+  `@opentelemetry/instrumentation-anthropic` 0.3.1 as released, which declines the SDK (L3, the
+  SDK's tracing left on), `@opentelemetry/auto-instrumentations-node` 0.84.1 (L3-auto) and OBI.
+  ADR-0026 has the reasoning and the sources.

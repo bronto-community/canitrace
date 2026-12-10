@@ -8,8 +8,13 @@ package of L0 at L0's version, so layers differ only in what they add.
 
 Layer ``OBI`` (ADR-0021) is L0 with OBI next to it: it declares L0's lock and configuration and,
 as its one package, the pinned OBI image; its runs use L0's image.
+
+Each runtime has one lock format (ADR-0026): Python subjects lock with hashed ``requirements.txt``
+files, Node.js subjects with npm's ``package-lock.json`` (lockfile version 3, every package with
+its integrity hash), next to the ``package.json`` it was resolved from.
 """
 
+import json
 import re
 import tomllib
 from collections.abc import Iterable, Mapping
@@ -32,6 +37,26 @@ DOCKERFILE = "Dockerfile"
 NATIVE_LAYERS = ("L0", "L1")
 
 _PIN = re.compile(r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;\\]+)")
+NODE_MODULES = "node_modules/"
+NPM_LOCKFILE_VERSION = 3
+NPM_MANIFEST = "package.json"
+
+
+@dataclass(frozen=True)
+class Runtime:
+    """What a subject runtime needs from the harness (ADR-0026)."""
+
+    ecosystem: str
+    """Where the subject's and its layers' packages come from."""
+    lock_format: str
+    build_arg: str
+    """The build argument that passes the pinned runtime image to the subject's Dockerfile."""
+
+
+RUNTIMES: Mapping[str, Runtime] = {
+    "python": Runtime(ecosystem="pypi", lock_format="requirements-txt", build_arg="PYTHON_IMAGE"),
+    "node": Runtime(ecosystem="npm", lock_format="npm-package-lock", build_arg="NODE_IMAGE"),
+}
 
 
 class CatalogueError(ValueError):
@@ -98,6 +123,49 @@ def requirement_pins(text: str) -> dict[str, str]:
     return pins
 
 
+def npm_lock_pins(text: str) -> dict[str, str]:
+    """Versions of an npm ``package-lock.json``, by install path below the first
+    ``node_modules/``: ``@scope/name`` for a top-level package, ``a/node_modules/b`` for one
+    nested under ``a``. Links and the root project are left out."""
+    packages = json.loads(text).get("packages", {})
+    return {
+        path.removeprefix(NODE_MODULES): entry["version"]
+        for path, entry in packages.items()
+        if path.startswith(NODE_MODULES) and not entry.get("link") and "version" in entry
+    }
+
+
+def npm_lock_problems(text: str) -> list[str]:
+    """What makes a ``package-lock.json`` unfit to install with ``npm ci``: another lockfile
+    version, or a package without a registry tarball and its integrity hash."""
+    try:
+        lock = json.loads(text)
+    except json.JSONDecodeError as error:
+        return [f"not JSON: {error}"]
+    if lock.get("lockfileVersion") != NPM_LOCKFILE_VERSION:
+        return [f"lockfileVersion {lock.get('lockfileVersion')!r}, not {NPM_LOCKFILE_VERSION}"]
+    problems: list[str] = []
+    for path, entry in sorted(lock.get("packages", {}).items()):
+        if not path or entry.get("link"):
+            continue
+        if not str(entry.get("resolved", "")).startswith("https://registry.npmjs.org/"):
+            problems.append(f"{path} is not resolved from the npm registry")
+        if not str(entry.get("integrity", "")).startswith("sha512-"):
+            problems.append(f"{path} has no sha512 integrity hash")
+    return problems
+
+
+def lock_pins(lock_format: str, text: str) -> dict[str, str]:
+    """A lock's versions by package key: the normalised name for requirements files, the install
+    path for npm locks."""
+    return npm_lock_pins(text) if lock_format == "npm-package-lock" else requirement_pins(text)
+
+
+def lock_key(lock_format: str, name: str) -> str:
+    """The key `lock_pins` gives a top-level package of this name."""
+    return name if lock_format == "npm-package-lock" else normalise(name)
+
+
 def _package(raw: Doc) -> Package:
     return Package(raw["ecosystem"], raw["name"], raw["version"])
 
@@ -130,21 +198,53 @@ def _obi_problems(subject: Subject) -> list[str]:
     return problems
 
 
+def _runtime_problems(subject: Subject) -> list[str]:
+    """A known runtime, its lock format, and packages from its ecosystem."""
+    runtime = RUNTIMES.get(subject.runtime_name)
+    if runtime is None:
+        return [f"runtime {subject.runtime_name!r} is not supported; known: {sorted(RUNTIMES)}"]
+    if subject.lock_format != runtime.lock_format:
+        return [
+            f"lock format {subject.lock_format!r} is not supported for runtime "
+            f"{subject.runtime_name!r}, which locks with {runtime.lock_format!r}"
+        ]
+    packages = [("package", subject.package)] + [
+        (layer.id, package)
+        for layer in subject.layers.values()
+        if layer.id != obi.LAYER
+        for package in layer.packages
+    ]
+    return [
+        f"{where}: {package.name} is a {package.ecosystem} package, not {runtime.ecosystem}"
+        for where, package in packages
+        if package.ecosystem != runtime.ecosystem
+    ]
+
+
 def _lock_problems(subject: Subject) -> list[str]:
     problems: list[str] = []
-    if subject.lock_format != "requirements-txt":
-        return [f"lock format {subject.lock_format!r} is not supported yet"]
+    npm = subject.lock_format == "npm-package-lock"
     pins_by_layer: dict[str, dict[str, str]] = {}
     for layer in subject.layers.values():
         if not layer.lock.is_file():
             problems.append(f"{layer.id}: no lock file {layer.lock}")
             continue
-        pins = requirement_pins(layer.lock.read_text(encoding="utf-8"))
+        text = layer.lock.read_text(encoding="utf-8")
+        if npm:
+            if layer.lock.name != "package-lock.json":
+                problems.append(f"{layer.id}: an npm lock is named package-lock.json")
+            if not (layer.lock.parent / NPM_MANIFEST).is_file():
+                problems.append(f"{layer.id}: no {NPM_MANIFEST} next to its lock")
+            found = npm_lock_problems(text)
+            problems.extend(f"{layer.id}: {problem}" for problem in found)
+            if found:
+                continue
+        pins = lock_pins(subject.lock_format, text)
         pins_by_layer[layer.id] = pins
         # OBI's package is an image, checked against its pin by _obi_problems.
         locked_packages = () if layer.id == obi.LAYER else layer.packages
         for package in (subject.package, *locked_packages):
-            locked = pins.get(normalise(package.name))
+            locked = pins.get(lock_key(subject.lock_format, package.name))
             if locked != package.version:
                 problems.append(
                     f"{layer.id}: {package.name} is {package.version} in {SUBJECT_FILE} "
@@ -221,6 +321,8 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         directory=directory,
         api=api,
     )
+    if not problems:
+        problems = _runtime_problems(subject)
     if not problems:
         problems = _obi_problems(subject) + _lock_problems(subject)
     if problems:

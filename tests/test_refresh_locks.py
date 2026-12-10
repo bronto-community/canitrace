@@ -1,8 +1,13 @@
+import shutil
 from pathlib import Path
 
 import pytest
 
+from canitrace.catalogue import load_subject
+from canitrace.runner.plan import pinned_images
+from tools import refresh_locks
 from tools.refresh_locks import (
+    NPM_INSTALL,
     Change,
     LayerResult,
     compile_command,
@@ -11,6 +16,8 @@ from tools.refresh_locks import (
     format_subject,
     is_major_bump,
     is_prerelease,
+    npm_command,
+    refresh_subject,
 )
 
 
@@ -97,3 +104,50 @@ def test_compile_command_without_header_fails(tmp_path: Path) -> None:
     lock.write_text("x==1\n", "utf-8")
     with pytest.raises(SystemExit):
         compile_command(lock)
+
+
+# --- npm locks (ADR-0026) -------------------------------------------------------------------
+
+
+def test_npm_runs_in_the_pinned_node_image_without_scripts(tmp_path: Path) -> None:
+    image = pinned_images()["node"].reference
+    command = npm_command(tmp_path, image)
+    assert command[:3] == ["docker", "run", "--rm"]
+    assert f"--mount=type=bind,src={tmp_path},dst=/work" in command
+    at = command.index(image)
+    assert command[at - 1] == "--entrypoint=npm"
+    assert command[at + 1 :] == list(NPM_INSTALL[1:])
+    assert {"--package-lock-only", "--ignore-scripts", "--lockfile-version=3"} <= set(command)
+
+
+def test_npm_subjects_resolve_l0_afresh_and_seed_other_layers_from_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L0 loses its lock (the analogue of --upgrade); every other layer starts from L0's new
+    lock, so it keeps L0's pins. Nothing in the checkout changes."""
+    subject = load_subject("anthropic-node")
+    scratch = tmp_path / "scratch"
+    shutil.copytree(subject.directory, scratch / "subjects" / subject.id)
+    seen: list[tuple[str, bool, bytes]] = []
+
+    def fake_npm(directory: Path, image: str) -> None:
+        lock = directory / "package-lock.json"
+        seen.append((directory.name, lock.exists(), lock.read_bytes() if lock.exists() else b""))
+        if not lock.exists():
+            shutil.copyfile(subject.layers["L0"].lock, lock)
+        assert image == pinned_images()["node"].reference
+
+    monkeypatch.setattr(refresh_locks, "_run_npm", fake_npm)
+    results = refresh_subject(subject, scratch, run_bootstrap=False)
+    assert [name for name, _, _ in seen] == ["L0", "L1", "L3", "L3-auto"]
+    assert seen[0][1] is False  # L0 resolved without its old lock
+    base = subject.layers["L0"].lock.read_bytes()
+    assert all(exists and text == base for _, exists, text in seen[1:])
+    # The fake left L0 as it was; the other layers' locks now differ (they lost their additions).
+    by_layer = {r.layer: r for r in results}
+    assert by_layer["L0"].files_changed == []
+    assert by_layer["L1"].files_changed == []
+    assert by_layer["L3"].files_changed == ["L3/package-lock.json"]
+    assert by_layer["L3"].changes == [
+        Change("@opentelemetry/instrumentation-anthropic", "0.3.1", None)
+    ]

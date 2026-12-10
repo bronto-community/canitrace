@@ -15,7 +15,12 @@ from tools.bootstrap_requirements import LAYER, bootstrap_section
 
 pytestmark = pytest.mark.docker
 
-SUBJECTS = [s for s in subject_ids() if LAYER in load_subject(s).layers]
+SUBJECTS = [
+    s
+    for s in subject_ids()
+    if LAYER in load_subject(s).layers and load_subject(s).runtime_name == "python"
+]
+"""Python subjects: Node.js's bundle is one npm package, pinned by its lock (ADR-0026)."""
 
 
 @pytest.mark.parametrize("subject", SUBJECTS)

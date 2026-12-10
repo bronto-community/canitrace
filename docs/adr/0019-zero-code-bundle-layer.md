@@ -116,3 +116,12 @@ catalogue rule for an isolated install directory.
   telemetry, which is what its users see.
 - Other languages need their own definition of "the bundle" (for example the Node.js
   auto-instrumentations meta-package) when they arrive.
+
+## Amendment, 2026-12-09: Node.js's bundle
+
+For Node.js the zero-code bundle is `@opentelemetry/auto-instrumentations-node`, one npm package
+pinned by the layer's lock: nothing is generated, so `tools/bootstrap_requirements.py` and its
+image test are for Python subjects only. It is started as opentelemetry-js documents it for ES
+modules, with `--experimental-loader=@opentelemetry/instrumentation/hook.mjs --import
+@opentelemetry/auto-instrumentations-node/register`, configured by `OTEL_*` variables only
+(ADR-0026).
