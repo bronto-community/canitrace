@@ -1,0 +1,128 @@
+# The Vercel AI SDK (npm `ai`) on Node.js (ADR-0013, ADR-0026, ADR-0028), calling an OpenAI chat
+# model through @ai-sdk/openai against the OpenAI Chat Completions mock (ADR-0011), as the Python
+# framework subjects (langchain-python, pydantic-ai-python) call OpenAI.
+#
+# Each layer is an npm project: <layer>/package.json pins the subject, its provider package, the
+# application's OpenTelemetry pipeline and the layer's packages exactly; <layer>/package-lock.json
+# is npm's lock (lockfile version 3, every package with its sha512 integrity hash), installed with
+# `npm ci --ignore-scripts`. Regenerate them from the repository root, L0 first, since the other
+# layers start from L0's lock and only add to it:
+#
+#   uv run python -m tools.refresh_locks --subject vercel-ai-node
+#
+# Update the versions below, which a test keeps equal to the locks. `ai` and @ai-sdk/otel are
+# released together and @ai-sdk/otel depends on exactly one `ai` version: move them together.
+#
+# The application's pipeline, in every layer and no layer's packages, is anthropic-node's:
+# @opentelemetry/sdk-node 0.302.0 (NodeSDK) with the OTLP/HTTP protobuf exporters 0.302.0,
+# @opentelemetry/sdk-metrics and sdk-logs 3.1.2 and @opentelemetry/api 1.10.0.
+#
+# Layers, researched 2026-12-10 (ADR-0013: chosen by dated research, never from memory):
+# - native: ai 7.1.4 (2026-12-09) with @ai-sdk/openai 4.0.133 (2026-12-09); zod 4.6.7 comes in
+#   as their peer dependency. `ai` has no OpenTelemetry code of its own (it does not depend on
+#   @opentelemetry/api): its telemetry is a dispatcher that hands lifecycle events to telemetry
+#   integrations registered with registerTelemetry() or given per call, and publishes them on
+#   the Node.js diagnostics channel `ai:telemetry` when that has subscribers. The per-call
+#   `telemetry` options (isEnabled, recordInputs and recordOutputs, all on by default) only
+#   configure what integrations receive. With no integration registered it emits nothing. Its
+#   only other output is warnings to the console. Hence L0 and no L1: there is no native option
+#   that produces telemetry without adding a package.
+#   https://www.npmjs.com/package/ai/v/7.1.4  https://www.npmjs.com/package/@ai-sdk/openai/v/4.0.133
+#   https://ai-sdk.dev/v7/docs/ai-sdk-core/telemetry
+#   and the source in the 7.1.4 tarball (src/telemetry/*.ts, src/global.ts).
+# - vendor first-class: @ai-sdk/otel 1.0.194 (2026-12-09), the AI SDK's OpenTelemetry
+#   integration, published from the AI SDK's repository with `ai` (it depends on ai 7.1.4 and
+#   on @opentelemetry/api 1.9.1, which npm nests under it; the API's global registry is shared).
+#   Registered with `registerTelemetry(new OpenTelemetry())` as its README and the telemetry
+#   documentation show; once registered, telemetry is on for every call. It emits GenAI
+#   semantic-convention spans on the global tracer provider (`invoke_agent <model>`,
+#   `step <n>`, `chat <model>`) and a `gen_ai.client.inference.duration` histogram on the global
+#   meter provider; no logs. An instrumentation package from the subject's vendor, so L2 (a
+#   native layer adds no package; ADR-0013, as langchain-python's LangSmith reasoning says).
+#   Default settings: inputs and outputs recorded, supplemental attributes (usage details,
+#   provider metadata, headers, ...) off. Its LegacyOpenTelemetry, also exported, emits the
+#   AI SDK-specific `ai.*` spans it calls legacy; its documentation recommends OpenTelemetry, so the
+#   legacy one is not measured.
+#   https://www.npmjs.com/package/@ai-sdk/otel/v/1.0.194
+#   and the source in the 1.0.194 tarball (src/open-telemetry.ts, src/supplemental-attributes.ts).
+# - Not L2: @vercel/otel 2.3.0, which the telemetry documentation uses for Next.js before
+#   registering @ai-sdk/otel. It sets up the OpenTelemetry SDK for Vercel deployments (the
+#   application's pipeline, not an instrumentation of the AI SDK) and needs sdk-metrics <3 and
+#   sdk-logs <0.300, which the pipeline above is not.
+#   https://www.npmjs.com/package/@vercel/otel/v/2.3.0
+# - OpenTelemetry community: none. opentelemetry-js-contrib has no AI SDK instrumentation (its
+#   GenAI packages are for openai, openai-agents, anthropic and langchain) and nothing subscribes
+#   to the `ai:telemetry` diagnostics channel. Its openai instrumentation patches the `openai`
+#   package, which @ai-sdk/openai does not use (it calls the API with fetch).
+#   https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages
+# - Third-party (L4, not measured): Arize's @arizeai/openinference-vercel 3.3.8 and Langfuse's
+#   @langfuse/vercel-ai-sdk 6.2.0, both built on @ai-sdk/otel.
+#
+# L3-auto, researched 2026-12-10 (ADR-0019, ADR-0026): @opentelemetry/auto-instrumentations-node
+# 0.84.1 (2026-12-03), as for anthropic-node, preloaded with `node --import
+# @opentelemetry/auto-instrumentations-node/register` and the ESM loader hook, configured by
+# OTEL_* variables only. Nothing in it for the AI SDK; its undici instrumentation sees the fetch.
+#   https://www.npmjs.com/package/@opentelemetry/auto-instrumentations-node/v/0.84.1
+#   https://opentelemetry.io/docs/zero-code/js/
+#
+# OBI, researched 2026-12-10 (ADR-0021, ADR-0026): OpenTelemetry eBPF Instrumentation v1.0.0 as a
+# privileged sidecar next to the unchanged L0 image, instrumenting the node executable. It
+# recognises OpenAI by the openai-* response headers, which the mock sends.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+
+schema = "canitrace.subject/1"
+id = "vercel-ai-node"
+title = "Vercel AI SDK on Node.js"
+language = "javascript"
+package = { ecosystem = "npm", name = "ai", version = "7.1.4" }
+runtime = { name = "node", image = "node" }
+lock_format = "npm-package-lock"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+generateText with an OpenAI chat model (@ai-sdk/openai), default settings: no telemetry \
+integration is registered. The driver still sets up the OpenTelemetry SDK with OTLP export, as \
+an application would, so anything the AI SDK emitted would be captured."""
+packages = []
+config = {}
+lock = "L0/package-lock.json"
+
+[layers.L2]
+description = """\
+L0 plus the AI SDK's own OpenTelemetry integration, @ai-sdk/otel, registered with \
+registerTelemetry(new OpenTelemetry()) as its documentation shows, default settings (inputs and \
+outputs recorded). It uses the global tracer and meter providers the driver sets up as in L0."""
+packages = [
+  { ecosystem = "npm", name = "@ai-sdk/otel", version = "1.0.194" },
+]
+config = {}
+lock = "L2/package-lock.json"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle for Node.js exactly as shipped: L0 plus \
+@opentelemetry/auto-instrumentations-node, preloaded with node --import, exporting OTLP/HTTP. \
+Nothing in it for the AI SDK."""
+packages = [
+  { ecosystem = "npm", name = "@opentelemetry/auto-instrumentations-node", version = "0.84.1" },
+]
+lock = "L3-auto/package-lock.json"
+
+# The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the
+# bundle's default protocol, and everything else is the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+The AI SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the node process from outside with eBPF, with HTTP \
+payload extraction on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/package-lock.json"
