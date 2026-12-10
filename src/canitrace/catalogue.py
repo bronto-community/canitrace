@@ -68,6 +68,16 @@ class CatalogueError(ValueError):
 
 
 @dataclass(frozen=True)
+class Family:
+    """What the site's card names (ADR-0027): the SDK or framework, whatever its runtime."""
+
+    id: str
+    title: str
+    kind: str
+    """``sdk`` (a provider's SDK) or ``framework``."""
+
+
+@dataclass(frozen=True)
 class Layer:
     id: str
     description: str
@@ -82,6 +92,7 @@ class Layer:
 class Subject:
     id: str
     title: str
+    family: Family
     language: str
     package: Package
     runtime_name: str
@@ -310,6 +321,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
     subject = Subject(
         id=document["id"],
         title=document["title"],
+        family=Family(**document["family"]),
         language=document["language"],
         package=_package(document["package"]),
         runtime_name=document["runtime"]["name"],

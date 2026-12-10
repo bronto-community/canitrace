@@ -74,6 +74,7 @@
 schema = "canitrace.subject/1"
 id = "gemini-python"
 title = "Gemini API via the Google GenAI SDK for Python (google-genai)"
+family = { id = "google-genai", title = "Google Gen AI SDK", kind = "sdk" }
 language = "python"
 package = { ecosystem = "pypi", name = "google-genai", version = "3.8.0" }
 runtime = { name = "python", image = "python" }

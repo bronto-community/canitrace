@@ -2,6 +2,7 @@
   "schema": "canitrace.subject/1",
   "id": "example-sdk",
   "title": "Example SDK",
+  "family": { "id": "example", "title": "Example SDK", "kind": "sdk" },
   "language": "python",
   "package": { "ecosystem": "pypi", "name": "example-sdk", "version": "1.0.0" },
   "runtime": { "name": "python", "image": "python" },

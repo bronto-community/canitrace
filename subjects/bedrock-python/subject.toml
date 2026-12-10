@@ -67,6 +67,7 @@
 schema = "canitrace.subject/1"
 id = "bedrock-python"
 title = "Amazon Bedrock via the AWS SDK for Python (boto3)"
+family = { id = "amazon-bedrock", title = "Amazon Bedrock", kind = "sdk" }
 language = "python"
 package = { ecosystem = "pypi", name = "boto3", version = "1.44.20" }
 runtime = { name = "python", image = "python" }

@@ -74,6 +74,7 @@
 schema = "canitrace.subject/1"
 id = "vercel-ai-node"
 title = "Vercel AI SDK on Node.js"
+family = { id = "vercel-ai", title = "Vercel AI SDK", kind = "framework" }
 language = "javascript"
 package = { ecosystem = "npm", name = "ai", version = "7.1.4" }
 runtime = { name = "node", image = "node" }

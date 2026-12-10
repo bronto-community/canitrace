@@ -65,6 +65,7 @@
 schema = "canitrace.subject/1"
 id = "anthropic-node"
 title = "Anthropic TypeScript SDK on Node.js"
+family = { id = "anthropic", title = "Anthropic SDK", kind = "sdk" }
 language = "javascript"
 package = { ecosystem = "npm", name = "@anthropic-ai/sdk", version = "1.18.0" }
 runtime = { name = "node", image = "node" }
