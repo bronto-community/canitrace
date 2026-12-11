@@ -1,0 +1,548 @@
+{
+  "schema": "canitrace.recipe/1",
+  "subject": {
+    "id": "gemini-python",
+    "title": "Gemini API via the Google GenAI SDK for Python (google-genai)",
+    "family": {
+      "id": "google-genai",
+      "title": "Google Gen AI SDK",
+      "kind": "sdk"
+    },
+    "language": "python",
+    "runtime": {
+      "name": "python",
+      "version": "3.14.10"
+    },
+    "package": {
+      "ecosystem": "pypi",
+      "name": "google-genai",
+      "version": "3.8.0"
+    },
+    "api": "gcp.gemini.generate_content",
+    "lookup": {
+      "names": [
+        "google-genai"
+      ],
+      "range": ">=3.8.0,<4",
+      "basis": "same-major",
+      "hint": null
+    }
+  },
+  "rubric": {
+    "version": "1",
+    "semconv": "1.41.0"
+  },
+  "scenarios": [
+    "chat.basic/1",
+    "chat.cached/1",
+    "chat.error/1"
+  ],
+  "measured": {
+    "from": "2026-12-11",
+    "to": "2026-12-11"
+  },
+  "score": {
+    "axis": "capability",
+    "out_of_box": {
+      "layer": "L0",
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0
+    },
+    "recommended": {
+      "layer": "OBI",
+      "capability": {
+        "passed": 27,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 25,
+        "scored": 33
+      },
+      "percent": 75
+    },
+    "gain": 75,
+    "in_process": null
+  },
+  "verdict": {
+    "layer": "OBI",
+    "decided_by": "capability",
+    "runner_up": "L0",
+    "not_compared": []
+  },
+  "recipes": [
+    {
+      "role": "recommended",
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "standing": {
+        "layer": "OBI",
+        "capability": {
+          "passed": 27,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 25,
+          "scored": 33
+        },
+        "percent": 75
+      },
+      "measured": {
+        "from": "2026-12-11",
+        "to": "2026-12-11"
+      },
+      "install": {
+        "ecosystem": "pypi",
+        "requires": {
+          "ecosystem": "pypi",
+          "name": "google-genai",
+          "version": "3.8.0"
+        },
+        "packages": [
+          {
+            "name": "opentelemetry-exporter-otlp-proto-http",
+            "version": "1.46.1",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "opentelemetry-sdk",
+            "version": "1.46.1",
+            "role": "pipeline",
+            "pre_release": false
+          }
+        ],
+        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.46.1' 'opentelemetry-sdk==1.46.1'",
+        "lock": {
+          "format": "requirements-txt",
+          "path": "subjects/gemini-python/L0/requirements.txt",
+          "sha256": "cf7e16a0cc4167ff31375a0990e5843f040f8a103bfb4ce3522492f829d6910c"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": true,
+        "file": "telemetry.py",
+        "place": "Next to your entry point. Import it before anything else: import telemetry",
+        "language": "python",
+        "content": "\"\"\"OpenTelemetry for this application: traces, metrics and logs, exported over OTLP/HTTP.\n\nImport it first in your entry point (`import telemetry`). The exporters read where to send from\nOTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from OTEL_SERVICE_NAME.\n\"\"\"\n\nfrom opentelemetry import metrics, trace\nfrom opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter\nfrom opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter\nfrom opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter\nfrom opentelemetry.logs import set_logger_provider\nfrom opentelemetry.sdk.logs import LoggerProvider\nfrom opentelemetry.sdk.logs.export import BatchLogRecordProcessor\nfrom opentelemetry.sdk.metrics import MeterProvider\nfrom opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader\nfrom opentelemetry.sdk.resources import Resource\nfrom opentelemetry.sdk.trace import TracerProvider\nfrom opentelemetry.sdk.trace.export import BatchSpanProcessor\n\nresource = Resource.create()\n\ntracer_provider = TracerProvider(resource=resource)\ntracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))\ntrace.set_tracer_provider(tracer_provider)\n\nreader = PeriodicExportingMetricReader(OTLPMetricExporter())\nmetrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))\n\nlogger_provider = LoggerProvider(resource=resource)\nlogger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))\nset_logger_provider(logger_provider)\n",
+        "source": {
+          "path": "subjects/_shared/python/telemetry.py",
+          "sha256": "510cd71ea7ab2ede7a2b4bb8bfc2425c3f005efee6cfce2f3ca7505b040392e3"
+        }
+      },
+      "start": {
+        "kind": "sidecar",
+        "image": "otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02",
+        "platform": "linux",
+        "capabilities": [
+          "BPF",
+          "DAC_READ_SEARCH",
+          "NET_RAW",
+          "PERFMON",
+          "SYS_PTRACE"
+        ],
+        "shares": [
+          "pid"
+        ],
+        "config": {
+          "discovery": {
+            "exclude_otel_instrumented_services": false,
+            "instrument": [
+              {
+                "exe_path": "*python*"
+              }
+            ]
+          },
+          "ebpf": {
+            "buffer_sizes": {
+              "http": 65536
+            },
+            "payload_extraction": {
+              "http": {
+                "genai": {
+                  "anthropic": {
+                    "enabled": true
+                  },
+                  "bedrock": {
+                    "enabled": true
+                  },
+                  "gemini": {
+                    "enabled": true
+                  },
+                  "openai": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "otel_metrics_export": {
+            "protocol": "http/protobuf"
+          },
+          "otel_traces_export": {
+            "instrumentations": [
+              "http",
+              "genai"
+            ],
+            "protocol": "http/protobuf"
+          }
+        },
+        "app": {
+          "kind": "command",
+          "command": "python {entrypoint}",
+          "replaces": "python {entrypoint}"
+        }
+      },
+      "expect": {
+        "summary": "7 of 16 checks pass in every scenario: call attributes (finish reasons · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); metrics (token usage metric). 9 checks have gaps.",
+        "get": [
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric"
+          }
+        ],
+        "gaps": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error",
+            "outcome": "fail",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": "error.type present only on non-call span \"POST /v1/models/*\""
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          }
+        ],
+        "content": {
+          "captured": null,
+          "setting": null,
+          "scored": false
+        }
+      },
+      "caveats": [
+        {
+          "kind": "out-of-process",
+          "text": "Runs as a privileged container next to your application, on Linux only, sharing its PID namespace. You change the deployment, not the code."
+        }
+      ],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "a72d62420cc1cd2e8d40b985a21695eb94d68426c1c5d40d65d6c56657c424d5",
+          "bundles": [
+            {
+              "digest": "180425cad4ac12f8bdaef4c75febd75d0053d67f4e53b9f1c8ca1ca7d95e96a2",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "3d8ca1c6e37a03ba53a244592a292883663c5954e3edd348227df0d0ac3971c3",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "b80b5929b81d3e36b432b309d1d7f3d3282fbec5b9010cffdd72ffda6d47ed59",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "b16012379113dfff2a9af19ada26f5192a4e3f8016dd58e8df3f51c4fd66d350",
+          "bundles": [
+            {
+              "digest": "389495e4ae66f1ee0e350f1b3ff84c513fdcaa9d54e6683aac676b98aaece3d6",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "43b661415f87851d6813de51f3de23e6c0856cf4d7049d8978b0383823655dd2",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "037ef3b41b22cefa5a8e55ab0380dbf3687646f0ae3d65fd7dee2934a6cfa4a5",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "2f6b471dfd99eaa75ca64216282208a46eec1f9d289745019add84f4024fae98",
+          "bundles": [
+            {
+              "digest": "4a0af00259666df82e6b4067261a3a9ad68329fe06c2272e54a89b60f9193594",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "2ba4c7ead4a13028df5419982268cd2444e50f49adae057e6f6ba5c8d2a1151c",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "400abeaac4ab50e79b40389ae5b0715698e74b434f0b42cc8baafbb313a2c5d2",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "compared": true,
+      "rank": 1,
+      "capability": {
+        "passed": 27,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 25,
+        "scored": 33
+      },
+      "percent": 75,
+      "lost_on": null,
+      "lacks": [],
+      "page": "subjects/gemini-python/OBI.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 2,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.single",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/gemini-python/L0.html"
+    },
+    {
+      "layer": "L3",
+      "title": "OpenTelemetry instrumentation",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 3,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.single",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/gemini-python/L3.html"
+    },
+    {
+      "layer": "L3-auto",
+      "title": "OpenTelemetry zero-code bundle",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.single",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/gemini-python/L3-auto.html"
+    }
+  ],
+  "links": {
+    "page": "subjects/gemini-python/",
+    "layers": "subjects/gemini-python/layers.html",
+    "evidence_base": null
+  }
+}

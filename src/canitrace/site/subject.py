@@ -3,6 +3,7 @@ gets it there, and its page comparing every setup check by check."""
 
 import json
 from collections.abc import Sequence
+from typing import Any
 
 from canitrace.catalogue import Subject
 from canitrace.results import Entry
@@ -22,10 +23,13 @@ from canitrace.site.markup import (
     ring,
     subject_name,
 )
+from canitrace.site.recipe import document
 from canitrace.site.score import Score, in_process, percent, score
 from canitrace.site.setups import setup
+from canitrace.site.steps import steps
 from canitrace.site.verdict import LAYER_PREFERENCE, Standing, Verdict, standing, verdict
 
+Doc = dict[str, Any]
 Scenario = tuple[str, int]
 METHOD = "verdict-method"
 SYMBOLS = {"all": "✓", "some": "◐", "none": "○"}
@@ -140,12 +144,9 @@ def _sidecar(entries: Sequence[Entry]) -> str:
     )
 
 
-def winner_panel(subject: Subject, found: Verdict, entries: Sequence[Entry]) -> str:
-    winner = found.winner
-    name = setup(winner.layer).name
-    group = [e for e in entries if e.layer == winner.layer]
-    where = "runs next to your app" if setup(winner.layer).outside else "in your process"
-    chips = [_counts(winner), where] + (["pre-release"] if found.pre_release else [])
+def _facts(found: Verdict, group: Sequence[Entry]) -> str:
+    """What the setup adds and its configuration, for results that recorded no setup and so
+    have no recipe (measured before ADR-0029)."""
     if found.native:
         adds = "nothing: the telemetry is built into " + ", ".join(
             package_html(p) for p in found.packages
@@ -159,6 +160,28 @@ def winner_panel(subject: Subject, found: Verdict, entries: Sequence[Entry]) -> 
             + ", ".join(package_html(p) for p in found.pre_release)
             + ". Expect changes between releases.</p>\n"
         )
+    rows = [
+        (f"{icon('install')} Adds", adds),
+        (f"{icon('configure')} Configuration", _config(group)),
+    ]
+    return (
+        '<dl class="facts">'
+        + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in rows)
+        + "</dl>\n"
+        + pre
+        + (_sidecar(group) if setup(found.winner.layer).outside else "")
+    )
+
+
+def winner_panel(
+    subject: Subject, found: Verdict, entries: Sequence[Entry], made: Doc | None = None
+) -> str:
+    """The winning setup: its recipe as steps when there is one, else what it adds."""
+    winner = found.winner
+    name = setup(winner.layer).name
+    group = [e for e in entries if e.layer == winner.layer]
+    where = "runs next to your app" if setup(winner.layer).outside else "in your process"
+    chips = [_counts(winner), where] + (["pre-release"] if found.pre_release else [])
     runner = ""
     if found.runner_up:
         runner_up = found.runner_up
@@ -166,19 +189,11 @@ def winner_panel(subject: Subject, found: Verdict, entries: Sequence[Entry]) -> 
             f" Next: {esc(setup(runner_up.layer).name)}, {esc(_counts(runner_up))} "
             f"({percent(runner_up.capability, runner_up.capability_of)})."
         )
-    rows = [
-        (f"{icon('install')} Adds", adds),
-        (f"{icon('configure')} Configuration", _config(group)),
-    ]
     return (
         f'<div class="panel"><div class="panel-head"><h3>{esc(name)}</h3>\n'
         + "".join(f'<span class="chip">{esc(c)}</span>\n' for c in chips)
         + "</div>\n"
-        + '<dl class="facts">'
-        + "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in rows)
-        + "</dl>\n"
-        + pre
-        + (_sidecar(group) if setup(winner.layer).outside else "")
+        + (steps(made, subject.runtime_name) if made else _facts(found, group))
         + f'<p class="small muted">{esc(_decided(found))}{runner} Telemetry only: this says '
         "nothing about overhead, maintenance or combining setups. "
         f'<a href="{LAYERS_PAGE}#{METHOD}">How the best setup is chosen</a>.</p>\n'
@@ -389,7 +404,7 @@ def sources(entries: Sequence[Entry]) -> str:
 # --- the pages ------------------------------------------------------------------------------
 
 
-def _without_sidecar(found: Verdict, entries: Sequence[Entry]) -> str:
+def _without_sidecar(subject: Subject, entries: Sequence[Entry], made: Doc | None) -> str:
     inside = in_process(entries)
     scenarios = _scenarios(entries)
     if inside is None:
@@ -402,12 +417,18 @@ def _without_sidecar(found: Verdict, entries: Sequence[Entry]) -> str:
     value = percent(best.capability, best.capability_of)
     heading, grid = gets([e for e in entries if e.layer == best.layer], scenarios)
     del heading
+    how = ""
+    if made is not None:
+        how = '<h3 style="margin-top:1.2rem">How to set it up</h3>\n' + steps(
+            made, subject.runtime_name
+        )
     return (
         f"<details><summary>Without a sidecar: {esc(_lower(setup(best.layer).name))}, "
         f"{value}</summary><div>\n"
         "<p class=\"muted\">If you can't run privileged containers, or don't run Linux, the best "
         f"you get inside your process is {value} ({esc(_counts(best))}), with "
         f'<a href="{esc(best.layer)}.html">{esc(_lower(setup(best.layer).name))}</a>.</p>\n'
+        f"{how}"
         '<h3 style="margin-top:1.2rem">What you get that way</h3>'
         f"{grid}</div></details>\n"
     )
@@ -415,6 +436,7 @@ def _without_sidecar(found: Verdict, entries: Sequence[Entry]) -> str:
 
 def subject_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
     found = verdict(entries)
+    made = {r["role"]: r for r in document(subject, entries)["recipes"]}
     scored: Score = score(entries, found)
     scenarios = _scenarios(entries)
     package = subject.package
@@ -429,7 +451,7 @@ def subject_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
     there = (
         '<section class="block" id="there">\n<h2>How to get there</h2>\n'
         f'<p class="lead">{scored.lead()}</p>\n'
-        + (winner_panel(subject, found, entries) if found else "")
+        + (winner_panel(subject, found, entries, made.get("recommended")) if found else "")
         + "</section>\n"
     )
     what = ""
@@ -445,7 +467,7 @@ def subject_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
         '<span class="label accent">Details</span>\n<div style="margin-top:1rem">\n'
     ]
     if found and setup(found.winner.layer).outside:
-        details.append(_without_sidecar(found, entries))
+        details.append(_without_sidecar(subject, entries, made.get("in_process")))
     details.append(
         f"<details><summary>Every setup we measured</summary><div>\n{options(entries)}"
         f'<p class="small"><a href="{LAYERS_PAGE}#{METHOD}">How the best setup is chosen</a>'

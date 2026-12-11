@@ -349,7 +349,46 @@ footer.prov details>div,footer.prov details>dl{padding-bottom:1rem}
 <span class="chip">27 of 32 checks</span>
 <span class="chip">in your process</span>
 </div>
-<dl class="facts"><dt><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Adds</dt><dd><code>@opentelemetry/instrumentation-aws-sdk</code> 0.81.1 (npm)</dd><dt><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg> Configuration</dt><dd>nothing</dd></dl>
+<ol class="steps"><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Install</h3>
+<pre><code>npm install --save-exact \
+    @opentelemetry/api@1.10.0 \
+    @opentelemetry/exporter-logs-otlp-proto@0.302.0 \
+    @opentelemetry/exporter-metrics-otlp-proto@0.302.0 \
+    @opentelemetry/exporter-trace-otlp-proto@0.302.0 \
+    @opentelemetry/sdk-logs@3.1.2 \
+    @opentelemetry/sdk-metrics@3.1.2 \
+    @opentelemetry/sdk-node@0.302.0 \
+    @opentelemetry/instrumentation-aws-sdk@0.81.1</code></pre>
+<p class="small muted">Exact versions as measured, next to <code>@aws-sdk/client-bedrock-runtime</code> 3.1188.0. Full lock: <code>subjects/bedrock-node/L3/package-lock.json</code></p><p class="small muted">The measured application also had <code>@smithy/node-http-handler</code> 4.14.2.</p></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>Configure</h3>
+<table class="env"><caption class="sr">Environment variables</caption><thead><tr><th scope="col">Variable</th><th scope="col">Value</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>OTEL_SERVICE_NAME</code></th><td><span class="muted">yours</span></td><td class="muted">Your service&#x27;s name.</td></tr><tr><th scope="row"><code>OTEL_EXPORTER_OTLP_ENDPOINT</code></th><td><span class="muted">yours</span></td><td class="muted">Where your collector or backend receives OTLP/HTTP.</td></tr></tbody></table></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/></svg>Add <code>telemetry.mjs</code></h3>
+<p class="small muted">Next to your entry point. The start command loads it.</p>
+<pre><code>// OpenTelemetry for this application, with the OpenTelemetry AWS SDK instrumentation: traces,
+// metrics and logs, exported over OTLP/HTTP.
+//
+// Load it before your application, with OpenTelemetry&#x27;s loader hook, which ES modules need:
+// node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./telemetry.mjs
+// &lt;your entry point&gt;. The exporters
+// read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from
+// OTEL_SERVICE_NAME.
+
+import { OTLPLogExporter } from &quot;@opentelemetry/exporter-logs-otlp-proto&quot;;
+import { OTLPMetricExporter } from &quot;@opentelemetry/exporter-metrics-otlp-proto&quot;;
+import { OTLPTraceExporter } from &quot;@opentelemetry/exporter-trace-otlp-proto&quot;;
+import { BatchLogRecordProcessor } from &quot;@opentelemetry/sdk-logs&quot;;
+import { PeriodicExportingMetricReader } from &quot;@opentelemetry/sdk-metrics&quot;;
+import { NodeSDK } from &quot;@opentelemetry/sdk-node&quot;;
+import { AwsInstrumentation } from &quot;@opentelemetry/instrumentation-aws-sdk&quot;;
+
+const sdk = new NodeSDK({
+  traceExporter: new OTLPTraceExporter(),
+  metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],
+  logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+  instrumentations: [new AwsInstrumentation()],
+});
+sdk.start();</code></pre>
+</div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start</h3>
+<pre><code>node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./telemetry.mjs app.js</code></pre>
+<p class="small muted">instead of <code>node app.js</code>.</p></div></li></ol>
 <p class="small muted">It ties with OpenTelemetry zero-code bundle on every count; a tie goes by a fixed order of setups. Next: OpenTelemetry zero-code bundle, 27 of 32 checks (84). Telemetry only: this says nothing about overhead, maintenance or combining setups. <a href="layers.html#verdict-method">How the best setup is chosen</a>.</p>
 <ul class="links"><li><a href="L3.html"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Exactly what ran, check by check</a></li></ul>
 </div>

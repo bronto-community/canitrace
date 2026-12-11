@@ -95,6 +95,8 @@ def showcase(root: Path) -> Path:
         changed["subject"]["id"] = "example-sdk"
         changed["layer"]["id"] = "L2"
         changed["layer"]["config"] = {"EXAMPLE_SETTING": HOSTILE}
+        changed["layer"]["start"] = "opentelemetry-instrument python {entrypoint}"
+        changed["layer"].pop("files", None)
         manifests.append(changed)
     write_entry(root, result, manifests, list(template.indexes))
     return root

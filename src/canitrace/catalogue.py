@@ -61,11 +61,32 @@ class Runtime:
     lock_format: str
     build_arg: str
     """The build argument that passes the pinned runtime image to the subject's Dockerfile."""
+    pipeline: tuple[str, ...]
+    """The application's OpenTelemetry pipeline: the packages every layer's set-up file (or
+    launcher) exports with, the same in every layer. A recipe installs them (ADR-0027)."""
 
 
 RUNTIMES: Mapping[str, Runtime] = {
-    "python": Runtime(ecosystem="pypi", lock_format="requirements-txt", build_arg="PYTHON_IMAGE"),
-    "node": Runtime(ecosystem="npm", lock_format="npm-package-lock", build_arg="NODE_IMAGE"),
+    "python": Runtime(
+        ecosystem="pypi",
+        lock_format="requirements-txt",
+        build_arg="PYTHON_IMAGE",
+        pipeline=("opentelemetry-exporter-otlp-proto-http", "opentelemetry-sdk"),
+    ),
+    "node": Runtime(
+        ecosystem="npm",
+        lock_format="npm-package-lock",
+        build_arg="NODE_IMAGE",
+        pipeline=(
+            "@opentelemetry/api",
+            "@opentelemetry/exporter-logs-otlp-proto",
+            "@opentelemetry/exporter-metrics-otlp-proto",
+            "@opentelemetry/exporter-trace-otlp-proto",
+            "@opentelemetry/sdk-logs",
+            "@opentelemetry/sdk-metrics",
+            "@opentelemetry/sdk-node",
+        ),
+    ),
 }
 
 

@@ -1,0 +1,782 @@
+{
+  "schema": "canitrace.recipe/1",
+  "subject": {
+    "id": "pydantic-ai-python",
+    "title": "Pydantic AI (Python)",
+    "family": {
+      "id": "pydantic-ai",
+      "title": "Pydantic AI",
+      "kind": "framework"
+    },
+    "language": "python",
+    "runtime": {
+      "name": "python",
+      "version": "3.14.10"
+    },
+    "package": {
+      "ecosystem": "pypi",
+      "name": "pydantic-ai-slim",
+      "version": "2.79.0"
+    },
+    "api": "openai.chat_completions",
+    "lookup": {
+      "names": [
+        "pydantic-ai-slim"
+      ],
+      "range": ">=2.79.0,<3",
+      "basis": "same-major",
+      "hint": null
+    }
+  },
+  "rubric": {
+    "version": "1",
+    "semconv": "1.41.0"
+  },
+  "scenarios": [
+    "chat.basic/1",
+    "chat.cached/1",
+    "chat.error/1"
+  ],
+  "measured": {
+    "from": "2026-12-11",
+    "to": "2026-12-11"
+  },
+  "score": {
+    "axis": "capability",
+    "out_of_box": {
+      "layer": "L0",
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0
+    },
+    "recommended": {
+      "layer": "OBI",
+      "capability": {
+        "passed": 36,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 33,
+        "scored": 33
+      },
+      "percent": 100
+    },
+    "gain": 100,
+    "in_process": {
+      "layer": "L1",
+      "capability": {
+        "passed": 32,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 29,
+        "scored": 33
+      },
+      "percent": 89
+    }
+  },
+  "verdict": {
+    "layer": "OBI",
+    "decided_by": "capability",
+    "runner_up": "L1",
+    "not_compared": []
+  },
+  "recipes": [
+    {
+      "role": "recommended",
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "standing": {
+        "layer": "OBI",
+        "capability": {
+          "passed": 36,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 33,
+          "scored": 33
+        },
+        "percent": 100
+      },
+      "measured": {
+        "from": "2026-12-11",
+        "to": "2026-12-11"
+      },
+      "install": {
+        "ecosystem": "pypi",
+        "requires": {
+          "ecosystem": "pypi",
+          "name": "pydantic-ai-slim",
+          "version": "2.79.0"
+        },
+        "packages": [
+          {
+            "name": "opentelemetry-exporter-otlp-proto-http",
+            "version": "1.45.3",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "opentelemetry-sdk",
+            "version": "1.45.3",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "openai",
+            "version": "3.65.0",
+            "role": "app",
+            "pre_release": false
+          }
+        ],
+        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.45.3' 'opentelemetry-sdk==1.45.3'",
+        "lock": {
+          "format": "requirements-txt",
+          "path": "subjects/pydantic-ai-python/L0/requirements.txt",
+          "sha256": "bf4ea5ddafd70391b839a17b7f3266dbacb9514ba33ae821da4da2de918a5083"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": true,
+        "file": "telemetry.py",
+        "place": "Next to your entry point. Import it before anything else: import telemetry",
+        "language": "python",
+        "content": "\"\"\"OpenTelemetry for this application: traces, metrics and logs, exported over OTLP/HTTP.\n\nImport it first in your entry point (`import telemetry`). The exporters read where to send from\nOTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from OTEL_SERVICE_NAME. The logs API and\nSDK are still in their private modules in OpenTelemetry Python 1.45.\n\"\"\"\n\nfrom opentelemetry import metrics, trace\nfrom opentelemetry._logs import set_logger_provider\nfrom opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter\nfrom opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter\nfrom opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter\nfrom opentelemetry.sdk._logs import LoggerProvider\nfrom opentelemetry.sdk._logs.export import BatchLogRecordProcessor\nfrom opentelemetry.sdk.metrics import MeterProvider\nfrom opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader\nfrom opentelemetry.sdk.resources import Resource\nfrom opentelemetry.sdk.trace import TracerProvider\nfrom opentelemetry.sdk.trace.export import BatchSpanProcessor\n\nresource = Resource.create()\n\ntracer_provider = TracerProvider(resource=resource)\ntracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))\ntrace.set_tracer_provider(tracer_provider)\n\nreader = PeriodicExportingMetricReader(OTLPMetricExporter())\nmetrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))\n\nlogger_provider = LoggerProvider(resource=resource)\nlogger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))\nset_logger_provider(logger_provider)\n",
+        "source": {
+          "path": "subjects/pydantic-ai-python/L0/telemetry.py",
+          "sha256": "d3f90626b002f48dabf6b5234921c2986f1c3abe2d6985d59481da7d6eaeff51"
+        }
+      },
+      "start": {
+        "kind": "sidecar",
+        "image": "otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02",
+        "platform": "linux",
+        "capabilities": [
+          "BPF",
+          "DAC_READ_SEARCH",
+          "NET_RAW",
+          "PERFMON",
+          "SYS_PTRACE"
+        ],
+        "shares": [
+          "pid"
+        ],
+        "config": {
+          "discovery": {
+            "exclude_otel_instrumented_services": false,
+            "instrument": [
+              {
+                "exe_path": "*python*"
+              }
+            ]
+          },
+          "ebpf": {
+            "buffer_sizes": {
+              "http": 65536
+            },
+            "payload_extraction": {
+              "http": {
+                "genai": {
+                  "anthropic": {
+                    "enabled": true
+                  },
+                  "bedrock": {
+                    "enabled": true
+                  },
+                  "gemini": {
+                    "enabled": true
+                  },
+                  "openai": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "otel_metrics_export": {
+            "protocol": "http/protobuf"
+          },
+          "otel_traces_export": {
+            "instrumentations": [
+              "http",
+              "genai"
+            ],
+            "protocol": "http/protobuf"
+          }
+        },
+        "app": {
+          "kind": "command",
+          "command": "python {entrypoint}",
+          "replaces": "python {entrypoint}"
+        }
+      },
+      "expect": {
+        "summary": "16 of 16 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (call duration metric · token usage metric). No gaps.",
+        "get": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span"
+          },
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span"
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span"
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span"
+          },
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call"
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call"
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call"
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error"
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric"
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric"
+          }
+        ],
+        "gaps": [],
+        "content": {
+          "captured": null,
+          "setting": null,
+          "scored": false
+        }
+      },
+      "caveats": [
+        {
+          "kind": "out-of-process",
+          "text": "Runs as a privileged container next to your application, on Linux only, sharing its PID namespace. You change the deployment, not the code."
+        }
+      ],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "7e6a99a8795155d81b616b4373213a5f20e62886ceba73f3616879777b3d366d",
+          "bundles": [
+            {
+              "digest": "04a36ba0f868669c7699ecb7df8c86d8f7e91dc35bdacc0984cbe42de96b52e5",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "8f5e86e2dcdf4579b8e051a290179be4d706d7acca004ff7666000be324b2c70",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "92f109cfd54e637e7af3c5fad875ea34e05a259020b99259704061d491060ca9",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "bf36aeb1efc0d79c73d9678687159ea3d9ac65048274c5a0bf3dbb60683f63af",
+          "bundles": [
+            {
+              "digest": "d652962a55df0aa0df77f19ffd1731a6210783395150d8f7967d015864a41273",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "dcf4df8ab2a6721bd3ee110f27f21282923661ce5e4159c4a8b338f576e86315",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "4b7fb971e7f22cbd6d085851418e071527e7d4e8e307e1ef220dcd3ac8a18acf",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "f60ed974464c1d23d133c564ea2518559c49dfdfad28fe8ff17d40e6b180e6d5",
+          "bundles": [
+            {
+              "digest": "046ee0d83441f4727e5d7e9f20f33bafc0f766a8c04063a0d5f341a1b5e3e6d9",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "f7a59d63212daca4217e431bf5299be8eaf56b3669b96ab9ed86e6848aad7d14",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "257e2a9ccdf5541c3b623dc476147628a96815052d225be50777049f05d6754c",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "in_process",
+      "layer": "L1",
+      "title": "Built in, all options on",
+      "runs": "in-process",
+      "standing": {
+        "layer": "L1",
+        "capability": {
+          "passed": 32,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 29,
+          "scored": 33
+        },
+        "percent": 89
+      },
+      "measured": {
+        "from": "2026-12-11",
+        "to": "2026-12-11"
+      },
+      "install": {
+        "ecosystem": "pypi",
+        "requires": {
+          "ecosystem": "pypi",
+          "name": "pydantic-ai-slim",
+          "version": "2.79.0"
+        },
+        "packages": [
+          {
+            "name": "opentelemetry-exporter-otlp-proto-http",
+            "version": "1.45.3",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "opentelemetry-sdk",
+            "version": "1.45.3",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "openai",
+            "version": "3.65.0",
+            "role": "app",
+            "pre_release": false
+          }
+        ],
+        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.45.3' 'opentelemetry-sdk==1.45.3'",
+        "lock": {
+          "format": "requirements-txt",
+          "path": "subjects/pydantic-ai-python/L1/requirements.txt",
+          "sha256": "46b99910fc8eff5833128ae000fcd82544911685faa537653c85748d93860092"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": true,
+        "file": "telemetry.py",
+        "place": "Next to your entry point. Import it before anything else: import telemetry",
+        "language": "python",
+        "content": "\"\"\"OpenTelemetry for this application, and Pydantic AI's own instrumentation on every agent.\n\nTraces, metrics and logs are exported over OTLP/HTTP. Import it first in your entry point (`import\ntelemetry`). The exporters read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name\ncomes from OTEL_SERVICE_NAME. The logs API and SDK are still in their private modules in\nOpenTelemetry Python 1.45.\n\"\"\"\n\nfrom opentelemetry import metrics, trace\nfrom opentelemetry._logs import set_logger_provider\nfrom opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter\nfrom opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter\nfrom opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter\nfrom opentelemetry.sdk._logs import LoggerProvider\nfrom opentelemetry.sdk._logs.export import BatchLogRecordProcessor\nfrom opentelemetry.sdk.metrics import MeterProvider\nfrom opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader\nfrom opentelemetry.sdk.resources import Resource\nfrom opentelemetry.sdk.trace import TracerProvider\nfrom opentelemetry.sdk.trace.export import BatchSpanProcessor\nfrom pydantic_ai import Agent\nfrom pydantic_ai.models.instrumented import InstrumentationSettings\n\nresource = Resource.create()\n\ntracer_provider = TracerProvider(resource=resource)\ntracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))\ntrace.set_tracer_provider(tracer_provider)\n\nreader = PeriodicExportingMetricReader(OTLPMetricExporter())\nmeter_provider = MeterProvider(resource=resource, metric_readers=[reader])\nmetrics.set_meter_provider(meter_provider)\n\nlogger_provider = LoggerProvider(resource=resource)\nlogger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))\nset_logger_provider(logger_provider)\n\nAgent.instrument_all(\n    InstrumentationSettings(tracer_provider=tracer_provider, meter_provider=meter_provider)\n)\n",
+        "source": {
+          "path": "subjects/pydantic-ai-python/L1/telemetry.py",
+          "sha256": "ed7018d9d9f613b4c4e051e511bd001ed883ebac2265913da74589dc11f14798"
+        }
+      },
+      "start": {
+        "kind": "command",
+        "command": "python {entrypoint}",
+        "replaces": "python {entrypoint}"
+      },
+      "expect": {
+        "summary": "14 of 16 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); metrics (token usage metric). 2 checks have gaps.",
+        "get": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span"
+          },
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span"
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span"
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span"
+          },
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call"
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call"
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call"
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric"
+          }
+        ],
+        "gaps": [
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1",
+              "chat.error/1"
+            ],
+            "observed": null
+          }
+        ],
+        "content": {
+          "captured": null,
+          "setting": null,
+          "scored": false
+        }
+      },
+      "caveats": [],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "99f0c8f2c4b6c47163d8d0f130579155acd3630b179b53b8910a626a4ccb77df",
+          "bundles": [
+            {
+              "digest": "e405d166a833c8269fe2c0149d0789ec19ff52bb3386c5ea9c3f36539c41df4f",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "e0836958155f9bcd046c61747f78b40dc887fa037f363160ac703277cbd2e829",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "bf61cd40ab34c630d15cfe00af8773f08addcde14d2bf95ec7adf627eed5d86c",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "d8e56c8f091e13067e360e535f46c5e0b04d4d4191fe9c7f76be3bb44e26c46e",
+          "bundles": [
+            {
+              "digest": "ecc1b24073083cbde707e897b4e3c3fe925c66548e9fc1e8bf0e4a61c53894fa",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "cf3d8f3e291b1aceb8dcaae58b695dacdd23ff9324b9f3f4e8293adcf373c30f",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "ca1b7dc4fa59302435d49a825b5eda5a6a3319140d8c5a8c96862a6a1e682495",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "60653766f5385cdf4d6e2a69ba9a4b4cafc91fb3f3d8576c59edb6b7d7cad55f",
+          "bundles": [
+            {
+              "digest": "9966e588fcde7284b0dcfc04b4ff0de3636add2cd33f4f5fd1c583daaad0d9b5",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "fc7ecc195e9662cb5342153a37171304916772ed7ec5928667eb5e1f16fc08c6",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "9f0bdbeb63bf32ac9e90e5a0980e508a8fce2a7e455df3b18f49c94c6ac276d0",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "compared": true,
+      "rank": 1,
+      "capability": {
+        "passed": 36,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 33,
+        "scored": 33
+      },
+      "percent": 100,
+      "lost_on": null,
+      "lacks": [],
+      "page": "subjects/pydantic-ai-python/OBI.html"
+    },
+    {
+      "layer": "L1",
+      "title": "Built in, all options on",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 2,
+      "capability": {
+        "passed": 32,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 29,
+        "scored": 33
+      },
+      "percent": 89,
+      "lost_on": "capability",
+      "lacks": [
+        "error.type",
+        "metric.operation_duration"
+      ],
+      "page": "subjects/pydantic-ai-python/L1.html"
+    },
+    {
+      "layer": "L2",
+      "title": "Vendor instrumentation",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 3,
+      "capability": {
+        "passed": 32,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 29,
+        "scored": 33
+      },
+      "percent": 89,
+      "lost_on": "capability",
+      "lacks": [
+        "error.type",
+        "metric.operation_duration"
+      ],
+      "page": "subjects/pydantic-ai-python/L2.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.single",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/pydantic-ai-python/L0.html"
+    },
+    {
+      "layer": "L3-auto",
+      "title": "OpenTelemetry zero-code bundle",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 5,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.single",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/pydantic-ai-python/L3-auto.html"
+    }
+  ],
+  "links": {
+    "page": "subjects/pydantic-ai-python/",
+    "layers": "subjects/pydantic-ai-python/layers.html",
+    "evidence_base": null
+  }
+}

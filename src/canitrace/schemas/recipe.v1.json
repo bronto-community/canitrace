@@ -198,7 +198,8 @@
         "name": { "type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9@/._:-]{0,213}$" },
         "version": { "$ref": "#/$defs/version" },
         "role": { "description": "app: other packages the measured application had (e.g. langchain-openai), not to install, versions for comparison; pipeline: the application's OpenTelemetry SDK, the same in every layer (a per-runtime list in the catalogue); layer: what this layer adds. install.command installs pipeline and layer only.", "enum": ["app", "pipeline", "layer"] },
-        "pre_release": { "type": "boolean" }
+        "pre_release": { "type": "boolean" },
+        "extras": { "description": "Extras the requirement names (PyPI), installed with it: name[a,b]==version. Left out when there are none.", "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" } }
       }
     },
     "env": {

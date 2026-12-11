@@ -9,7 +9,7 @@ from typing import Any, cast
 
 from jsonschema import Draft202012Validator, ValidationError
 
-KINDS = ("run-manifest", "evidence-index", "result", "rubric", "scenario", "subject")
+KINDS = ("run-manifest", "evidence-index", "result", "rubric", "scenario", "subject", "recipe")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _SCHEMA_TAG = re.compile(r"^canitrace\.(?P<kind>[a-z-]+)/(?P<version>[1-9][0-9]*)$")
 
@@ -117,7 +117,7 @@ def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
         return problems
     if kind == "rubric":
         return _rubric_problems(document)
-    if kind == "scenario":
+    if kind in ("scenario", "recipe"):
         return []
     if kind == "subject":
         return _subject_problems(document)

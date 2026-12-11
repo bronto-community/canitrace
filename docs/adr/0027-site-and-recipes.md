@@ -340,3 +340,34 @@ Small pull requests, each with its tests and golden pages.
 5. **Two scripts**, search and copy-the-prompt, both on the start page, as progressive
    enhancements (section 1; ADR-0014 amended).
 6. **Measured subjects only.** No "not measured yet" cards and no roadmap on the site.
+
+## Amendment, 2026-12-11: recipes on the pages (Phase 4)
+
+`canitrace.site.recipe` builds each subject's `canitrace.recipe/1` document and validates it;
+`recipe` is a document kind, so `canitrace.documents.validate` checks it like the others. The
+subject page renders the recommended recipe as steps in place of the setup's facts, and the
+in-process recipe inside "Without a sidecar". What this phase settled:
+
+- **Schema.** One optional field, `extras` on an install package (`langsmith[otel]`), so that
+  `install.command` installs what the layer's `requirements.in` names. Adding an optional field
+  is not a new version (section 4). The schema stays a draft until the site is first published.
+- **Set-up files are shown as measured.** Nothing is cut out of them: ADR-0029 moved every
+  harness part into the drivers, and the digest a recipe carries must be the one the manifests
+  recorded. The build refuses a set-up file that names the harness (a fixed list of words:
+  canitrace, driver, sandbox, mock, collector). The harness's other parts never reach a recipe:
+  the interpreter flags are added by the runner, the sandbox wiring is not layer
+  configuration, and OBI's gate, timing keys and endpoints are removed by
+  `obi.deployment_config`.
+- **No recipe without a recorded setup.** Runs that did not record `layer.start` and
+  `layer.files` (and, for OBI, the sidecar's capabilities) give no recipe; the page then shows
+  what the setup adds and its configuration, as before. A recorded setup that differs from the
+  catalogue fails the build.
+- **Pages write `app.py` or `app.js`** for `{entrypoint}`; the documents keep the placeholder.
+  The environment step shows "yours" for wiring and for values marked `substitute`, so the
+  sandbox's service name is not on the page; the document keeps it, marked.
+- **OBI's configuration is shown as YAML**, keys in the recorded order, with a line naming the
+  endpoint keys the user adds.
+- **No copy buttons on subject pages.** The two scripts stay on the start page (ADR-0014, as
+  amended); the steps are selectable `<pre>` blocks.
+- **Not derived yet:** the `instrumentation-declined` caveat. The results do not say that an
+  instrumentation declined the SDK; until they do, the caveat is not emitted.

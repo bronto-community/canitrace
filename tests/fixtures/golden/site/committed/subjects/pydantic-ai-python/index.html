@@ -349,8 +349,79 @@ footer.prov details>div,footer.prov details>dl{padding-bottom:1rem}
 <span class="chip">36 of 36 checks</span>
 <span class="chip">runs next to your app</span>
 </div>
-<dl class="facts"><dt><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> Adds</dt><dd><code>otel/ebpf-instrument</code> v1.0.0 (oci)</dd><dt><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg> Configuration</dt><dd>nothing</dd></dl>
-<p class="note"><b>Linux only, privileged.</b> It runs in a container next to your application that shares its PID namespace and reads its calls with eBPF. You change the deployment; your code stays as it is. Image:<br><code class="digest">otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02</code></p>
+<ol class="steps"><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Install</h3>
+<pre><code>pip install \
+    &#x27;opentelemetry-exporter-otlp-proto-http==1.45.3&#x27; \
+    &#x27;opentelemetry-sdk==1.45.3&#x27;</code></pre>
+<p class="small muted">Exact versions as measured, next to <code>pydantic-ai-slim</code> 2.79.0. Full lock: <code>subjects/pydantic-ai-python/L0/requirements.txt</code></p><p class="small muted">The measured application also had <code>openai</code> 3.65.0.</p></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>Configure</h3>
+<table class="env"><caption class="sr">Environment variables</caption><thead><tr><th scope="col">Variable</th><th scope="col">Value</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>OTEL_SERVICE_NAME</code></th><td><span class="muted">yours</span></td><td class="muted">Your service&#x27;s name.</td></tr><tr><th scope="row"><code>OTEL_EXPORTER_OTLP_ENDPOINT</code></th><td><span class="muted">yours</span></td><td class="muted">Where your collector or backend receives OTLP/HTTP.</td></tr></tbody></table></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/></svg>Add <code>telemetry.py</code></h3>
+<p class="small muted">Next to your entry point. Import it before anything else: import telemetry</p>
+<pre><code>&quot;&quot;&quot;OpenTelemetry for this application: traces, metrics and logs, exported over OTLP/HTTP.
+
+Import it first in your entry point (`import telemetry`). The exporters read where to send from
+OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from OTEL_SERVICE_NAME. The logs API and
+SDK are still in their private modules in OpenTelemetry Python 1.45.
+&quot;&quot;&quot;
+
+from opentelemetry import metrics, trace
+from opentelemetry._logs import set_logger_provider
+from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+resource = Resource.create()
+
+tracer_provider = TracerProvider(resource=resource)
+tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+trace.set_tracer_provider(tracer_provider)
+
+reader = PeriodicExportingMetricReader(OTLPMetricExporter())
+metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))
+
+logger_provider = LoggerProvider(resource=resource)
+logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
+set_logger_provider(logger_provider)</code></pre>
+</div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start</h3>
+<pre><code>python app.py</code></pre>
+<p class="small muted">As before.</p></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>Run OBI next to it</h3>
+<p class="note"><b>Linux only, privileged.</b> A container next to your application that shares its PID namespace and has the capabilities BPF, DAC_READ_SEARCH, NET_RAW, PERFMON, SYS_PTRACE. You change the deployment; your code stays as it is.</p>
+<pre><code># image
+otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02
+
+# config.yaml
+discovery:
+  exclude_otel_instrumented_services: false
+  instrument:
+    - exe_path: &quot;*python*&quot;
+ebpf:
+  buffer_sizes:
+    http: 65536
+  payload_extraction:
+    http:
+      genai:
+        anthropic:
+          enabled: true
+        bedrock:
+          enabled: true
+        gemini:
+          enabled: true
+        openai:
+          enabled: true
+otel_metrics_export:
+  protocol: http/protobuf
+otel_traces_export:
+  instrumentations:
+    - http
+    - genai
+  protocol: http/protobuf</code></pre>
+<p class="small muted">Add your collector's address as <code>otel_metrics_export.endpoint</code> and <code>otel_traces_export.endpoint</code>.</p></div></li></ol>
 <p class="small muted">It passes the most checks. Next: Built in, all options on, 32 of 36 checks (89). Telemetry only: this says nothing about overhead, maintenance or combining setups. <a href="layers.html#verdict-method">How the best setup is chosen</a>.</p>
 <ul class="links"><li><a href="OBI.html"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Exactly what ran, check by check</a></li></ul>
 </div>
@@ -366,6 +437,57 @@ footer.prov details>div,footer.prov details>dl{padding-bottom:1rem}
 <div style="margin-top:1rem">
 <details><summary>Without a sidecar: built in, all options on, 89</summary><div>
 <p class="muted">If you can't run privileged containers, or don't run Linux, the best you get inside your process is 89 (32 of 36 checks), with <a href="L1.html">built in, all options on</a>.</p>
+<h3 style="margin-top:1.2rem">How to set it up</h3>
+<ol class="steps"><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Install</h3>
+<pre><code>pip install \
+    &#x27;opentelemetry-exporter-otlp-proto-http==1.45.3&#x27; \
+    &#x27;opentelemetry-sdk==1.45.3&#x27;</code></pre>
+<p class="small muted">Exact versions as measured, next to <code>pydantic-ai-slim</code> 2.79.0. Full lock: <code>subjects/pydantic-ai-python/L1/requirements.txt</code></p><p class="small muted">The measured application also had <code>openai</code> 3.65.0.</p></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>Configure</h3>
+<table class="env"><caption class="sr">Environment variables</caption><thead><tr><th scope="col">Variable</th><th scope="col">Value</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>OTEL_SERVICE_NAME</code></th><td><span class="muted">yours</span></td><td class="muted">Your service&#x27;s name.</td></tr><tr><th scope="row"><code>OTEL_EXPORTER_OTLP_ENDPOINT</code></th><td><span class="muted">yours</span></td><td class="muted">Where your collector or backend receives OTLP/HTTP.</td></tr></tbody></table></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/></svg>Add <code>telemetry.py</code></h3>
+<p class="small muted">Next to your entry point. Import it before anything else: import telemetry</p>
+<pre><code>&quot;&quot;&quot;OpenTelemetry for this application, and Pydantic AI&#x27;s own instrumentation on every agent.
+
+Traces, metrics and logs are exported over OTLP/HTTP. Import it first in your entry point (`import
+telemetry`). The exporters read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name
+comes from OTEL_SERVICE_NAME. The logs API and SDK are still in their private modules in
+OpenTelemetry Python 1.45.
+&quot;&quot;&quot;
+
+from opentelemetry import metrics, trace
+from opentelemetry._logs import set_logger_provider
+from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from pydantic_ai import Agent
+from pydantic_ai.models.instrumented import InstrumentationSettings
+
+resource = Resource.create()
+
+tracer_provider = TracerProvider(resource=resource)
+tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+trace.set_tracer_provider(tracer_provider)
+
+reader = PeriodicExportingMetricReader(OTLPMetricExporter())
+meter_provider = MeterProvider(resource=resource, metric_readers=[reader])
+metrics.set_meter_provider(meter_provider)
+
+logger_provider = LoggerProvider(resource=resource)
+logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
+set_logger_provider(logger_provider)
+
+Agent.instrument_all(
+    InstrumentationSettings(tracer_provider=tracer_provider, meter_provider=meter_provider)
+)</code></pre>
+</div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start</h3>
+<pre><code>python app.py</code></pre>
+<p class="small muted">As before.</p></div></li></ol>
 <h3 style="margin-top:1.2rem">What you get that way</h3><div class="gets"><div><span class="label"><svg class="i ic-span" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 5h9"/><path d="M7 10h10"/><path d="M11 15h7"/><path d="M15 20h6"/></svg>Spans</span><ul><li>Call span is a client span</li><li>Call span name</li><li>Exactly one span per model call</li><li>Failed call has error status</li></ul></div><div><span class="label"><svg class="i ic-call" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/></svg>Call attributes</span><ul><li>Finish reasons</li><li>Operation name</li><li>Provider name</li><li>Requested model</li><li>Response id</li><li>Model that answered</li></ul></div><div><span class="label"><svg class="i ic-usage" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>Token usage</span><ul><li>Input tokens read from cache</li><li>Input tokens, cached tokens included</li><li>Output tokens</li></ul></div><div><span class="label"><svg class="i ic-error" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>Errors</span><ul><li class="gap">Error type on a failed call<small>not there in chat.error</small></li></ul></div><div><span class="label"><svg class="i ic-metric" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>Metrics</span><ul><li>Token usage metric</li><li class="gap">Call duration metric<small>not there in chat.basic, chat.cached, chat.error</small></li></ul></div></div>
 </div></details>
 <details><summary>Every setup we measured</summary><div>
