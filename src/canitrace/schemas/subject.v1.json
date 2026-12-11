@@ -34,7 +34,7 @@
       }
     },
     "lock_format": {
-      "description": "The runtime's lock format: requirements-txt for python, npm-package-lock for node (checked in code, ADR-0026).",
+      "description": "The runtime's lock format: requirements-txt for python, npm-package-lock for node, gradle-lockfile for java (checked in code, ADR-0026, ADR-0032).",
       "$ref": "#/$defs/slug"
     },
     "api": {

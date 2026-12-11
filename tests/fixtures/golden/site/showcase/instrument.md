@@ -41,17 +41,18 @@ Read every dependency file in the repository, subprojects included:
 - PyPI: `pyproject.toml`, `requirements*.txt`, `setup.cfg`, `setup.py`, `Pipfile`; locks
   `uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, or requirements files with `==` pins.
 - npm: `package.json`; locks `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`.
+- Maven: `build.gradle`, `build.gradle.kts`, `pom.xml`; locks `gradle.lockfile`.
 
 Take each dependency's version from the lock. Without a lock, take an exact pin (`==1.2.3`,
 `"1.2.3"`). Without either, the version is unknown.
 
 Normalise names before looking them up: for PyPI as PEP 503 (lower case, and every run of `-`,
-`_` and `.` becomes one `-`); npm names stay as written.
+`_` and `.` becomes one `-`); npm names stay as written; Maven names are `group:artifact`.
 
 ## 2. Look them up
 
-Fetch api/v1/index.json and read `packages.<ecosystem>.<name>` (ecosystem `pypi` or
-`npm`) for each dependency.
+Fetch api/v1/index.json and read `packages.<ecosystem>.<name>` (ecosystem `pypi`, `npm` or
+`maven`) for each dependency.
 
 - Not there: not measured. Leave it alone and name it in your report.
 - Several entries for one name (`openai` on PyPI leads to the OpenAI API and to Azure OpenAI):

@@ -17,7 +17,11 @@ INDEX_PAGE = "index.html"
 SUBJECT_DIR = "subjects"
 LAYERS_PAGE = "layers.html"
 
-RUNTIMES = {"python": ("Python", "python"), "node": ("Node.js", "node")}
+RUNTIMES = {
+    "python": ("Python", "python"),
+    "node": ("Node.js", "node"),
+    "java": ("Java", "java"),
+}
 """A runtime's label and icon."""
 KINDS = {"sdk": ("Provider SDK", "sdk"), "framework": ("Framework", "framework")}
 """A family kind's label and icon."""

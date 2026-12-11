@@ -15,6 +15,8 @@ A bootstrap file is loaded the way its runtime loads one:
 - Python has no preload flag, so the application imports it first (``import telemetry``). The
   driver is the application: the runner names the module in ``CANITRACE_BOOTSTRAP`` and the
   shared driver module imports it before anything else runs (``subjects/_shared/python``).
+- Java (Spring Boot) reads it from the working directory by its fixed name,
+  ``application.properties``, where the image puts it; ``start`` does not name it (ADR-0032).
 
 Pure: nothing here touches Docker or the file system.
 """
@@ -22,6 +24,7 @@ Pure: nothing here touches Docker or the file system.
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 ENTRYPOINT = "{entrypoint}"
 BOOTSTRAP_ENV = "CANITRACE_BOOTSTRAP"
@@ -46,9 +49,11 @@ class Launcher:
     """Harness flags after the interpreter when a launcher (``opentelemetry-instrument``)
     runs it."""
     bootstrap_suffix: str
-    preloads_bootstrap: bool
-    """True: ``start`` loads the bootstrap file (``--import ./<file>``). False: the entry point
-    imports it first, as a module named after the file."""
+    loads_bootstrap: Literal["preload", "import", "working-directory"]
+    """``preload``: ``start`` loads the bootstrap file (``--import ./<file>``). ``import``: the
+    entry point imports it first, as a module named after the file. ``working-directory``: the
+    application reads it from its working directory by its fixed name, ``bootstrap_name``."""
+    bootstrap_name: str | None = None
 
 
 LAUNCHERS = {
@@ -61,7 +66,7 @@ LAUNCHERS = {
         flags=("-I", "-B"),
         wrapped_flags=("-P", "-B"),
         bootstrap_suffix=".py",
-        preloads_bootstrap=False,
+        loads_bootstrap="import",
     ),
     "node": Launcher(
         interpreter="node",
@@ -69,7 +74,17 @@ LAUNCHERS = {
         flags=(),
         wrapped_flags=(),
         bootstrap_suffix=".mjs",
-        preloads_bootstrap=True,
+        loads_bootstrap="preload",
+    ),
+    # The application is a jar; the Java agent, when a layer has one, is a -javaagent option.
+    "java": Launcher(
+        interpreter="java",
+        entrypoint=f"{SUBJECT_DIR}/app.jar",
+        flags=(),
+        wrapped_flags=(),
+        bootstrap_suffix=".properties",
+        loads_bootstrap="working-directory",
+        bootstrap_name="application.properties",
     ),
 }
 
@@ -96,12 +111,17 @@ def start_problems(runtime: str, start: str, bootstrap: str | None) -> list[str]
     local = sorted(t for t in start.split(" ") if t.startswith("./"))
     if bootstrap is not None and not bootstrap.endswith(launcher.bootstrap_suffix):
         problems.append(f"a {runtime} bootstrap file ends with {launcher.bootstrap_suffix}")
-    if launcher.preloads_bootstrap:
+    if launcher.loads_bootstrap == "preload":
         expected = [] if bootstrap is None else [f"./{bootstrap}"]
         if local != expected:
             problems.append(f"start must load the bootstrap file and nothing else: {expected}")
         elif bootstrap is not None and f"--import ./{bootstrap}" not in start:
             problems.append(f"start must preload the bootstrap with --import ./{bootstrap}")
+    elif launcher.loads_bootstrap == "working-directory":
+        if local:
+            problems.append(f"start names local files {local}; {runtime} reads its bootstrap")
+        if bootstrap is not None and bootstrap != launcher.bootstrap_name:
+            problems.append(f"a {runtime} bootstrap file is named {launcher.bootstrap_name}")
     else:
         if local:
             problems.append(f"start names local files {local}; {runtime} imports its bootstrap")
@@ -129,7 +149,7 @@ def command(runtime: str, start: str) -> tuple[str, ...]:
 def bootstrap_env(runtime: str, bootstraps: Sequence[str]) -> list[tuple[str, str]]:
     """What the subject needs in its environment to load its bootstrap files (file names)."""
     launcher = LAUNCHERS[runtime]
-    if launcher.preloads_bootstrap or not bootstraps:
+    if launcher.loads_bootstrap != "import" or not bootstraps:
         return []
     if len(bootstraps) != 1:
         raise ValueError(f"a layer has at most one bootstrap file: {list(bootstraps)}")

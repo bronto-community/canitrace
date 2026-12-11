@@ -12,6 +12,8 @@ from canitrace.catalogue import (
     CATALOGUE_DIR,
     NPM_MANIFEST,
     CatalogueError,
+    gradle_lock_pins,
+    gradle_lock_problems,
     load_subject,
     lock_pins,
     normalise,
@@ -56,6 +58,7 @@ def test_catalogue_lists_its_subjects() -> None:
         "openai-node",
         "openai-python",
         "pydantic-ai-python",
+        "spring-ai-java",
         "vercel-ai-node",
     ]
 
@@ -133,6 +136,75 @@ def test_anthropic_python_entry() -> None:
     assert l3["ANTHROPIC_OPEN_TELEMETRY"] == "false"
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_spring_ai_java_entry() -> None:
+    subject = load_subject("spring-ai-java")
+    assert subject.package == Package(
+        "maven", "org.springframework.ai:spring-ai-starter-model-openai", subject.package.version
+    )
+    assert (subject.language, subject.runtime_name, subject.runtime_image) == (
+        "java",
+        "java",
+        "java",
+    )
+    assert subject.lock_format == "gradle-lockfile"
+    assert (subject.family.id, subject.family.kind) == ("spring-ai", "framework")
+    assert subject.scenarios == load_subject("openai-python").scenarios
+    assert sorted(subject.layers) == ["L0", "L1", "L3-auto", "OBI"]
+    # Every layer runs L0's application with Spring Boot's pipeline and its set-up file.
+    assert {layer.bootstrap for layer in subject.layers.values()} == {
+        subject.directory / "application.properties"
+    }
+    assert subject.layers["L0"].config == {}
+    assert all(v == "true" for v in subject.layers["L1"].config.values())
+    assert len(subject.layers["L1"].config) == 6
+    # L1 adds nothing: its Gradle build is L0's, byte for byte.
+    for name in ("build.gradle.kts", "gradle.lockfile", "gradle/verification-metadata.xml"):
+        l0, l1 = (subject.layers[k].lock.parent.joinpath(name).read_bytes() for k in ("L0", "L1"))
+        assert l0 == l1
+    agent = subject.layers["L3-auto"]
+    assert [p.name for p in agent.packages] == [
+        "io.opentelemetry.javaagent:opentelemetry-javaagent"
+    ]
+    assert agent.start == "java -javaagent:opentelemetry-javaagent.jar -jar {entrypoint}"
+    assert agent.config == {"OTEL_SERVICE_NAME": "canitrace-driver"}
+
+
+def test_gradle_locks_pin_the_runtime_version_and_need_verification(tmp_path: Path) -> None:
+    lock = tmp_path / "gradle.lockfile"
+    lock.write_text(
+        "# comment\n"
+        "com.squareup.okhttp3:okhttp:4.12.0=compileClasspath\n"
+        "com.squareup.okhttp3:okhttp:5.5.1=runtimeClasspath\n"
+        "org.example:lib:1.0=compileClasspath,runtimeClasspath\n"
+        "empty=annotationProcessor\n",
+        "utf-8",
+    )
+    assert gradle_lock_pins(lock.read_text("utf-8")) == {
+        "com.squareup.okhttp3:okhttp": "5.5.1",
+        "org.example:lib": "1.0",
+    }
+    problems = gradle_lock_problems(lock)
+    assert any("no build.gradle.kts" in p for p in problems)
+    assert any("verification-metadata.xml" in p for p in problems)
+    (tmp_path / "build.gradle.kts").write_text("", "utf-8")
+    (tmp_path / "gradle").mkdir()
+    ns = "https://schema.gradle.org/dependency-verification"
+    sha = '<artifact name="{0}.jar"><sha256 value="00" origin="Generated"/></artifact>'
+    (tmp_path / "gradle" / "verification-metadata.xml").write_text(
+        f'<verification-metadata xmlns="{ns}"><components>'
+        f'<component group="com.squareup.okhttp3" name="okhttp" version="4.12.0">'
+        f"{sha.format('okhttp-4.12.0')}</component>"
+        f'<component group="com.squareup.okhttp3" name="okhttp" version="5.5.1">'
+        f"{sha.format('okhttp-5.5.1')}</component>"
+        f'<component group="org.example" name="lib" version="1.0"/>'
+        "</components></verification-metadata>",
+        "utf-8",
+    )
+    assert gradle_lock_problems(lock) == [
+        "org.example:lib:1.0 has no SHA-256 in gradle/verification-metadata.xml"
+    ]
 
 
 def test_anthropic_node_entry() -> None:
@@ -308,6 +380,11 @@ def test_locks_carry_hashes(subject_id: str) -> None:
             text = layer.lock.read_text("utf-8")
             assert npm_lock_pins(text)
             assert npm_lock_problems(text) == []
+        return
+    if subject.lock_format == "gradle-lockfile":
+        for layer in subject.layers.values():
+            assert gradle_lock_pins(layer.lock.read_text("utf-8"))
+            assert gradle_lock_problems(layer.lock) == []
         return
     for layer in subject.layers.values():
         text = layer.lock.read_text("utf-8")
@@ -726,10 +803,12 @@ def test_a_bootstrap_file_must_exist(tmp_path: Path) -> None:
 @pytest.mark.parametrize("subject_id", subject_ids())
 def test_every_layer_starts_as_its_kind_does(subject_id: str) -> None:
     """Zero-code layers start under their launcher with no bootstrap; every other in-process
-    layer loads a bootstrap file that sets up the application's OpenTelemetry SDK."""
+    layer loads a bootstrap file that sets up the application's OpenTelemetry SDK. On Java the
+    agent attaches to L0's application, whose pipeline a dependency starts (ADR-0032), so its
+    L3-auto keeps L0's bootstrap."""
     subject = load_subject(subject_id)
     for layer in subject.layers.values():
-        zero_code = layer.id in ("L3-auto",) or (
+        zero_code = (layer.id == "L3-auto" and subject.runtime_name != "java") or (
             subject.runtime_name == "python" and layer.id == "L3"
         )
         assert (layer.bootstrap is None) == zero_code, layer.id

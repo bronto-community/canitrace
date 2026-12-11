@@ -11,6 +11,12 @@ Node.js subjects lock with npm (ADR-0026): L0's ``package-lock.json`` is resolve
 from L0's new lock and adds its own packages, so L0's pins stay. npm runs in the pinned Node.js
 image (network on, as an image build), so every lock is written by the same npm.
 
+Java subjects lock with Gradle (ADR-0032): each layer's ``gradle.lockfile`` and
+``gradle/verification-metadata.xml`` are removed and written afresh by its build's ``resolveAll``
+task with ``--write-locks --write-verification-metadata sha256``, L0 first, in the pinned Gradle
+image. The BOMs in ``build.gradle.kts`` pin what they manage, so the other layers resolve L0's
+versions and add their own packages; the catalogue check after the refresh says if one moved.
+
 Everything is resolved in a scratch copy of ``subjects/``; the checkout is only written without
 ``--check``. Direct pins in ``requirements.in`` and ``package.json`` (the measured versions,
 chosen by dated research) are never moved: only what they pull in changes.
@@ -37,6 +43,7 @@ from pathlib import Path
 
 from canitrace.catalogue import (
     CATALOGUE_DIR,
+    GRADLE_VERIFICATION,
     NPM_MANIFEST,
     CatalogueError,
     Subject,
@@ -217,11 +224,62 @@ def _resolve_npm(subject: Subject, scratch: Path) -> None:
         _run_npm(lock.parent, image)
 
 
+GRADLE_IMAGE_KEY = "gradle"
+GRADLE_LOCK = (
+    "gradle",
+    "--no-daemon",
+    "--quiet",
+    "--write-locks",
+    "--write-verification-metadata",
+    "sha256",
+    "resolveAll",
+)
+"""How a Java layer's lock and verification metadata are written from its build.gradle.kts: every
+configuration the build uses resolved, nothing built (ADR-0032)."""
+
+
+def gradle_command(directory: Path, image: str) -> list[str]:
+    """`GRADLE_LOCK` in ``directory``, run by the Gradle of the pinned ``image`` with an empty
+    Gradle home. A warm cache would leave parent POMs out of the verification metadata, which a
+    cold image build then refuses."""
+    owner = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else "1000:1000"
+    return [
+        "docker", "run", "--rm", f"--user={owner}", "--tmpfs=/tmp",
+        f"--mount=type=bind,src={directory},dst=/work", "--workdir=/work",
+        "--env=HOME=/tmp", "--env=GRADLE_USER_HOME=/tmp/gradle-home",
+        "--entrypoint=gradle", image, *GRADLE_LOCK[1:],
+    ]  # fmt: skip
+
+
+def _run_gradle(directory: Path, image: str) -> None:
+    command = gradle_command(directory, image)
+    done = subprocess.run(  # noqa: S603 (a fixed command on our own scratch directory)
+        command, capture_output=True, text=True, check=False, timeout=900
+    )
+    if done.returncode != 0:
+        raise SystemExit(f"gradle in {directory} failed:\n{done.stderr[-3000:]}")
+
+
+def _resolve_gradle(subject: Subject, scratch: Path) -> None:
+    """Every layer's lock and verification metadata afresh, L0 first."""
+    image = pinned_images()[GRADLE_IMAGE_KEY].reference
+    root = scratch / "subjects" / subject.id
+    for layer in _layer_order(subject):
+        lock = root / subject.layers[layer].lock.relative_to(subject.directory)
+        lock.unlink(missing_ok=True)
+        (lock.parent / GRADLE_VERIFICATION).unlink(missing_ok=True)
+        _run_gradle(lock.parent, image)
+        shutil.rmtree(lock.parent / ".gradle", ignore_errors=True)
+
+
 def _inputs(subject: Subject, lock: Path) -> list[Path]:
-    """A lock and the file it is resolved from, relative to the subject directory."""
+    """A lock and the file it is resolved from (for Gradle: and its verification metadata),
+    relative to the subject directory."""
     relative = lock.relative_to(subject.directory)
     if subject.lock_format == "npm-package-lock":
         return [relative, relative.with_name(NPM_MANIFEST)]
+    if subject.lock_format == "gradle-lockfile":
+        return [relative, relative.parent / GRADLE_VERIFICATION]
     return [relative, relative.with_suffix(".in")]
 
 
@@ -231,6 +289,8 @@ def refresh_subject(subject: Subject, scratch: Path, *, run_bootstrap: bool) -> 
     locks = {k: subject.layers[k].lock for k in order}
     if subject.lock_format == "npm-package-lock":
         _resolve_npm(subject, scratch)
+    elif subject.lock_format == "gradle-lockfile":
+        _resolve_gradle(subject, scratch)
     else:
         for layer in order:
             if layer == bootstrap.LAYER and run_bootstrap:

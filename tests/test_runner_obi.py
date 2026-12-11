@@ -238,6 +238,12 @@ def test_obi_leaves_out_the_gate_and_instruments_the_waiting_process() -> None:
         assert fnmatch.fnmatchcase(gate, f"*{obi.GATE_MARK}*")
         assert not fnmatch.fnmatchcase(waiting, f"*{obi.GATE_MARK}*")
         assert waiting in gate or repr(waiting) in gate  # the program the gate runs
+    # The Java gate's waiting process is the JVM itself: its arguments are the gate's options
+    # and the image's command, none of which has the mark.
+    java = next(line for line in obi.JAVA_GATE.splitlines() if line.startswith('"$java"'))
+    assert fnmatch.fnmatchcase(obi.JAVA_GATE, f"*{obi.GATE_MARK}*")
+    assert not fnmatch.fnmatchcase(java, f"*{obi.GATE_MARK}*")
+    assert not fnmatch.fnmatchcase(obi.GATES["java"][-1], f"*{obi.GATE_MARK}*")
 
 
 def test_obi_config_for_node_differs_only_in_the_executable() -> None:
@@ -247,6 +253,30 @@ def test_obi_config_for_node_differs_only_in_the_executable() -> None:
     assert node["discovery"].pop("instrument") == [{"exe_path": "*node*"}]
     python["discovery"].pop("instrument")
     assert node == python
+
+
+def test_obi_config_for_java_turns_off_its_java_agent_injection() -> None:
+    """A Java subject's process is java, and OBI's Java agent injection is off: the gate holds the
+    JVM before it can be attached to (ADR-0032). A deployment keeps OBI's default."""
+    python = obi.config(runtime="python", collector="http://collector:4318")
+    java = obi.config(runtime="java", collector="http://collector:4318")
+    assert java["discovery"].pop("instrument") == [{"exe_path": "*java*"}]
+    assert java.pop("javaagent") == {"enabled": False}
+    python["discovery"].pop("instrument")
+    assert java == python
+    measured = obi.config(runtime="java", collector="http://collector:4318")
+    assert "javaagent" not in obi.deployment_config(measured)
+
+
+def test_a_java_subject_runs_its_command_behind_the_java_gate(tmp_path: Path) -> None:
+    spec = make_spec(layer_id="OBI", runtime_name="java")
+    plan = make_plan(spec, make_inputs(tmp_path, obi=obi_inputs(tmp_path)))
+    subject = list(plan.subject.argv)
+    image = subject.index(IMAGE_ID)
+    assert "--entrypoint=sh" in subject[:image]
+    assert subject[image + 1 :] == ["-c", obi.JAVA_GATE, "canitrace-gate", *COMMAND]
+    for name in ("USR1", "USR2", obi.GATE_EXIT, obi.JAVA_PAUSE, "-XX:+PauseAtStartup"):
+        assert name in obi.JAVA_GATE
 
 
 def test_a_node_subject_runs_its_command_behind_the_node_gate(tmp_path: Path) -> None:
@@ -328,6 +358,54 @@ def test_the_node_gate_holds_runs_reports_and_waits(tmp_path: Path) -> None:
         assert fifo.read_text() == "3\n"
         assert marker.exists()
         time.sleep(0.2)
+        assert process.poll() is None  # still there, keeping the PID namespace alive
+        os.kill(process.pid, getattr(signal, obi.RELEASE_SIGNAL))
+        assert process.wait(timeout=10) == 3
+    finally:
+        process.kill()
+        process.wait()
+
+
+FAKE_JAVA = """\
+#!/bin/sh
+# Stands in for HotSpot's PauseAtStartup: create the pause file, wait until it is removed.
+for option in "$@"; do
+  case "$option" in -XX:PauseAtStartupFile=*) pause=${option#*=} ;; esac
+done
+: > "$pause"
+while [ -e "$pause" ]; do sleep 0.05; done
+echo "$*" > "$MARKER"
+exit 3
+"""
+
+
+def test_the_java_gate_holds_runs_reports_and_waits(tmp_path: Path) -> None:
+    """The Java gate keeps GATE's protocol with a JVM paused at start-up: the command runs, with
+    the pause options, only after the go signal, in the process started before it."""
+    fifo, pause, marker = tmp_path / "exit", tmp_path / "pause", tmp_path / "ran"
+    java = tmp_path / "java"
+    java.write_text(FAKE_JAVA, "utf-8")
+    java.chmod(0o755)
+    gate = obi.JAVA_GATE.replace(obi.GATE_EXIT, str(fifo)).replace(obi.JAVA_PAUSE, str(pause))
+    process = subprocess.Popen(  # noqa: S603 (a fixed argument list)
+        ["/bin/sh", "-c", gate, "canitrace-gate", str(java), "-jar", "app.jar"],
+        env={**os.environ, "MARKER": str(marker)},
+    )
+    try:
+        _wait_for(fifo)
+        _wait_for(pause)
+        time.sleep(0.5)
+        assert not marker.exists()  # held behind the gate
+        os.kill(process.pid, getattr(signal, obi.GO_SIGNAL))
+        assert fifo.read_text() == "3\n"
+        assert marker.read_text().split() == [
+            "-XX:+UnlockDiagnosticVMOptions",
+            "-XX:+PauseAtStartup",
+            f"-XX:PauseAtStartupFile={pause}",
+            "-jar",
+            "app.jar",
+        ]
+        time.sleep(0.3)
         assert process.poll() is None  # still there, keeping the PID namespace alive
         os.kill(process.pid, getattr(signal, obi.RELEASE_SIGNAL))
         assert process.wait(timeout=10) == 3

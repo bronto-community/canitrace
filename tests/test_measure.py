@@ -491,6 +491,13 @@ def test_a_node_subject_is_built_from_the_node_pin_with_its_shared_files() -> No
     assert not any(a.startswith("--build-arg=PYTHON_IMAGE=") for a in build)
     assert f"--build-context=shared={node.directory.parent / SHARED_DIR / 'node'}" in build
 
+    java = load_subject("spring-ai-java")
+    ensure_subject_image(java, java.layers["L0"], docker)
+    build = docker.calls[-1]
+    assert any(a.startswith("--build-arg=JAVA_IMAGE=eclipse-temurin:25.") for a in build)
+    assert any(a.startswith("--build-arg=GRADLE_IMAGE=gradle:") for a in build)
+    assert f"--build-context=shared={java.directory.parent / SHARED_DIR / 'java'}" in build
+
 
 def test_a_failed_build_is_reported() -> None:
     def fails(argv: Sequence[str]) -> Result:

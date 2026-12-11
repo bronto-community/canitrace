@@ -15,7 +15,7 @@ from canitrace.documents import canonical_json, validate
 from canitrace.runner import evidence, obi
 from canitrace.runner.plan import mock_host, pinned_images
 from tests.known_flaky import flaky_unexpected, mask
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects
+from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, spans_by_content
 
 pytestmark = pytest.mark.docker
 
@@ -24,6 +24,9 @@ SUBJECTS = [s for s in subject_ids() if obi.LAYER in load_subject(s).layers]
 CASES = [(subject, scenario) for subject in SUBJECTS for scenario in SCENARIOS]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 
+UNORDERED_EXPORTS = {"spring-ai-java"}
+"""Subjects whose own pipeline exports its spans in an order that varies from run to run: their
+spans are compared as a set (ADR-0032)."""
 OBI_VOLATILE = re.compile(r"\[network\.peer\.address\]\.stringValue$")
 """OBI also records the mock's address on the run's own network, which Docker picks per run."""
 
@@ -56,11 +59,17 @@ def test_repeats_agree(measurements: Subjects, subject: str, scenario: str) -> N
     """Spans vary only in times, ids and addresses. OBI exports its metrics every second until it
     is stopped, so how many exports a run has depends on timing and they are not compared field
     by field; the golden pins what they carry."""
-    summary = measurements[subject][obi.LAYER, scenario].summary
+    measurement = measurements[subject][obi.LAYER, scenario]
+    summary = measurement.summary
     assert flaky_unexpected(subject, obi.LAYER, scenario, summary["flaky_checks"]) == []
     for signal in ("traces", "logs"):
         fields = summary["otlp_varying"][signal]
         unexpected = [f for f in fields if not (VOLATILE.search(f) or OBI_VOLATILE.search(f))]
+        if signal == "traces" and unexpected and subject in UNORDERED_EXPORTS:
+            volatile = re.compile(f"{VOLATILE.pattern}|{OBI_VOLATILE.pattern}")
+            first, *others = [spans_by_content(o, volatile) for o in measurement.outcomes]
+            assert all(other == first for other in others), "the spans differ"
+            continue
         assert not unexpected, f"{signal} varies beyond times, ids and addresses: {unexpected}"
 
 

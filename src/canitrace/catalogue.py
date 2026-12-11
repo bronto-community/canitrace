@@ -11,7 +11,9 @@ as its one package, the pinned OBI image; its runs use L0's image.
 
 Each runtime has one lock format (ADR-0026): Python subjects lock with hashed ``requirements.txt``
 files, Node.js subjects with npm's ``package-lock.json`` (lockfile version 3, every package with
-its integrity hash), next to the ``package.json`` it was resolved from.
+its integrity hash), next to the ``package.json`` it was resolved from, and Java subjects with
+Gradle's ``gradle.lockfile`` next to the ``build.gradle.kts`` it was resolved from and
+``gradle/verification-metadata.xml``, the SHA-256 of every locked artifact (ADR-0032).
 
 Each layer declares its setup as data (ADR-0029): ``start``, how the application starts, and,
 when it has one, ``bootstrap``, the telemetry set-up file a user adds, in the subject directory
@@ -19,10 +21,12 @@ or shared by every subject of the runtime (``subjects/_shared/<runtime>/``). The
 the driver with exactly that (``runner.launcher``) and records both in every run manifest.
 """
 
+import dataclasses
 import hashlib
 import json
 import re
 import tomllib
+import xml.etree.ElementTree as ElementTree
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +54,15 @@ _PIN = re.compile(r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;\\]+
 NODE_MODULES = "node_modules/"
 NPM_LOCKFILE_VERSION = 3
 NPM_MANIFEST = "package.json"
+GRADLE_LOCK = "gradle.lockfile"
+GRADLE_BUILD = "build.gradle.kts"
+GRADLE_VERIFICATION = "gradle/verification-metadata.xml"
+"""Gradle's dependency verification file, relative to the build's directory."""
+GRADLE_RUNTIME_CONFIGURATION = "runtimeClasspath"
+_GRADLE_ENTRY = re.compile(
+    r"^(?P<group>[^:=\s]+):(?P<name>[^:=\s]+):(?P<version>[^:=\s]+)=(?P<configurations>\S*)$"
+)
+_GRADLE_NS = "{https://schema.gradle.org/dependency-verification}"
 
 
 @dataclass(frozen=True)
@@ -64,6 +77,8 @@ class Runtime:
     pipeline: tuple[str, ...]
     """The application's OpenTelemetry pipeline: the packages every layer's set-up file (or
     launcher) exports with, the same in every layer. A recipe installs them (ADR-0027)."""
+    build_images: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    """Further pinned images the Dockerfile builds with, by build argument: image key."""
 
 
 RUNTIMES: Mapping[str, Runtime] = {
@@ -86,6 +101,13 @@ RUNTIMES: Mapping[str, Runtime] = {
             "@opentelemetry/sdk-metrics",
             "@opentelemetry/sdk-node",
         ),
+    ),
+    "java": Runtime(
+        ecosystem="maven",
+        lock_format="gradle-lockfile",
+        build_arg="JAVA_IMAGE",
+        build_images={"GRADLE_IMAGE": "gradle"},
+        pipeline=("org.springframework.boot:spring-boot-starter-opentelemetry",),
     ),
 }
 
@@ -207,15 +229,79 @@ def npm_lock_problems(text: str) -> list[str]:
     return problems
 
 
+def gradle_lock_entries(text: str) -> list[tuple[str, str, frozenset[str]]]:
+    """``group:name``, version and configurations of each entry of a ``gradle.lockfile``."""
+    entries: list[tuple[str, str, frozenset[str]]] = []
+    for line in text.splitlines():
+        match = _GRADLE_ENTRY.match(line.strip())
+        if match:
+            configurations = frozenset(match["configurations"].split(","))
+            entries.append((f"{match['group']}:{match['name']}", match["version"], configurations))
+    return entries
+
+
+def gradle_lock_pins(text: str) -> dict[str, str]:
+    """Versions of a ``gradle.lockfile`` by ``group:name``. A module locked at two versions in
+    different configurations (compile and runtime) is keyed by its runtime version, what runs."""
+    pins: dict[str, str] = {}
+    for key, version, configurations in gradle_lock_entries(text):
+        if GRADLE_RUNTIME_CONFIGURATION in configurations or key not in pins:
+            pins[key] = version
+    return pins
+
+
+def gradle_verified(text: str) -> dict[str, set[str]]:
+    """``group:name:version`` of each component of a verification metadata file, to the artifact
+    names that have a SHA-256."""
+    root = ElementTree.fromstring(text)  # noqa: S314 (a committed file Gradle wrote)
+    verified: dict[str, set[str]] = {}
+    for component in root.iter(f"{_GRADLE_NS}component"):
+        key = ":".join(component.get(k, "") for k in ("group", "name", "version"))
+        verified[key] = {
+            artifact.get("name", "")
+            for artifact in component.iter(f"{_GRADLE_NS}artifact")
+            if artifact.find(f"{_GRADLE_NS}sha256") is not None
+        }
+    return verified
+
+
+def gradle_lock_problems(lock: Path) -> list[str]:
+    """What makes a layer's Gradle build unfit to install as locked: no build file next to the
+    lock, no verification metadata, or a locked module without a SHA-256 for its artifacts."""
+    problems: list[str] = []
+    if lock.name != GRADLE_LOCK:
+        problems.append(f"a Gradle lock is named {GRADLE_LOCK}")
+    if not (lock.parent / GRADLE_BUILD).is_file():
+        problems.append(f"no {GRADLE_BUILD} next to its lock")
+    metadata = lock.parent / GRADLE_VERIFICATION
+    if not metadata.is_file():
+        return [*problems, f"no {GRADLE_VERIFICATION} next to its lock"]
+    try:
+        verified = gradle_verified(metadata.read_text("utf-8"))
+    except ElementTree.ParseError as error:
+        return [*problems, f"{GRADLE_VERIFICATION} is not XML: {error}"]
+    entries = gradle_lock_entries(lock.read_text("utf-8"))
+    if not entries:
+        problems.append("the lock names no module")
+    for key, version, _ in entries:
+        if not verified.get(f"{key}:{version}"):
+            problems.append(f"{key}:{version} has no SHA-256 in {GRADLE_VERIFICATION}")
+    return problems
+
+
 def lock_pins(lock_format: str, text: str) -> dict[str, str]:
     """A lock's versions by package key: the normalised name for requirements files, the install
-    path for npm locks."""
-    return npm_lock_pins(text) if lock_format == "npm-package-lock" else requirement_pins(text)
+    path for npm locks, ``group:name`` for Gradle locks."""
+    if lock_format == "npm-package-lock":
+        return npm_lock_pins(text)
+    if lock_format == "gradle-lockfile":
+        return gradle_lock_pins(text)
+    return requirement_pins(text)
 
 
 def lock_key(lock_format: str, name: str) -> str:
     """The key `lock_pins` gives a top-level package of this name."""
-    return name if lock_format == "npm-package-lock" else normalise(name)
+    return name if lock_format in ("npm-package-lock", "gradle-lockfile") else normalise(name)
 
 
 def _package(raw: Doc) -> Package:
@@ -311,6 +397,11 @@ def _lock_problems(subject: Subject) -> list[str]:
             if not (layer.lock.parent / NPM_MANIFEST).is_file():
                 problems.append(f"{layer.id}: no {NPM_MANIFEST} next to its lock")
             found = npm_lock_problems(text)
+            problems.extend(f"{layer.id}: {problem}" for problem in found)
+            if found:
+                continue
+        if subject.lock_format == "gradle-lockfile":
+            found = gradle_lock_problems(layer.lock)
             problems.extend(f"{layer.id}: {problem}" for problem in found)
             if found:
                 continue

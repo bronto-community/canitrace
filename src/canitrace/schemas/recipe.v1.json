@@ -133,7 +133,7 @@
       "additionalProperties": false,
       "required": ["ecosystem", "name", "version"],
       "properties": {
-        "ecosystem": { "enum": ["pypi", "npm", "oci"] },
+        "ecosystem": { "enum": ["pypi", "npm", "maven", "oci"] },
         "name": { "type": "string", "pattern": "^[A-Za-z0-9@][A-Za-z0-9@/._:-]{0,213}$" },
         "version": { "$ref": "#/$defs/version" }
       }
@@ -150,7 +150,7 @@
           "minItems": 1,
           "items": { "type": "string" }
         },
-        "range": { "description": "PEP 440 specifier (pypi) or npm range (npm): from the measured version up to the next major (next minor below 1.0).", "type": "string", "minLength": 1 },
+        "range": { "description": "PEP 440 specifier (pypi), npm range (npm) or Maven version range (maven): from the measured version up to the next major (next minor below 1.0).", "type": "string", "minLength": 1 },
         "basis": { "enum": ["same-major", "same-minor"] },
         "hint": { "description": "How to tell this subject from others behind the same package, or null.", "oneOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }] }
       }
@@ -311,7 +311,7 @@
           "additionalProperties": false,
           "required": ["ecosystem", "requires", "packages", "command", "lock"],
           "properties": {
-            "ecosystem": { "enum": ["pypi", "npm"] },
+            "ecosystem": { "enum": ["pypi", "npm", "maven"] },
             "requires": { "$ref": "#/$defs/package" },
             "packages": { "type": "array", "items": { "$ref": "#/$defs/install_package" } },
             "command": { "type": "string", "minLength": 1 },
@@ -320,7 +320,7 @@
               "additionalProperties": false,
               "required": ["format", "path", "sha256"],
               "properties": {
-                "format": { "enum": ["requirements-txt", "npm-package-lock"] },
+                "format": { "enum": ["requirements-txt", "npm-package-lock", "gradle-lockfile"] },
                 "path": { "$ref": "#/$defs/repo_path" },
                 "sha256": { "$ref": "#/$defs/sha256" }
               }

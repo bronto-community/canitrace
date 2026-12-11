@@ -1,0 +1,135 @@
+# Spring AI on Spring Boot (ADR-0013, ADR-0032): a Spring Boot command-line application calling
+# the Chat Completions API through Spring AI's ChatClient and its OpenAI chat model, against the
+# OpenAI Chat Completions mock (ADR-0011), with the same calls as openai-python.
+#
+# Each layer is a Gradle build: <layer>/build.gradle.kts declares Spring Boot's and Spring AI's
+# BOMs (which pin every version they manage), the starters and the layer's packages;
+# <layer>/gradle.lockfile is Gradle's dependency lock and <layer>/gradle/verification-metadata.xml
+# the SHA-256 of every locked artifact, which the image build checks (strict dependency
+# verification). Regenerate them from the repository root, L0 first:
+#
+#   uv run python -m tools.refresh_locks --subject spring-ai-java
+#
+# L1 adds nothing, so its files equal L0's. Update the versions below, which a test keeps equal
+# to the locks.
+#
+# The application's pipeline, in every layer and no layer's packages, is Spring Boot's own:
+# org.springframework.boot:spring-boot-starter-opentelemetry 4.2.0 (2026-11-19), which brings
+# micrometer-tracing-bridge-otel 1.8.0, micrometer-registry-otlp 1.18.0 and the OpenTelemetry
+# SDK and OTLP exporters 1.68.0. Spring Boot maps OTEL_EXPORTER_OTLP_ENDPOINT and
+# OTEL_SERVICE_NAME onto its own settings; the set-up file application.properties only raises
+# the sampling probability from Spring Boot's default 0.1 to 1.0. Spring Boot has no OTLP log
+# export of its own (it needs an appender of the OpenTelemetry project installed in code), so
+# the pipeline exports traces and metrics.
+#   https://docs.spring.io/spring-boot/reference/actuator/observability.html
+#   https://repo1.maven.org/maven2/org/springframework/boot/spring-boot-starter-opentelemetry/4.2.0/
+#
+# Layers, researched 2026-12-11 (ADR-0013: chosen by dated research, never from memory):
+# - native: Spring AI 2.1.0 (2026-11-20, built on Spring Boot 4.2.0) observes every chat model
+#   call with Micrometer's Observation API: an observation `gen_ai.client.operation` (a span and
+#   a timer) and a counter `gen_ai.client.token.usage`, and the ChatClient adds
+#   `spring.ai.chat.client`; its OpenAI client (the official openai-java 4.101.0 on OkHttp, built
+#   by Spring AI) adds Micrometer's OkHttp observation for each HTTP request. The content options
+#   are all off by default: spring.ai.chat.observations.log-prompt, .log-completion and
+#   .include-error-logging, spring.ai.chat.client.observations.log-prompt and .log-completion,
+#   spring.ai.tools.observations.include-content. Prompts and completions go to the
+#   application's log. Hence L0 and L1 (all six on).
+#   https://docs.spring.io/spring-ai/reference/observability/index.html
+#   https://docs.spring.io/spring-ai/reference/api/chat/openai-chat.html
+#   https://github.com/spring-projects/spring-ai/releases/tag/v2.1.0
+# - vendor first-class: none. Spring publishes no OpenTelemetry package for Spring AI; its
+#   telemetry is the Micrometer observations above (L0).
+# - OpenTelemetry community: no library instrumentation of Spring AI exists. The
+#   opentelemetry-java-instrumentation repository has a Spring AI module only on main (merged
+#   2026-10-16, instrumentation/spring/spring-ai-1.0), in no release; its openai-java library
+#   instrumentation wraps a client the application builds, and Spring AI builds its own. No L3.
+#   https://github.com/open-telemetry/opentelemetry-java-instrumentation/tree/v2.34.0/instrumentation
+# - Third-party (L4, not measured): Arize's com.arize:openinference-instrumentation-springAI
+#   0.1.10 (2026-10-01; OpenInference attributes, from the Micrometer observations).
+#
+# L3-auto, researched 2026-12-11 (ADR-0019, ADR-0032): the OpenTelemetry Java agent,
+# io.opentelemetry.javaagent:opentelemetry-javaagent 2.34.0 (2026-11-18), the zero-code
+# instrumentation for Java, attached with -javaagent as its documentation shows, configured by
+# OTEL_* variables only. Its 2.34.0 release has no Spring AI module; its openai-java module
+# declares openai-java [1.1.0,3) (Spring AI uses 4.101.0); its OkHttp module sees the request.
+# L3-auto is L0 plus the agent: Spring Boot's pipeline stays, as in an application that adds the
+# agent.
+#   https://opentelemetry.io/docs/zero-code/java/agent/
+#   https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/tag/v2.34.0
+#
+# OBI, researched 2026-12-11 (ADR-0021, ADR-0032): OpenTelemetry eBPF Instrumentation v1.0.0 as a
+# privileged sidecar next to the unchanged L0 image, instrumenting the java executable, its Java
+# agent injection off (see ADR-0032). It recognises OpenAI by the openai-* response headers, which
+# the mock sends. The image is pinned in src/canitrace/runner/images.Dockerfile; packages below
+# must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+
+schema = "canitrace.subject/1"
+id = "spring-ai-java"
+title = "Spring AI on Java"
+family = { id = "spring-ai", title = "Spring AI", kind = "framework" }
+language = "java"
+package = { ecosystem = "maven", name = "org.springframework.ai:spring-ai-starter-model-openai", version = "2.1.0" }
+runtime = { name = "java", image = "java" }
+lock_format = "gradle-lockfile"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+Spring AI with default settings: its Micrometer observations of each chat call, exported by \
+Spring Boot's OpenTelemetry starter over OTLP, every trace sampled (application.properties). \
+Content options are off."""
+packages = []
+config = {}
+lock = "L0/gradle.lockfile"
+start = "java -jar {entrypoint}"
+bootstrap = "application.properties"
+
+[layers.L1]
+description = """\
+Spring AI with every observation content option on (prompts and completions of the chat model \
+and the ChatClient, error logging, tool content), through Spring Boot settings. Its set-up file \
+is L0's."""
+packages = []
+lock = "L1/gradle.lockfile"
+start = "java -jar {entrypoint}"
+bootstrap = "application.properties"
+
+[layers.L1.config]
+SPRING_AI_CHAT_CLIENT_OBSERVATIONS_LOG_COMPLETION = "true"
+SPRING_AI_CHAT_CLIENT_OBSERVATIONS_LOG_PROMPT = "true"
+SPRING_AI_CHAT_OBSERVATIONS_INCLUDE_ERROR_LOGGING = "true"
+SPRING_AI_CHAT_OBSERVATIONS_LOG_COMPLETION = "true"
+SPRING_AI_CHAT_OBSERVATIONS_LOG_PROMPT = "true"
+SPRING_AI_TOOLS_OBSERVATIONS_INCLUDE_CONTENT = "true"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry Java agent exactly as shipped, attached with -javaagent to L0's application, \
+exporting OTLP. Spring Boot's own pipeline stays. The agent's release has no Spring AI module, \
+and its openai-java module declares versions below Spring AI's."""
+packages = [
+  { ecosystem = "maven", name = "io.opentelemetry.javaagent:opentelemetry-javaagent", version = "2.34.0" },
+]
+lock = "L3-auto/gradle.lockfile"
+start = "java -javaagent:opentelemetry-javaagent.jar -jar {entrypoint}"
+bootstrap = "application.properties"
+
+# The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the agent's
+# default protocol, and everything else is the agent's defaults.
+[layers.L3-auto.config]
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+Spring AI as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the java process from outside with eBPF, with HTTP \
+payload extraction on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/gradle.lockfile"
+start = "java -jar {entrypoint}"
+bootstrap = "application.properties"

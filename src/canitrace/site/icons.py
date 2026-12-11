@@ -82,6 +82,10 @@ ICONS = {
         '<polyline points="7 10 12 15 17 10"/>'
         '<line x1="12" x2="12" y1="15" y2="3"/>'
     ),
+    "java": (
+        '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M6 2v2"/>'
+        '<path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>'
+    ),
     "logs": (
         '<path d="M13 12h8"/>'
         '<path d="M13 18h8"/>'
