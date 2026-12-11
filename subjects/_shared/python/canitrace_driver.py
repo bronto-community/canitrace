@@ -1,16 +1,23 @@
-"""What every Python framework driver shares: the application's telemetry pipeline and its exit.
+"""What every Python driver shares: loading the layer's bootstrap, checking the pipeline, the exit.
 
-Copied into each Python subject image that uses it as the module ``canitrace_driver`` (see the
-subject's Dockerfile and ADR-0013). A driver declares its layers and scenarios and hands them to
-`main`, which runs one scenario and exits the way ADR-0013 describes:
+Copied into each Python subject image as the module ``canitrace_driver`` (see the subject's
+Dockerfile and ADR-0013). A driver declares its layers and scenarios and hands them to `main`,
+which runs one scenario and exits the way ADR-0013 describes:
 
 - 0 when the scenario went as scripted, 1 for any other outcome of the scenario,
 - 2 for an unknown scenario or layer,
 - 3 when the layer's telemetry is not set up as declared, or could not be exported or flushed.
 
+The driver sets up no telemetry itself (ADR-0029). The layer's declared setup does: its start
+command (``opentelemetry-instrument`` for a zero-code layer) or its bootstrap file, the plain
+set-up a user adds, which `main` imports before anything else runs, as an application imports
+its telemetry first. A layer's check then finds the pipeline that set-up installed
+(`installed_sdk`) and counts the errors its exporters log as failed exports (`watch_errors`).
+
 stdout gets one JSON line of facts the mock served, never message content.
 """
 
+import importlib
 import json
 import logging
 import os
@@ -20,28 +27,20 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from opentelemetry import metrics, trace
-from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
 try:  # The logs API and SDK left their private modules in OpenTelemetry Python 1.46.
-    from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
-    from opentelemetry.logs import get_logger_provider, set_logger_provider
+    from opentelemetry.logs import get_logger_provider
     from opentelemetry.sdk.logs import LoggerProvider
-    from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
 except ImportError:  # 1.45 and earlier
-    from opentelemetry._logs import get_logger_provider, set_logger_provider
-    from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+    from opentelemetry._logs import get_logger_provider
     from opentelemetry.sdk._logs import LoggerProvider
-    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
-from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-SERVICE_NAME = "canitrace-driver"
 PROMPT = "Say hello."
 FLUSH_MILLIS = 10_000
+BOOTSTRAP_ENV = "CANITRACE_BOOTSTRAP"
+"""The layer's bootstrap module, named by the runner from the layer's declared setup."""
 export_failures: list[str] = []
 
 
@@ -67,48 +66,8 @@ class Telemetry:
     drain: Callable[[], None] = field(default=lambda: None)
 
 
-class _Checked:
-    """Mixed into an exporter: records every export that does not succeed."""
-
-    def export(self, *args: Any, **kwargs: Any) -> Any:
-        result = super().export(*args, **kwargs)  # type: ignore[misc]
-        if getattr(result, "name", "") != "SUCCESS":
-            export_failures.append(f"{type(self).__name__}: {result}")
-        return result
-
-
-class SpanExporter(_Checked, OTLPSpanExporter):
-    pass
-
-
-class MetricExporter(_Checked, OTLPMetricExporter):
-    pass
-
-
-class LogExporter(_Checked, OTLPLogExporter):
-    pass
-
-
-def setup_sdk() -> Telemetry:
-    """The OpenTelemetry SDK with OTLP/HTTP export of traces, metrics and logs, set globally.
-
-    Its endpoint is OTEL_EXPORTER_OTLP_ENDPOINT, from the sandbox wiring.
-    """
-    resource = Resource.create({"service.name": SERVICE_NAME})
-    tracer_provider = TracerProvider(resource=resource)
-    tracer_provider.add_span_processor(BatchSpanProcessor(SpanExporter()))
-    reader = PeriodicExportingMetricReader(MetricExporter())
-    meter_provider = MeterProvider(resource=resource, metric_readers=[reader])
-    logger_provider = LoggerProvider(resource=resource)
-    logger_provider.add_log_record_processor(BatchLogRecordProcessor(LogExporter()))
-    trace.set_tracer_provider(tracer_provider)
-    metrics.set_meter_provider(meter_provider)
-    set_logger_provider(logger_provider)
-    return Telemetry((tracer_provider, meter_provider, logger_provider))
-
-
 def installed_sdk() -> Telemetry:
-    """The global providers someone else installed (opentelemetry-instrument), checked to be SDK.
+    """The global providers the layer's set-up installed, checked to be the SDK's.
 
     Their exporters are not the driver's, so call `watch_errors` to see failed exports.
     """
@@ -122,14 +81,20 @@ def installed_sdk() -> Telemetry:
     return Telemetry(providers)
 
 
+def pipeline(*loggers: str) -> Telemetry:
+    """The SDK the layer's set-up installed, with failed exports watched (and errors these
+    loggers report, for frameworks that drop telemetry with only a log line)."""
+    watch_errors(*loggers)
+    return installed_sdk()
+
+
 def zero_code_bundle() -> Telemetry:
     """L3-auto: the SDK opentelemetry-instrument set up, whatever the bundle instruments.
 
     The bundle's choice of instrumentations is what L3-auto measures (ADR-0019), so the driver
     requires none of them; it checks only that the distro installed SDK providers.
     """
-    watch_errors()
-    return installed_sdk()
+    return pipeline()
 
 
 class _ErrorLog(logging.Handler):
@@ -142,8 +107,8 @@ class _ErrorLog(logging.Handler):
 def watch_errors(*loggers: str) -> None:
     """Count errors these loggers report as failed exports.
 
-    For pipelines whose exporters the driver did not build (zero-code, a vendor SDK), and for
-    frameworks that drop telemetry with only a log line.
+    The driver builds no exporter, so this is how it sees one fail; also for frameworks that
+    drop telemetry with only a log line.
     """
     for name in ("opentelemetry", *loggers):
         logging.getLogger(name).addHandler(_ErrorLog(logging.ERROR))
@@ -165,15 +130,23 @@ def _shutdown(telemetry: Telemetry) -> bool:
     return flushed and not export_failures
 
 
+def load_bootstrap() -> None:
+    """Import the layer's bootstrap module, if it has one, as the application's first import."""
+    name = os.environ.get(BOOTSTRAP_ENV, "")
+    if name:
+        importlib.import_module(name)
+
+
 def main(
     layers: Mapping[str, Callable[[], Telemetry]], scenarios: Mapping[str, Callable[[str], int]]
 ) -> int:
-    """Set up the baked-in layer, run the scenario the runner asked for, flush, exit."""
+    """Load the layer's set-up and check it, run the scenario the runner asked for, flush, exit."""
     layer = os.environ.get("CANITRACE_LAYER", "")
     scenario = os.environ.get("CANITRACE_SCENARIO", "")
     if layer not in layers or scenario not in scenarios:
         print(f"unknown layer {layer!r} or scenario {scenario!r}", file=sys.stderr)
         return 2
+    load_bootstrap()
     try:
         telemetry = layers[layer]()
     except SetupError as error:

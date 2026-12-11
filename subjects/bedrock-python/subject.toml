@@ -85,12 +85,14 @@ reason = "Bedrock's Converse response does not name the model that answered, so 
 
 [layers.L0]
 description = """\
-boto3 with default settings. It has no telemetry of its own. The driver sets up the \
+boto3 with default settings. It has no telemetry of its own. Its set-up file starts the \
 OpenTelemetry SDK with OTLP export, as an application would, so anything boto3 emitted through \
 the OpenTelemetry API would be captured."""
 packages = []
 config = {}
 lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
 
 [layers.L3]
 description = """\
@@ -102,6 +104,7 @@ packages = [
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-bedrock", version = "1.3b0" },
 ]
 lock = "L3/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
 
 # The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
 # one the driver gives in L0. Content capture is set to its default, to make it explicit.
@@ -133,6 +136,7 @@ packages = [
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
 ]
 lock = "L3-auto/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
 
 # The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
 # OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
@@ -150,3 +154,5 @@ packages = [
 ]
 config = {}
 lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"

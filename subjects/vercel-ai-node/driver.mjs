@@ -8,30 +8,32 @@
 // off the AI SDK's two default retries, so a 429 stays one request. The sandbox wiring comes
 // from the environment: OPENAI_BASE_URL and OPENAI_API_KEY (the mock, read by @ai-sdk/openai),
 // OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL
-// (what to do) and CANITRACE_LAYER (baked into the image). The pipeline, the exit codes and the
-// flush at exit are shared with the other Node.js drivers (./canitrace-driver.mjs, from
+// (what to do) and CANITRACE_LAYER (baked into the image). The pipeline check, the exit codes and
+// the flush at exit are shared with the other Node.js drivers (./canitrace-driver.mjs, from
 // subjects/_shared/node).
 //
-// The AI SDK is imported only once the layer's telemetry is set up, as an application loads its
-// telemetry first (`node --import`), so an instrumentation can hook the import.
+// Each layer's set-up is declared in subject.toml (ADR-0029): its start command preloads it before
+// the driver runs, as an application loads its telemetry first (`node --import`). The driver only
+// checks it took effect, and imports the AI SDK only then, so an instrumentation can hook the
+// import.
 //
-// - L0 sets up the OpenTelemetry SDK, as an application would, and nothing else. The AI SDK's
-//   telemetry goes only to integrations registered with it, and none is: the driver checks
-//   that none is.
+// - L0 preloads the application's telemetry set-up (subjects/_shared/node/telemetry.mjs): the
+//   OpenTelemetry SDK with OTLP export, and nothing else. The AI SDK's telemetry goes only to
+//   integrations registered with it, and none is: the driver checks that none is.
 // - L2 is L0 plus the AI SDK's own OpenTelemetry integration, @ai-sdk/otel, registered as its
 //   README and the AI SDK's telemetry documentation show, `registerTelemetry(new
-//   OpenTelemetry())`, default settings. It uses the global tracer and meter providers L0's
-//   set-up installs. The driver checks that it is the one registered integration.
-// - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), preloaded by
-//   launch.sh with `node --import` and OpenTelemetry's ESM loader hook. The driver checks only
-//   the SDK: which instrumentations the bundle brings is what is measured.
+//   OpenTelemetry())`, default settings (L2/telemetry.mjs). It uses the global tracer and meter
+//   providers the SDK installs. The driver checks that it is the one registered integration.
+// - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), preloaded with
+//   `node --import` and OpenTelemetry's ESM loader hook. The driver checks only the SDK: which
+//   instrumentations the bundle brings is what is measured.
 
 import {
   PROMPT,
   SetupError,
+  pipeline,
   report,
   run,
-  setupSdk,
   zeroCodeBundle,
 } from "./canitrace-driver.mjs";
 
@@ -51,7 +53,7 @@ function integrations() {
 
 /** L0: the application's SDK; no telemetry integration registered with the AI SDK. */
 async function native() {
-  const telemetry = setupSdk();
+  const telemetry = pipeline();
   await aiSdk();
   if (integrations().length !== 0) {
     throw new SetupError("a telemetry integration is registered with the AI SDK");
@@ -61,10 +63,9 @@ async function native() {
 
 /** L2: L0 plus the AI SDK's OpenTelemetry integration, registered with default settings. */
 async function vendor() {
-  const telemetry = setupSdk();
+  const telemetry = pipeline();
   const { OpenTelemetry } = await import("@ai-sdk/otel");
-  const { registerTelemetry } = await aiSdk();
-  registerTelemetry(new OpenTelemetry());
+  await aiSdk();
   const registered = integrations();
   if (registered.length !== 1 || !(registered[0] instanceof OpenTelemetry)) {
     throw new SetupError("@ai-sdk/otel's OpenTelemetry is not the registered integration");

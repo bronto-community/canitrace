@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json
 from canitrace.results import (
     INDEX_FILE,
@@ -58,6 +59,19 @@ def test_committed_results_name_their_inputs() -> None:
         assert entry.result["inputs"]["semconv"] == "1.41.0"
         assert len(entry.manifests) == len(entry.result["inputs"]["evidence"]) >= 2
         assert all(not m["harness"]["dirty"] for m in entry.manifests)
+
+
+def test_committed_results_measured_the_declared_setup() -> None:
+    """ADR-0029: every result was measured with its layer's start command and bootstrap file as
+    the catalogue declares them now. Changing either without measuring again fails here."""
+    for entry in load_results(RESULTS):
+        layer = load_subject(entry.result["subject"]["id"]).layer(entry.result["layer"])
+        declared = {"start": layer.start, "files": [f.document() for f in layer.files]}
+        for manifest in entry.manifests:
+            measured = manifest["layer"]
+            where = f"{entry.directory}: measure again"
+            assert measured.get("start") == declared["start"], where
+            assert measured.get("files", []) == declared["files"], where
 
 
 def _entry_dir(root: Path) -> Path:

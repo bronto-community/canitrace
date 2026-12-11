@@ -1,6 +1,7 @@
 """Layer OBI in the runner: the sidecar's plan, its policy exception, the gate and the run order
 (ADR-0021). The real thing runs in tests/sandbox/test_measure_obi.py."""
 
+import fnmatch
 import json
 import os
 import shutil
@@ -18,7 +19,7 @@ import canitrace
 from canitrace.documents import DocumentError, validate
 from canitrace.mock.openai_chat import script_sha256
 from canitrace.rubric import load_scenario
-from canitrace.runner import evidence, execute, obi, policy
+from canitrace.runner import evidence, execute, launcher, obi, policy
 from canitrace.runner.evidence import Harness
 from canitrace.runner.execute import Execution, Result, RunnerError
 from canitrace.runner.plan import ObiInputs, Plan, PlanError, make_plan, obi_config, pinned_images
@@ -33,7 +34,8 @@ from tests.runner_helpers import (
     times_out,
 )
 
-COMMAND = ("/bin/sh", "/opt/subject/launch.sh")
+COMMAND = ("/bin/sh", "/opt/subject/start.sh")
+"""An image's own command, run behind the gate when a spec declares no start."""
 OBI_IMAGE = pinned_images()["obi"].reference
 ROLES = ("mock", "collector", "subject", "obi")
 
@@ -73,6 +75,20 @@ def test_the_subject_runs_its_own_command_behind_the_gate(plan: Plan) -> None:
     assert "--entrypoint=python" in subject
     image = subject.index(IMAGE_ID)
     assert subject[image + 1 :] == ["-I", "-B", "-c", obi.GATE, *COMMAND]
+
+
+def test_the_declared_start_runs_behind_the_gate(tmp_path: Path) -> None:
+    """ADR-0029: the gate wraps the layer's declared start, not the image's command."""
+    spec = make_spec(layer_id="OBI", layer_config={}, layer_start="python {entrypoint}")
+    subject = argv_of(make_plan(spec, make_inputs(tmp_path, obi=obi_inputs(tmp_path))), "subject")
+    image = subject.index(IMAGE_ID)
+    assert subject[image + 1 :] == [
+        "-I",
+        "-B",
+        "-c",
+        obi.GATE,
+        *launcher.command("python", "python {entrypoint}"),
+    ]
 
 
 def test_obi_gets_exactly_its_privileges(plan: Plan) -> None:
@@ -181,6 +197,7 @@ def test_obi_config() -> None:
     assert config["discovery"]["instrument"] == [{"exe_path": "*python*"}]
     assert config["discovery"]["exclude_otel_instrumented_services"] is False
     assert config["discovery"]["min_process_age"] == "0s"
+    assert config["discovery"]["exclude_instrument"] == [{"cmd_args": f"*{obi.GATE_MARK}*"}]
     assert config["ebpf"]["buffer_sizes"]["http"] > 0
     genai = config["ebpf"]["payload_extraction"]["http"]["genai"]
     assert genai == {
@@ -195,6 +212,32 @@ def test_obi_config() -> None:
     assert "genai" in config["otel_traces_export"]["instrumentations"]
     with pytest.raises(ValueError, match="runtime 'ruby'"):
         obi.config(runtime="ruby", collector="http://collector:4318")
+
+
+def test_a_deployment_config_has_no_harness_keys_or_wiring() -> None:
+    """What a recipe shows (ADR-0029): OBI's instrumentation settings as measured, without the
+    harness's timing and log level and without the sandbox's endpoints."""
+    measured = obi_config(make_spec(layer_id="OBI"))
+    assert obi.deployment_config(measured) == {
+        "discovery": {
+            "instrument": [{"exe_path": "*python*"}],
+            "exclude_otel_instrumented_services": False,
+        },
+        "ebpf": measured["ebpf"],
+        "otel_traces_export": {"protocol": "http/protobuf", "instrumentations": ["http", "genai"]},
+        "otel_metrics_export": {"protocol": "http/protobuf"},
+    }
+    assert measured["log_level"] == "INFO"  # untouched
+
+
+def test_obi_leaves_out_the_gate_and_instruments_the_waiting_process() -> None:
+    """READY_LOG covers only the first process OBI instruments, so the gate's own process must not
+    be instrumented: its command line has GATE_MARK (OBI's cmd_args glob), the waiting program's
+    does not."""
+    for gate, waiting in ((obi.GATE, obi.WAITER), (obi.NODE_GATE, obi.NODE_GATE.split("`")[1])):
+        assert fnmatch.fnmatchcase(gate, f"*{obi.GATE_MARK}*")
+        assert not fnmatch.fnmatchcase(waiting, f"*{obi.GATE_MARK}*")
+        assert waiting in gate or repr(waiting) in gate  # the program the gate runs
 
 
 def test_obi_config_for_node_differs_only_in_the_executable() -> None:
@@ -446,6 +489,7 @@ def test_full_run_records_the_sidecar(tmp_path: Path) -> None:
     assert sidecar["name"] == "obi"
     assert sidecar["image"] == OBI_IMAGE
     assert sidecar["config"] == obi_config(spec)
+    assert sidecar["capabilities"] == list(obi.CAPABILITIES)
     paths = {a["path"]: a for a in outcome.index["artifacts"]}
     assert paths[evidence.SIDECAR_LOG_FILE]["kind"] == "sidecar-log"
     assert (outcome.run_dir / evidence.SIDECAR_LOG_FILE).read_bytes() == obi_log

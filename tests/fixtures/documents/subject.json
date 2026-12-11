@@ -13,13 +13,16 @@
       "description": "The SDK with default settings.",
       "packages": [],
       "config": {},
-      "lock": "L0/requirements.txt"
+      "lock": "L0/requirements.txt",
+      "start": "python {entrypoint}",
+      "bootstrap": "L0/telemetry.py"
     },
     "L3": {
       "description": "L0 plus an OpenTelemetry instrumentation.",
       "packages": [{ "ecosystem": "pypi", "name": "example-instrumentation", "version": "0.1b0" }],
       "config": { "EXAMPLE_CAPTURE_CONTENT": false },
-      "lock": "L3/requirements.txt"
+      "lock": "L3/requirements.txt",
+      "start": "opentelemetry-instrument python {entrypoint}"
     }
   },
   "not_applicable": [{ "check": "usage.cache_read_input_tokens", "reason": "No prompt cache." }]

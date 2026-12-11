@@ -107,12 +107,14 @@ reason = "Bedrock's Converse response does not name the model that answered, so 
 
 [layers.L0]
 description = """\
-The AWS SDK for JavaScript with default settings. It has no telemetry of its own. The driver \
-starts the OpenTelemetry SDK for Node.js with OTLP export, as an application would, so anything \
-the AWS SDK emitted through the OpenTelemetry API would be captured."""
+The AWS SDK for JavaScript with default settings. It has no telemetry of its own. Its set-up \
+file starts the OpenTelemetry SDK for Node.js with OTLP export, as an application would, so \
+anything the AWS SDK emitted through the OpenTelemetry API would be captured."""
 packages = []
 config = {}
 lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"
 
 [layers.L3]
 description = """\
@@ -124,6 +126,8 @@ packages = [
 ]
 config = {}
 lock = "L3/package-lock.json"
+start = "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./telemetry.mjs {entrypoint}"
+bootstrap = "L3/telemetry.mjs"
 
 [layers.L3-auto]
 description = """\
@@ -135,6 +139,7 @@ packages = [
   { ecosystem = "npm", name = "@opentelemetry/auto-instrumentations-node", version = "0.84.1" },
 ]
 lock = "L3-auto/package-lock.json"
+start = "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import=@opentelemetry/auto-instrumentations-node/register {entrypoint}"
 
 # The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the
 # bundle's default protocol, and everything else is the bundle's defaults.
@@ -151,3 +156,5 @@ packages = [
 ]
 config = {}
 lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"

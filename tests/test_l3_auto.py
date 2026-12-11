@@ -67,11 +67,10 @@ def test_configuration_is_only_the_otlp_wiring(subject_id: str) -> None:
 
 
 @pytest.mark.parametrize("subject_id", PYTHON_SUBJECTS)
-def test_launched_under_opentelemetry_instrument(subject_id: str) -> None:
-    launch = (load_subject(subject_id).directory / "launch.sh").read_text("utf-8")
-    cases = [line for line in launch.splitlines() if line.strip().endswith("driver.py ;;")]
-    zero_code = next(line for line in cases if "exec opentelemetry-instrument " in line)
-    assert re.search(rf"(^|\s|\|)\s*{re.escape(LAYER)}\)", zero_code)
+def test_started_under_opentelemetry_instrument(subject_id: str) -> None:
+    layer = load_subject(subject_id).layers[LAYER]
+    assert layer.start == "opentelemetry-instrument python {entrypoint}"
+    assert layer.bootstrap is None
 
 
 def _docker_on_path(name: str) -> str:

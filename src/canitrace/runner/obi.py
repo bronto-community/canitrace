@@ -9,7 +9,7 @@ subject is started behind and the signal that OBI is ready. ``runner.plan`` buil
 Everything here was checked against the OBI v1.0.0 sources (tag v1.0.0, commit d23be0d6).
 """
 
-from typing import Any
+from typing import Any, cast
 
 LAYER = "OBI"
 IMAGE_KEY = "obi"
@@ -28,10 +28,14 @@ USER = "0:0"
 """OBI runs as root: as any other user the added capabilities are not effective."""
 
 READY_LOG = 'msg="Launching p.Tracer" component=generic.Tracer'
-"""OBI's log line once its generic tracer has its probes attached, the subject's PID in its
-filter and reads events (pkg/internal/ebpf/generictracer/generictracer.go). OBI's health endpoint
-only reports that OBI runs, and its instrumented-processes metric is counted before the tracer
-reads events, so neither says that a call made now would be seen."""
+"""OBI's log line once its generic tracer has its probes attached, the PIDs of the first process
+it instrumented in its filter, and reads events (pkg/internal/ebpf/generictracer/generictracer.go:
+``Run`` loads the filter the attacher filled before it handed the tracer over,
+pkg/appolly/discover/attacher.go). A process found later is added to the running tracer
+concurrently, after this line; hence the gate's own process is left out of discovery
+(GATE_MARK), so that the first and only process OBI instruments is the one that becomes the
+driver. OBI's health endpoint only reports that OBI runs, and its instrumented-processes metric
+is counted before the tracer reads events, so neither says that a call made now would be seen."""
 READY_SECONDS = 90
 LINGER_SECONDS = 10
 """How long OBI keeps running after the driver exited. OBI exports GenAI metrics 3 to 6 seconds
@@ -44,7 +48,28 @@ EXECUTABLES = {"node": "*node*", "python": "*python*"}
 GATE_EXIT = "/tmp/canitrace-driver-exit"  # noqa: S108 (the subject's private tmpfs)
 GO_SIGNAL = "SIGUSR1"
 RELEASE_SIGNAL = "SIGUSR2"
+GATE_MARK = "canitrace-obi-gate"
+"""A word in each gate's own program and in none of the programs it runs. OBI's discovery leaves
+out every process whose command line has it (``exclude_instrument``, ``cmd_args``), so the gate
+itself is never instrumented and the waiting process, which becomes the driver, is the only
+process OBI instruments: READY_LOG then covers it. Were the gate instrumented too, OBI would add
+the waiting process to the running tracer after READY_LOG, racing the go signal and the exec, and
+sometimes miss it, and with it the call."""
+WAITER = """\
+import os, signal, sys
+r = int(sys.argv[1])
+if os.read(r, 1) != b"g":
+    os._exit(125)
+os.close(r)
+for ignored in (signal.SIGPIPE, signal.SIGXFSZ):
+    signal.signal(ignored, signal.SIG_DFL)
+signal.pthread_sigmask(signal.SIG_SETMASK, set())
+os.execvp(sys.argv[2], sys.argv[2:])
+"""
+"""The process GATE holds the image's command in: it waits for the go on the pipe whose read end
+is its first argument, then restores the signal state and execs the command (same PID)."""
 GATE = f"""\
+# {GATE_MARK}
 import os, signal, sys
 blocked = {{signal.{GO_SIGNAL}, signal.{RELEASE_SIGNAL}}}
 signal.pthread_sigmask(signal.SIG_BLOCK, blocked)
@@ -53,13 +78,9 @@ r, w = os.pipe()
 child = os.fork()
 if child == 0:
     os.close(w)
-    if os.read(r, 1) != b"g":
-        os._exit(125)
-    os.close(r)
-    for ignored in (signal.SIGPIPE, signal.SIGXFSZ):
-        signal.signal(ignored, signal.SIG_DFL)
-    signal.pthread_sigmask(signal.SIG_SETMASK, set())
-    os.execvp(sys.argv[1], sys.argv[1:])
+    os.set_inheritable(r, True)
+    waiter = [sys.executable, "-I", "-B", "-c", {WAITER!r}, str(r)]
+    os.execv(sys.executable, [*waiter, *sys.argv[1:]])
 os.close(r)
 signal.sigwait({{signal.{GO_SIGNAL}}})
 os.write(w, b"g")
@@ -75,8 +96,10 @@ sys.exit(code)
 """The subject's command under OBI, given by the runner, run by the image's Python with the
 image's own entrypoint and command as arguments.
 
-A forked child waits on a pipe and then execs the image's command (same PID, so OBI's
-instrumentation of the waiting process carries over). The parent passes the go on when the
+A forked child replaces itself with WAITER, a Python program of its own (so its command line
+lacks GATE_MARK and OBI instruments it, not the gate), which waits on a pipe and then execs the
+image's command (same PID, so OBI's instrumentation of the waiting process carries over). The
+parent passes the go on when the
 runner sends GO_SIGNAL, which docker-init forwards; after the child exits it writes the exit code
 to the FIFO GATE_EXIT, which the runner reads, and waits for RELEASE_SIGNAL before it exits with
 the same code. The PID namespace OBI joins dies with the subject's init, killing OBI before it
@@ -84,6 +107,7 @@ can flush, so the subject must outlive the driver until OBI is stopped. No polli
 the FIFO in the subject's own tmpfs, nothing in the image changes."""
 
 NODE_GATE = f"""\
+// {GATE_MARK}
 const {{ execFileSync, spawn }} = require("node:child_process");
 const {{ writeFileSync }} = require("node:fs");
 const {{ constants }} = require("node:os");
@@ -120,10 +144,11 @@ waiting.on("exit", (status, signal) => {{
 """The gate of a Node.js subject, the same protocol as GATE in the image's ``node``.
 
 Node.js cannot fork, so the parent spawns a second ``node`` that waits (OBI's one poll finds
-both) and reports over IPC that its handler is in place. The parent forwards GO_SIGNAL to it,
-and the waiting process replaces itself (``process.execve``, same PID) with the image's command
-through ``env --default-signal=PIPE,XFSZ``, which resets the two signals Node.js ignores to their
-defaults, as GATE does, and leaves the IPC channel out of the environment (its socket is closed
+it, and leaves out the parent by GATE_MARK, which the waiting program lacks) and reports over IPC
+that its handler is in place. The parent forwards GO_SIGNAL to it, and the waiting process
+replaces itself (``process.execve``, same PID) with the image's command through ``env
+--default-signal=PIPE,XFSZ``, which resets the two signals Node.js ignores to their defaults, as
+GATE does, and leaves the IPC channel out of the environment (its socket is closed
 on disconnect). The parent writes the exit code to the FIFO (``mkfifo`` from coreutils) and
 exits with it on RELEASE_SIGNAL; a timer keeps it alive until then, as Node.js would otherwise
 exit with nothing left to do."""
@@ -141,6 +166,40 @@ def gate_command(runtime: str, image_command: tuple[str, ...]) -> tuple[str, ...
     return (*GATES[runtime], *image_command)
 
 
+HARNESS_KEYS = (
+    "discovery.exclude_instrument",
+    "discovery.min_process_age",
+    "discovery.poll_interval",
+    "log_level",
+    "otel_metrics_export.interval",
+    "otel_traces_export.batch_timeout",
+)
+"""Keys of `config` that serve the harness, not the instrumentation a deployment would run: the
+one poll that finds the subject behind the gate, leaving the gate itself out, short export
+intervals so nothing waits for shutdown, and the log level the runner reads OBI's readiness
+from (ADR-0029)."""
+WIRING_KEYS = ("otel_metrics_export.endpoint", "otel_traces_export.endpoint")
+"""Keys of `config` that point OBI at the sandbox's collector; a deployment supplies its own."""
+
+
+def deployment_config(measured: dict[str, Any]) -> dict[str, Any]:
+    """A measured configuration without the harness's keys and the wiring: what a deployment
+    would give OBI to instrument as measured (ADR-0029)."""
+    dropped = set(HARNESS_KEYS) | set(WIRING_KEYS)
+
+    def strip(value: dict[str, Any], prefix: str) -> dict[str, Any]:
+        kept: dict[str, Any] = {}
+        for key, item in value.items():
+            path = f"{prefix}{key}"
+            if path in dropped:
+                continue
+            nested = cast(dict[str, Any], item) if isinstance(item, dict) else None
+            kept[key] = item if nested is None else strip(nested, f"{path}.")
+        return kept
+
+    return strip(measured, "")
+
+
 def config(*, runtime: str, collector: str) -> dict[str, Any]:
     """OBI's configuration for one run (YAML; JSON is valid YAML). Every key is from v1.0.0.
 
@@ -148,7 +207,9 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
       OTLP themselves by default (``exclude_otel_instrumented_services``), and every driver sets
       up the OpenTelemetry SDK, so that is off. One poll when OBI starts, which finds the subject
       waiting behind the gate (``min_process_age`` 0), and none until OBI is stopped: OBI deletes
-      a process's metrics when a poll sees it gone, before they are exported.
+      a process's metrics when a poll sees it gone, before they are exported. The gate's own
+      process is left out (GATE_MARK), so the waiting process is the only one instrumented and
+      in the tracer's filter when READY_LOG is logged.
     - GenAI: OBI reads request and response bodies only with an HTTP buffer size (default 0) and
       only for the providers turned on. It recognises OpenAI by its ``openai-*`` response
       headers and Anthropic by its ``anthropic-ratelimit-*`` headers, which the mock sends as the
@@ -168,6 +229,7 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
         "discovery": {
             "instrument": [{"exe_path": EXECUTABLES[runtime]}],
             "exclude_otel_instrumented_services": False,
+            "exclude_instrument": [{"cmd_args": f"*{GATE_MARK}*"}],
             "poll_interval": "10m",
             "min_process_age": "0s",
         },

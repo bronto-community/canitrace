@@ -1,13 +1,14 @@
 import hashlib
 import tomllib
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from canitrace.documents import DocumentError, digest, load_schema, validate
 from canitrace.runner import evidence
 from canitrace.runner.evidence import Entry, Harness, SubjectImage
-from canitrace.runner.plan import Package
+from canitrace.runner.plan import Package, SetupFile
 from tests.runner_helpers import IMAGE_ID, make_spec
 
 ROOT = Path(__file__).parent.parent
@@ -40,6 +41,21 @@ def test_manifest_is_valid_and_carries_the_image_digest() -> None:
         "packages": [],
         "config": {"EXAMPLE_FLAG": True, "OTEL_SERVICE_NAME": "example"},
     }
+
+
+def test_manifest_records_the_declared_setup() -> None:
+    """ADR-0029: the start command as declared and the bootstrap file by path and digest."""
+    bootstrap = SetupFile("subjects/_shared/python/telemetry.py", "d" * 64)
+    doc = manifest(layer_start="python {entrypoint}", layer_files=(bootstrap,))
+    assert doc["layer"] == {
+        "id": "L0",
+        "packages": [],
+        "config": {"EXAMPLE_FLAG": True, "OTEL_SERVICE_NAME": "example"},
+        "start": "python {entrypoint}",
+        "files": [{"path": "subjects/_shared/python/telemetry.py", "sha256": "d" * 64}],
+    }
+    zero_code = manifest(layer_start="opentelemetry-instrument python {entrypoint}")
+    assert "files" not in cast(dict[str, object], zero_code["layer"])
 
 
 def test_manifest_rules_apply() -> None:

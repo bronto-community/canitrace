@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import shutil
@@ -29,8 +30,14 @@ from canitrace.rubric import (
     unreported_keys,
 )
 from canitrace.runner import obi
-from canitrace.runner.plan import Package, pinned_images
-from tests.catalogue_helpers import BASE_PINS, L3_PINS, subject_document, write_subject
+from canitrace.runner.plan import Package, SetupFile, pinned_images
+from tests.catalogue_helpers import (
+    BASE_PINS,
+    BOOTSTRAP_TEXT,
+    L3_PINS,
+    subject_document,
+    write_subject,
+)
 
 Doc = dict[str, Any]
 
@@ -46,6 +53,7 @@ def test_catalogue_lists_its_subjects() -> None:
         "bedrock-python",
         "gemini-python",
         "langchain-python",
+        "openai-node",
         "openai-python",
         "pydantic-ai-python",
         "vercel-ai-node",
@@ -507,6 +515,7 @@ def _write_node_subject(
             "packages": [],
             "config": {},
             "lock": "L0/package-lock.json",
+            "start": "node {entrypoint}",
         }
     }
     write_subject(root, document, locks={})
@@ -562,6 +571,7 @@ def test_every_subject_offers_obi_on_its_l0(subject_id: str) -> None:
     base = subject.layers["L0"]
     assert layer.packages == (obi_package(),)
     assert (layer.lock, dict(layer.config)) == (base.lock, dict(base.config))
+    assert (layer.start, layer.bootstrap, layer.files) == (base.start, base.bootstrap, base.files)
     assert layer.image_layer == "L0"
     others = [layer for layer in subject.layers.values() if layer.id != "OBI"]
     assert all(other.image_layer == other.id for other in others)
@@ -579,6 +589,8 @@ def _with_obi(**changes: object) -> Doc:
         "packages": [obi_package().document()],
         "config": {},
         "lock": "L0/requirements.txt",
+        "start": "python {entrypoint}",
+        "bootstrap": "L0/telemetry.py",
     }
     layer.update(changes)
     document = subject_document()
@@ -603,6 +615,8 @@ def test_a_subject_with_obi_loads(tmp_path: Path) -> None:
         ),
         ({"lock": "L3/requirements.txt"}, "its lock must be L0's"),
         ({"config": {"EXAMPLE_CAPTURE_CONTENT": True}}, "its config must be L0's"),
+        ({"start": "opentelemetry-instrument python {entrypoint}"}, "start and bootstrap must"),
+        ({"bootstrap": "L3/telemetry.py"}, "start and bootstrap must be L0's"),
     ],
 )
 def test_obi_must_be_l0_plus_the_pinned_image(
@@ -622,3 +636,102 @@ def test_obi_needs_a_runtime_it_can_instrument(
 ) -> None:
     monkeypatch.setattr(obi, "EXECUTABLES", {"node": "*node*"})
     _expect(tmp_path, "OBI is not set up for runtime 'python'", document=_with_obi())
+
+
+# --- setup as data (ADR-0029) ---------------------------------------------------------------
+
+
+def _with_l0(**changes: object) -> Doc:
+    document = subject_document()
+    document["layers"]["L0"].update(changes)
+    return document
+
+
+def test_a_layer_declares_its_start_and_bootstrap(tmp_path: Path) -> None:
+    write_subject(tmp_path)
+    subject = load_subject("example-sdk", tmp_path)
+    l0, l3 = subject.layer("L0"), subject.layer("L3")
+    bootstrap = (tmp_path / "example-sdk" / "L0" / "telemetry.py").resolve()
+    assert (l0.start, l0.bootstrap) == ("python {entrypoint}", bootstrap)
+    digest = hashlib.sha256(BOOTSTRAP_TEXT.encode()).hexdigest()
+    assert l0.files == (SetupFile("subjects/example-sdk/L0/telemetry.py", digest),)
+    assert (l3.start, l3.bootstrap, l3.files) == (
+        "opentelemetry-instrument python {entrypoint}",
+        None,
+        (),
+    )
+
+
+def test_a_bootstrap_may_be_shared_by_the_runtimes_subjects(tmp_path: Path) -> None:
+    shared = tmp_path / "_shared" / "python"
+    shared.mkdir(parents=True)
+    (shared / "telemetry.py").write_text(BOOTSTRAP_TEXT, "utf-8")
+    write_subject(tmp_path, _with_l0(bootstrap="../_shared/python/telemetry.py"))
+    layer = load_subject("example-sdk", tmp_path).layer("L0")
+    assert [f.path for f in layer.files] == ["subjects/_shared/python/telemetry.py"]
+
+
+def test_every_layer_declares_its_start(tmp_path: Path) -> None:
+    document = subject_document()
+    del document["layers"]["L3"]["start"]
+    _expect(tmp_path, "'start' is a required property", document=document)
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"bootstrap": "../_shared/node/telemetry.py"}, "outside the subject directory"),
+        ({"start": "python ./telemetry.py {entrypoint}"}, "python imports its bootstrap"),
+        ({"start": "python3 {entrypoint}"}, "must run python once"),
+        ({"start": "python {entrypoint} --verbose"}, "does not match"),
+    ],
+)
+def test_a_setup_that_cannot_run_as_declared_is_refused(
+    tmp_path: Path, changes: dict[str, object], problem: str
+) -> None:
+    _expect(tmp_path, problem, document=_with_l0(**changes))
+
+
+START = '"start" = "node {entrypoint}"'
+
+
+def _declare_node_bootstrap(root: Path, start: str) -> None:
+    toml = root / "example-sdk" / "subject.toml"
+    (root / "example-sdk" / "L0" / "telemetry.mjs").write_text("export {};\n", "utf-8")
+    declared = f'"start" = "{start}", "bootstrap" = "L0/telemetry.mjs"'
+    toml.write_text(toml.read_text("utf-8").replace(START, declared), "utf-8")
+
+
+def test_a_node_start_must_preload_its_bootstrap(tmp_path: Path) -> None:
+    _write_node_subject(tmp_path)
+    _declare_node_bootstrap(tmp_path, "node {entrypoint}")
+    with pytest.raises(CatalogueError, match="must load the bootstrap file and nothing else"):
+        load_subject("example-sdk", tmp_path)
+
+
+def test_a_node_bootstrap_is_preloaded(tmp_path: Path) -> None:
+    _write_node_subject(tmp_path)
+    _declare_node_bootstrap(tmp_path, "node --import ./telemetry.mjs {entrypoint}")
+    layer = load_subject("example-sdk", tmp_path).layer("L0")
+    assert [f.path for f in layer.files] == ["subjects/example-sdk/L0/telemetry.mjs"]
+
+
+def test_a_bootstrap_file_must_exist(tmp_path: Path) -> None:
+    write_subject(tmp_path)
+    (tmp_path / "example-sdk" / "L0" / "telemetry.py").unlink()
+    with pytest.raises(CatalogueError, match=r"L0: no bootstrap file L0/telemetry\.py"):
+        load_subject("example-sdk", tmp_path)
+
+
+@pytest.mark.parametrize("subject_id", subject_ids())
+def test_every_layer_starts_as_its_kind_does(subject_id: str) -> None:
+    """Zero-code layers start under their launcher with no bootstrap; every other in-process
+    layer loads a bootstrap file that sets up the application's OpenTelemetry SDK."""
+    subject = load_subject(subject_id)
+    for layer in subject.layers.values():
+        zero_code = layer.id in ("L3-auto",) or (
+            subject.runtime_name == "python" and layer.id == "L3"
+        )
+        assert (layer.bootstrap is None) == zero_code, layer.id
+        if subject.runtime_name == "python" and zero_code:
+            assert layer.start == "opentelemetry-instrument python {entrypoint}"

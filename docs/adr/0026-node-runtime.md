@@ -1,7 +1,7 @@
 # ADR-0026: Node.js as a subject runtime, and anthropic-node
 
 - Status: accepted
-- Date: 2026-12-09, amended 2026-12-10 (bedrock-node)
+- Date: 2026-12-09, amended 2026-12-10 (bedrock-node, openai-node)
 - Amends: ADR-0012 (Images), ADR-0013 (The catalogue, Locks), ADR-0017 (image pins),
   ADR-0019 (Python: bootstrap, locked), ADR-0021 (OBI's configuration, the gate)
 
@@ -249,7 +249,8 @@ dated 2026-12-10, sources in `subjects/bedrock-node/subject.toml`.
 
 ### Layers of bedrock-node
 
-- **L0**: the SDK as is, `NodeSDK` started by the driver. It has no telemetry: it does not depend
+- **L0**: the SDK as is, `NodeSDK` started by the shared bootstrap
+  (`subjects/_shared/node/telemetry.mjs`, ADR-0029). It has no telemetry: it does not depend
   on `@opentelemetry/api`, and its only diagnostic output is a `logger` passed in code.
 - **No L1**: no telemetry option, as for boto3.
 - **No L2**: AWS Distro for OpenTelemetry JavaScript
@@ -306,3 +307,60 @@ scenario with the same outcomes; capability and conformance passes out of the sc
   for an ES module application, as for anthropic-node, so L3-auto keeps it. Against the real API
   the default HTTP/2 handler would bypass the HTTP instrumentation, so neither HTTP span would
   exist there (above).
+
+## Amendment, 2026-12-10: openai-node
+
+The third Node.js SDK subject is `openai-node`: the official OpenAI SDK for TypeScript and
+JavaScript, `openai` 7.72.0 (2026-12-09), against the OpenAI Chat Completions mock of
+openai-python (ADR-0011), unchanged, with openai-python's call: one non-streamed
+`chat.completions.create` with `maxRetries: 0` and a 30 second timeout, `RateLimitError`
+expected for chat.error, the same facts printed. The subject declares no `api`, so it is
+`openai.chat_completions`. Research dated 2026-12-10, sources in
+`subjects/openai-node/subject.toml`.
+
+### Layers of openai-node
+
+- **L0**: the SDK as is, `NodeSDK` started by the shared bootstrap
+  (`subjects/_shared/node/telemetry.mjs`, ADR-0029). It has no telemetry: it has no
+  dependencies (its peer dependencies are optional), imports nothing from OpenTelemetry and
+  injects no trace context.
+- **L1**: `OPENAI_LOG=debug`, openai-python's L1: the client logs every request and response to
+  the console (stdout), credentials redacted. The driver checks the client's `logLevel`.
+- **No L2**: OpenAI publishes no OpenTelemetry package for the SDK.
+- **L3**: `@opentelemetry/instrumentation-openai` 0.24.1 (2026-12-03), registered with `NodeSDK`
+  as its README shows in the layer's bootstrap (`L3/telemetry.mjs`), with the ESM loader hook,
+  as anthropic-node's L3. Its release, and its
+  source on main on 2026-12-10, patch `openai` `>=4.19.0 <7`; `openai` 7.0.0 was released on
+  2026-07-27. It is maintained (a release a month), so it is measured as released and declines
+  the SDK, ADR-0023's case handled as for anthropic-node (ADR-0029): the driver goes ahead
+  unpatched only when `chat.completions.create` is not wrapped and the installed version is
+  outside every range a disabled instance of the instrumentation declares, and says so on
+  stderr; a docker test requires that
+  line in every L3 run. When a release covers `openai` 7, the exception is no longer taken and
+  L3 is measured again.
+- **L3-auto**: `@opentelemetry/auto-instrumentations-node` 0.84.1, started as for
+  anthropic-node, `OTEL_SERVICE_NAME` only. Its `openai` instrumentation is the same 0.24.1 and
+  declines the SDK the same way, silently (unlike Python's bootstrap, ADR-0019, the Node.js
+  instrumentation base checks the version range at load).
+- **OBI**: L0 with OBI next to it, as for every subject.
+- **Not measured** (L4, third-party): `@arizeai/openinference-instrumentation-openai` 4.7.3
+  (OpenInference attributes) and `@traceloop/instrumentation-openai` 0.27.0 (2026-06-01, nothing
+  since).
+
+### Results of a try run on 2026-12-10
+
+Docker Desktop, the docker tests' two repeats per scenario (golden
+`tests/fixtures/golden/measure/openai-node.json`); capability and conformance passes out of the
+scored checks, summed over the three scenarios:
+
+- L0, L1 and L3: 0 of 36 and 0 of 33. Nothing is exported at all, no span, metric or log;
+  L1's debug log goes to the console only. The requests carry no `traceparent`.
+- L3-auto: 0 of 36 and 0 of 33. The bundle exports the undici CLIENT span for the fetch (with
+  `error.type` `429` on chat.error, which fails `error.type` because it is not a call span), a
+  `net` span, HTTP client and Node.js runtime metrics, and no GenAI telemetry. Only its requests
+  carry `traceparent`. openai-python's L3-auto, whose out-of-range `openai-v2` is loaded anyway,
+  has GenAI spans; here the declining instrumentation leaves none.
+- OBI: 36 of 36 and 33 of 33, like openai-python and vercel-ai-node: the mock's `openai-*`
+  headers identify the call, and nothing else in the process makes a call span.
+
+The verdict is OBI, decided by capability, with L0 the runner-up by preference at 0 and 0.

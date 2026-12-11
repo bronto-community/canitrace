@@ -85,22 +85,26 @@ not_applicable = []
 [layers.L0]
 description = """\
 generateText with an OpenAI chat model (@ai-sdk/openai), default settings: no telemetry \
-integration is registered. The driver still sets up the OpenTelemetry SDK with OTLP export, as \
+integration is registered. A set-up file still starts the OpenTelemetry SDK with OTLP export, as \
 an application would, so anything the AI SDK emitted would be captured."""
 packages = []
 config = {}
 lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"
 
 [layers.L2]
 description = """\
 L0 plus the AI SDK's own OpenTelemetry integration, @ai-sdk/otel, registered with \
 registerTelemetry(new OpenTelemetry()) as its documentation shows, default settings (inputs and \
-outputs recorded). It uses the global tracer and meter providers the driver sets up as in L0."""
+outputs recorded). It uses the global tracer and meter providers set up as in L0."""
 packages = [
   { ecosystem = "npm", name = "@ai-sdk/otel", version = "1.0.194" },
 ]
 config = {}
 lock = "L2/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "L2/telemetry.mjs"
 
 [layers.L3-auto]
 description = """\
@@ -111,6 +115,7 @@ packages = [
   { ecosystem = "npm", name = "@opentelemetry/auto-instrumentations-node", version = "0.84.1" },
 ]
 lock = "L3-auto/package-lock.json"
+start = "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import=@opentelemetry/auto-instrumentations-node/register {entrypoint}"
 
 # The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the
 # bundle's default protocol, and everything else is the bundle's defaults.
@@ -127,3 +132,5 @@ packages = [
 ]
 config = {}
 lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"

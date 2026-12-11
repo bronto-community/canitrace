@@ -338,14 +338,24 @@ def test_varying_fields_reports_what_only_some_repeats_have() -> None:
 # --- the subject image --------------------------------------------------------------------
 
 
-def _copy(tmp_path: Path) -> Subject:
-    directory = tmp_path / "openai-python"
-    shutil.copytree(SUBJECT.directory, directory, ignore=shutil.ignore_patterns("__pycache__"))
-    return load_subject("openai-python", tmp_path)
+def _copy_with_shared(tmp_path: Path, subject_id: str) -> Subject:
+    catalogue = SUBJECT.directory.parent
+    shutil.copytree(
+        catalogue / subject_id,
+        tmp_path / subject_id,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    if not (tmp_path / SHARED_DIR).exists():
+        shutil.copytree(
+            catalogue / SHARED_DIR,
+            tmp_path / SHARED_DIR,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+    return load_subject(subject_id, tmp_path)
 
 
 def test_image_tag_follows_the_content(tmp_path: Path) -> None:
-    subject = _copy(tmp_path)
+    subject = _copy_with_shared(tmp_path, "openai-python")
     l0, l3 = subject.layers["L0"], subject.layers["L3"]
     tag = subject_image_tag(subject, l3)
     assert tag.startswith("canitrace-subject-openai-python:L3-")
@@ -357,22 +367,26 @@ def test_image_tag_follows_the_content(tmp_path: Path) -> None:
     assert subject_image_tag(subject, l3) != tag
 
 
-def _copy_with_shared(tmp_path: Path, subject_id: str) -> Subject:
-    catalogue = SUBJECT.directory.parent
-    shutil.copytree(
-        catalogue / subject_id,
-        tmp_path / subject_id,
-        ignore=shutil.ignore_patterns("__pycache__"),
-    )
-    shutil.copytree(
-        catalogue / SHARED_DIR, tmp_path / SHARED_DIR, ignore=shutil.ignore_patterns("__pycache__")
-    )
-    return load_subject(subject_id, tmp_path)
+def test_the_bootstrap_counts_towards_the_tag(tmp_path: Path) -> None:
+    subject = _copy_with_shared(tmp_path, "anthropic-node")
+    tag = subject_image_tag(subject, subject.layers["L3"])
+    (subject.directory / "L3" / "telemetry.mjs").write_text("changed\n", "utf-8")
+    subject = load_subject("anthropic-node", tmp_path)
+    assert subject_image_tag(subject, subject.layers["L3"]) != tag
 
 
 def test_shared_files_count_only_for_subjects_that_copy_them(tmp_path: Path) -> None:
     framework = _copy_with_shared(tmp_path, "langchain-python")
-    sdk = _copy(tmp_path)
+    sdk = _copy_with_shared(tmp_path, "openai-python")
+    dockerfile = sdk.directory / "Dockerfile"
+    dockerfile.write_text(
+        "".join(
+            line
+            for line in dockerfile.read_text("utf-8").splitlines(keepends=True)
+            if "--from=shared" not in line
+        ),
+        "utf-8",
+    )
     shared = tmp_path / SHARED_DIR / "python"
     assert shared_context(framework) == shared
     assert shared_context(sdk) is None
@@ -403,9 +417,40 @@ def test_shared_files_are_a_named_build_context() -> None:
     shared = framework.directory.parent / SHARED_DIR / "python"
     assert f"--build-context=shared={shared}" in build
     assert build[-1] == str(framework.directory)
-    docker = FakeDocker({("docker", "image", "inspect"): missing})
-    ensure_subject_image(SUBJECT, SUBJECT.layers["L3"], docker)
-    assert not any(a.startswith("--build-context") for a in docker.calls[-1])
+
+
+@pytest.mark.parametrize(
+    ("subject_id", "layer_id", "files"),
+    [
+        ("openai-python", "L0", ["telemetry.py"]),
+        ("openai-python", "L3", []),
+        ("pydantic-ai-python", "L2", ["telemetry.py"]),
+        ("anthropic-node", "L3", ["telemetry.mjs"]),
+        ("anthropic-node", "L3-auto", []),
+    ],
+)
+def test_the_setup_context_is_the_declared_bootstrap(
+    subject_id: str, layer_id: str, files: list[str]
+) -> None:
+    """The image gets the layer's bootstrap file, byte for byte, and nothing else (ADR-0029)."""
+    subject = load_subject(subject_id)
+    layer = subject.layers[layer_id]
+    seen: dict[str, bytes] = {}
+
+    def missing(argv: Sequence[str]) -> Result:
+        return Result(1, b"", b"No such image")
+
+    def build(argv: Sequence[str]) -> Result:
+        setup = next(a for a in argv if a.startswith("--build-context=setup="))
+        directory = Path(setup.removeprefix("--build-context=setup="))
+        seen.update({p.name: p.read_bytes() for p in directory.iterdir()})
+        return Result(0, b"", b"")
+
+    docker = FakeDocker({("docker", "image", "inspect"): missing, ("docker", "build"): build})
+    ensure_subject_image(subject, layer, docker)
+    assert sorted(seen) == files
+    if layer.bootstrap is not None:
+        assert seen[layer.bootstrap.name] == layer.bootstrap.read_bytes()
 
 
 def test_an_existing_image_is_not_rebuilt() -> None:

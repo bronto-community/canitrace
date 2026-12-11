@@ -12,8 +12,14 @@ as its one package, the pinned OBI image; its runs use L0's image.
 Each runtime has one lock format (ADR-0026): Python subjects lock with hashed ``requirements.txt``
 files, Node.js subjects with npm's ``package-lock.json`` (lockfile version 3, every package with
 its integrity hash), next to the ``package.json`` it was resolved from.
+
+Each layer declares its setup as data (ADR-0029): ``start``, how the application starts, and,
+when it has one, ``bootstrap``, the telemetry set-up file a user adds, in the subject directory
+or shared by every subject of the runtime (``subjects/_shared/<runtime>/``). The runner starts
+the driver with exactly that (``runner.launcher``) and records both in every run manifest.
 """
 
+import hashlib
 import json
 import re
 import tomllib
@@ -25,8 +31,8 @@ from typing import Any
 import canitrace
 from canitrace.documents import DocumentError, validate
 from canitrace.rubric import DEFAULT_API, scenario_apis, scenario_versions
-from canitrace.runner import obi
-from canitrace.runner.plan import Config, Package, pinned_images
+from canitrace.runner import launcher, obi
+from canitrace.runner.plan import Config, Package, SetupFile, pinned_images
 
 Doc = dict[str, Any]
 
@@ -34,6 +40,10 @@ CATALOGUE_DIR = Path(canitrace.__file__).resolve().parents[2] / "subjects"
 """``subjects/`` of the checkout the harness runs from (the runner needs a checkout anyway)."""
 SUBJECT_FILE = "subject.toml"
 DOCKERFILE = "Dockerfile"
+SHARED_DIR = "_shared"
+"""Files every subject of a runtime shares: ``subjects/_shared/<runtime>/``."""
+REPOSITORY_DIR = "subjects"
+"""The catalogue's directory in the repository, which setup file paths start with."""
 NATIVE_LAYERS = ("L0", "L1")
 
 _PIN = re.compile(r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)==(?P<version>[^\s;\\]+)")
@@ -86,6 +96,12 @@ class Layer:
     lock: Path
     image_layer: str
     """The layer whose image its runs use: its own, except for OBI, which runs L0's."""
+    start: str
+    """How the application starts, ``{entrypoint}`` for its own file (ADR-0029)."""
+    bootstrap: Path | None
+    """The telemetry set-up file a user adds, if the layer has one (ADR-0029)."""
+    files: tuple[SetupFile, ...]
+    """``bootstrap`` as the run manifest records it: repository path and SHA-256."""
 
 
 @dataclass(frozen=True)
@@ -204,6 +220,8 @@ def _obi_problems(subject: Subject) -> list[str]:
         problems.append(f"{obi.LAYER}: its lock must be {obi.BASE_LAYER}'s")
     if dict(layer.config) != dict(base.config):
         problems.append(f"{obi.LAYER}: its config must be {obi.BASE_LAYER}'s")
+    if (layer.start, layer.bootstrap) != (base.start, base.bootstrap):
+        problems.append(f"{obi.LAYER}: its start and bootstrap must be {obi.BASE_LAYER}'s")
     if subject.runtime_name not in obi.EXECUTABLES:
         problems.append(f"{obi.LAYER}: OBI is not set up for runtime {subject.runtime_name!r}")
     return problems
@@ -271,6 +289,39 @@ def _lock_problems(subject: Subject) -> list[str]:
     return problems
 
 
+def _setup(
+    layer_id: str, raw: Doc, directory: Path, root: Path, runtime: str, problems: list[str]
+) -> tuple[Path | None, tuple[SetupFile, ...]]:
+    """The layer's bootstrap file and its manifest record; problems with it and its start.
+
+    An unknown runtime is reported with the runtime's other problems, not here."""
+    if runtime not in launcher.LAUNCHERS:
+        return None, ()
+    if "bootstrap" not in raw:
+        found = launcher.start_problems(runtime, raw["start"], None)
+        problems.extend(f"{layer_id}: {p}" for p in found)
+        return None, ()
+    path = (directory / raw["bootstrap"]).resolve()
+    shared = (root / SHARED_DIR / runtime).resolve()
+    if not (path.is_relative_to(directory) or path.is_relative_to(shared)):
+        problems.append(
+            f"{layer_id}: bootstrap {raw['bootstrap']} is outside the subject directory and "
+            f"{SHARED_DIR}/{runtime}"
+        )
+        return None, ()
+    if not path.is_file():
+        problems.append(f"{layer_id}: no bootstrap file {raw['bootstrap']}")
+        return None, ()
+    problems.extend(
+        f"{layer_id}: {p}" for p in launcher.start_problems(runtime, raw["start"], path.name)
+    )
+    record = SetupFile(
+        path=f"{REPOSITORY_DIR}/{path.relative_to(root.resolve()).as_posix()}",
+        sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+    )
+    return path, (record,)
+
+
 def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
     """A catalogue entry, validated and checked against its files. Raises CatalogueError."""
     directory = (root / subject_id).resolve()
@@ -310,6 +361,9 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         lock = (directory / raw["lock"]).resolve()
         if not lock.is_relative_to(directory):
             problems.append(f"{layer_id}: lock {raw['lock']} is outside the subject directory")
+        bootstrap, files = _setup(
+            layer_id, raw, directory, root, document["runtime"]["name"], problems
+        )
         layers[layer_id] = Layer(
             id=layer_id,
             description=raw["description"],
@@ -317,6 +371,9 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
             config=dict(raw["config"]),
             lock=lock,
             image_layer=obi.BASE_LAYER if layer_id == obi.LAYER else layer_id,
+            start=raw["start"],
+            bootstrap=bootstrap,
+            files=files,
         )
     subject = Subject(
         id=document["id"],

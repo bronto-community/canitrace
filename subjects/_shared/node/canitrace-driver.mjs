@@ -1,4 +1,4 @@
-// What every Node.js driver shares: the application's telemetry pipeline and its exit.
+// What every Node.js driver shares: checking the layer's pipeline, and the exit.
 //
 // The Node.js counterpart of subjects/_shared/python/canitrace_driver.py (ADR-0013, ADR-0026),
 // plain ES modules without a build step. It is copied next to each Node.js subject's driver
@@ -10,59 +10,21 @@
 // - 2 for an unknown scenario or layer,
 // - 3 when the layer's telemetry is not set up as declared, or could not be exported or flushed.
 //
+// The driver sets up no telemetry itself (ADR-0029). The layer's declared start command does,
+// before the driver runs: it preloads the layer's bootstrap file (`--import ./telemetry.mjs`) or
+// the zero-code bundle. A layer's check then finds the pipeline that set-up installed
+// (`installedSdk`) and counts the errors its exporters report as failed exports (`watchErrors`).
+//
 // stdout gets one JSON line of facts the mock served, never message content.
 
 import { diag, DiagLogLevel, logs, metrics, trace } from "@opentelemetry/api";
-import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
-import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
-import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { NodeSDK } from "@opentelemetry/sdk-node";
 
-export const SERVICE_NAME = "canitrace-driver";
 export const PROMPT = "Say hello.";
 const FLUSH_MILLIS = 10_000;
-const SUCCESS = 0; // ExportResultCode.SUCCESS of @opentelemetry/core
 export const exportFailures = [];
 
 /** The layer's telemetry is not set up as declared. */
 export class SetupError extends Error {}
-
-/** Records every export of `exporter` that does not succeed. */
-function checked(exporter, signal) {
-  const send = exporter.export.bind(exporter);
-  exporter.export = (items, done) =>
-    send(items, (result) => {
-      if (result.code !== SUCCESS) {
-        exportFailures.push(`${signal}: ${result.error ?? result.code}`);
-      }
-      done(result);
-    });
-  return exporter;
-}
-
-/**
- * The OpenTelemetry SDK for Node.js with OTLP/HTTP (protobuf) export of traces, metrics and
- * logs, registered globally, as an application starts it. Its endpoint is
- * OTEL_EXPORTER_OTLP_ENDPOINT, from the sandbox wiring. `instrumentations` are the layer's, if
- * any.
- */
-export function setupSdk(instrumentations = []) {
-  const sdk = new NodeSDK({
-    serviceName: SERVICE_NAME,
-    traceExporter: checked(new OTLPTraceExporter(), "traces"),
-    metricReaders: [
-      new PeriodicExportingMetricReader({ exporter: checked(new OTLPMetricExporter(), "metrics") }),
-    ],
-    logRecordProcessors: [
-      new BatchLogRecordProcessor({ exporter: checked(new OTLPLogExporter(), "logs") }),
-    ],
-    instrumentations,
-  });
-  sdk.start();
-  return installedSdk();
-}
 
 function delegate(provider) {
   return typeof provider?.getDelegate === "function" ? provider.getDelegate() : provider;
@@ -73,9 +35,9 @@ function isSdk(provider) {
 }
 
 /**
- * The global providers someone set up (the driver's SDK, or the zero-code bundle), checked to
- * be the SDK's: providers that can be flushed. Call `watchErrors` to see failed exports of
- * exporters the driver did not build.
+ * The global providers the layer's set-up installed (its bootstrap file, or the zero-code
+ * bundle), checked to be the SDK's: providers that can be flushed. Call `watchErrors` to see
+ * failed exports: the driver builds no exporter.
  */
 export function installedSdk() {
   const providers = [
@@ -91,6 +53,12 @@ export function installedSdk() {
   return { providers };
 }
 
+/** The SDK the layer's set-up installed, with failed exports watched. */
+export function pipeline() {
+  watchErrors();
+  return installedSdk();
+}
+
 /**
  * L3-auto: the SDK the zero-code bundle set up, whatever the bundle instruments.
  *
@@ -98,14 +66,13 @@ export function installedSdk() {
  * requires none of them; it checks only that the bundle installed SDK providers.
  */
 export function zeroCodeBundle() {
-  watchErrors();
-  return installedSdk();
+  return pipeline();
 }
 
 /**
  * Count errors the OpenTelemetry API's diagnostic logger reports, such as a failed export, as
- * failed exports: for pipelines whose exporters the driver did not build. Warnings and below go
- * nowhere, as without a logger.
+ * failed exports, as the driver builds no exporter. Warnings and below go nowhere, as without a
+ * logger.
  */
 export function watchErrors() {
   const record = (...args) => exportFailures.push(args.map(String).join(" "));

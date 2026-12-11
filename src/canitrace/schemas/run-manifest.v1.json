@@ -49,8 +49,26 @@
           "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,127}$" },
           "additionalProperties": { "type": ["string", "integer", "boolean"] }
         },
+        "start": {
+          "description": "The layer's declared start command, {entrypoint} for the application's file (here the driver); the runner adds only the runtime's fixed harness flags. Absent in manifests written before ADR-0029.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9@./_=:+-]+( [A-Za-z0-9@./_=:+-]+)* \\{entrypoint\\}$"
+        },
+        "files": {
+          "description": "The layer's declared bootstrap file: its path in the repository and its SHA-256, as built into the image. See ADR-0029.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha256"],
+            "properties": {
+              "path": { "type": "string", "pattern": "^subjects/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$" },
+              "sha256": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        },
         "sidecar": {
-          "description": "What runs next to the subject to instrument it from outside its process (layer OBI): the pinned image and the configuration it is given. See ADR-0021.",
+          "description": "What runs next to the subject to instrument it from outside its process (layer OBI): the pinned image, the configuration it is given and, since ADR-0029, the capabilities it runs with. See ADR-0021.",
           "type": "object",
           "additionalProperties": false,
           "required": ["name", "image", "config"],
@@ -60,7 +78,11 @@
               "type": "string",
               "pattern": "^[a-z0-9][a-z0-9._/-]{0,199}:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}@sha256:[0-9a-f]{64}$"
             },
-            "config": { "type": "object" }
+            "config": { "type": "object" },
+            "capabilities": {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^[A-Z_]+$" }
+            }
           }
         }
       }

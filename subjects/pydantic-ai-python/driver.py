@@ -4,18 +4,23 @@ One ``Agent.run_sync`` per scenario with an ``OpenAIChatModel``, whose ``max_ret
 setting turns off the OpenAI client's retries so a 429 stays one request. The sandbox wiring comes
 from the environment: OPENAI_BASE_URL and OPENAI_API_KEY (the mock), OTEL_EXPORTER_OTLP_ENDPOINT
 (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL (what to do) and CANITRACE_LAYER
-(baked into the image). The pipeline, the exit codes and the flush at exit are shared with the
-other Python framework drivers (``canitrace_driver``, from subjects/_shared/python).
+(baked into the image). The bootstrap, the pipeline check, the exit codes and the flush at exit
+are shared with the other Python drivers (``canitrace_driver``, from subjects/_shared/python).
+Each layer's set-up is declared in subject.toml (ADR-0029); the driver only checks it took effect.
 
-- L0 sets up the OpenTelemetry SDK, as an application would, and nothing else.
-- L1 also turns on Pydantic AI's built-in instrumentation for every agent,
-  ``Agent.instrument_all(InstrumentationSettings(...))`` on L0's providers, default settings.
-- L2 is Pydantic Logfire, the vendor's OpenTelemetry-based SDK: ``logfire.configure()`` with
-  the layer's configuration (no sending to Logfire, OTLP to the sandbox's collector through the
-  standard OTEL_EXPORTER_OTLP_ENDPOINT) and ``logfire.instrument_pydantic_ai()``. Logfire builds
-  the SDK and its exporters, so failed exports are seen through the errors they log.
-- L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), launched by
-  launch.sh under opentelemetry-instrument. The driver checks only the SDK: which
+- L0 imports the application's telemetry set-up first (L0/telemetry.py, ADR-0029): the
+  OpenTelemetry SDK with OTLP export, as an application starts it. Nothing else.
+- L1's set-up (L1/telemetry.py) also turns on Pydantic AI's built-in instrumentation for every
+  agent, ``Agent.instrument_all(InstrumentationSettings(...))`` on L0's providers, default
+  settings. The driver checks that agents are instrumented.
+- L2's set-up (L2/telemetry.py) is Pydantic Logfire, the vendor's OpenTelemetry-based SDK:
+  ``logfire.configure()`` with the layer's configuration (no sending to Logfire, OTLP to the
+  sandbox's collector through the standard OTEL_EXPORTER_OTLP_ENDPOINT) and
+  ``logfire.instrument_pydantic_ai()``. Logfire builds the SDK and its exporters; the driver
+  checks it does not send to Logfire and instruments Pydantic AI, flushes through Logfire and
+  sees failed exports through the errors it logs.
+- L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), started under
+  opentelemetry-instrument, its declared start command. The driver checks only the SDK: which
   instrumentations the bundle brings is what is measured.
 """
 
@@ -27,8 +32,8 @@ from canitrace_driver import (
     SetupError,
     Telemetry,
     main,
+    pipeline,
     report,
-    setup_sdk,
     watch_errors,
     zero_code_bundle,
 )
@@ -46,12 +51,8 @@ def _instrumented() -> bool:
 
 
 def native() -> Telemetry:
-    """L0's SDK and Pydantic AI's own instrumentation on its providers, default settings."""
-    telemetry = setup_sdk()
-    tracer_provider, meter_provider, _ = telemetry.providers
-    Agent.instrument_all(
-        InstrumentationSettings(tracer_provider=tracer_provider, meter_provider=meter_provider)
-    )
+    """L1: L0's SDK and Pydantic AI's own instrumentation on every agent, checked."""
+    telemetry = pipeline()
     if not _instrumented():
         raise SetupError("Pydantic AI instrumentation is not on")
     return telemetry
@@ -71,14 +72,13 @@ class _Logfire:
 
 
 def logfire_sdk() -> Telemetry:
-    """Logfire, configured to export only to OTEL_EXPORTER_OTLP_ENDPOINT, and its integration."""
+    """L2: Logfire, configured to export only to OTEL_EXPORTER_OTLP_ENDPOINT, and its
+    integration, checked."""
     import logfire
 
     watch_errors("logfire")
-    logfire.configure()
     if logfire.DEFAULT_LOGFIRE_INSTANCE.config.send_to_logfire is not False:
         raise SetupError("Logfire would send to Logfire")
-    logfire.instrument_pydantic_ai()
     if not _instrumented():
         raise SetupError("Logfire did not instrument Pydantic AI")
     return Telemetry((_Logfire(logfire),))
@@ -118,7 +118,7 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
-LAYERS = {"L0": setup_sdk, "L1": native, "L2": logfire_sdk, "L3-auto": zero_code_bundle}
+LAYERS = {"L0": pipeline, "L1": native, "L2": logfire_sdk, "L3-auto": zero_code_bundle}
 SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
 
 if __name__ == "__main__":

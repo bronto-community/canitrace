@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from canitrace.rubric import DEFAULT_API, load_scenario
-from canitrace.runner import obi, policy
+from canitrace.runner import launcher, obi, policy
 
 LABEL = "canitrace.run_id"
 MOCK_PORT = 8080
@@ -73,6 +73,9 @@ RESERVED_ENV = frozenset(
         "OTEL_EXPORTER_OTLP_ENDPOINT",
     }
 )
+SERVICE_NAME_ENV = "OTEL_SERVICE_NAME"
+SERVICE_NAME = "canitrace-driver"
+"""The service name the sandbox gives a subject (OTEL_SERVICE_NAME) unless its layer sets one."""
 RESERVED_PREFIX = "CANITRACE_"
 """Variables the harness gives the subject (the scenario to drive) and its image (the layer)."""
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
@@ -103,6 +106,23 @@ class Package:
 
 
 @dataclass(frozen=True)
+class SetupFile:
+    """A file of a layer's declared setup (its bootstrap), as measured (ADR-0029)."""
+
+    path: str
+    """Its path in the repository, ``subjects/...``."""
+    sha256: str
+
+    @property
+    def name(self) -> str:
+        """The file's name, which it also has in the image and in a user's project."""
+        return self.path.rsplit("/", 1)[-1]
+
+    def document(self) -> dict[str, str]:
+        return {"path": self.path, "sha256": self.sha256}
+
+
+@dataclass(frozen=True)
 class RunSpec:
     """Everything that defines one run. The image is resolved to its digest before planning."""
 
@@ -125,6 +145,11 @@ class RunSpec:
     timeout_seconds: int = 300
     scenario_api: str = DEFAULT_API
     """The provider protocol the mock speaks and the subject calls (ADR-0018)."""
+    layer_start: str | None = None
+    """The layer's declared start command, ``{entrypoint}`` for the driver (ADR-0029). None runs
+    the image's own entrypoint (the sandbox probe; every catalogue layer declares one)."""
+    layer_files: tuple[SetupFile, ...] = ()
+    """The layer's declared bootstrap file, if it has one, which its image contains."""
 
 
 @dataclass(frozen=True)
@@ -136,7 +161,8 @@ class ObiInputs:
     config: Path
     """OBI's configuration file on the host, mounted read-only."""
     subject_command: tuple[str, ...]
-    """The subject image's own entrypoint and command, which the gate runs."""
+    """The subject image's own entrypoint and command, which the gate runs when the spec
+    declares no start command."""
 
 
 @dataclass(frozen=True)
@@ -244,6 +270,11 @@ def spec_problems(spec: RunSpec) -> list[str]:
         problems.append("run_id must be a lowercase UUID")
     if not 1 <= spec.timeout_seconds <= MAX_TIMEOUT_SECONDS:
         problems.append(f"timeout_seconds must be between 1 and {MAX_TIMEOUT_SECONDS}")
+    if spec.layer_start is not None:
+        try:
+            launcher.command(spec.runtime_name, spec.layer_start)
+        except ValueError as error:
+            problems.append(str(error))
     for name in spec.layer_config:
         if not _ENV_NAME.match(name):
             problems.append(f"layer config {name!r} is not an environment variable name")
@@ -305,10 +336,19 @@ def mock_host(api: str) -> str:
     return mock_aliases(api)[-1]
 
 
+def subject_command(spec: RunSpec) -> tuple[str, ...]:
+    """The subject's command from the layer's declared start (ADR-0029); empty without one."""
+    if spec.layer_start is None:
+        return ()
+    return launcher.command(spec.runtime_name, spec.layer_start)
+
+
 def subject_env(spec: RunSpec) -> list[tuple[str, str]]:
     """The subject's whole environment: the sandbox wiring, then the layer's configuration.
 
-    The wiring tells a driver which scenario to run and the model to request (ADR-0013).
+    The wiring tells a driver which scenario to run and the model to request (ADR-0013), where
+    to export (the collector) and, unless the layer sets its own, the service name; and a Python
+    driver which bootstrap module to import first (ADR-0029).
     """
     truth = load_scenario(spec.scenario_id, spec.scenario_version, spec.scenario_api)["truth"]
     wiring = sorted(
@@ -319,6 +359,8 @@ def subject_env(spec: RunSpec) -> list[tuple[str, str]]:
             ("HOME", "/tmp"),  # noqa: S108 (the private tmpfs, the only writable path)
             *_provider_wiring(spec.scenario_api),
             ("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://collector:{OTLP_HTTP_PORT}"),
+            *([] if SERVICE_NAME_ENV in spec.layer_config else [(SERVICE_NAME_ENV, SERVICE_NAME)]),
+            *launcher.bootstrap_env(spec.runtime_name, [f.name for f in spec.layer_files]),
         ]
     )
     layer = sorted((name, env_value(value)) for name, value in spec.layer_config.items())
@@ -393,13 +435,15 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
     evidence = {
         name: _check_path(inputs.run_dir / name, problems) for name in sorted(WRITABLE_FILES)
     }
-    gate: tuple[str, ...] = ()
+    command: tuple[str, ...] = ()
+    if not problems:
+        command = subject_command(spec)
     if (spec.layer_id == obi.LAYER) != (inputs.obi is not None):
         problems.append("the OBI sidecar is given for layer OBI and only for it")
     elif inputs.obi is not None:
         _check_path(inputs.obi.config, problems)
         try:
-            gate = obi.gate_command(spec.runtime_name, inputs.obi.subject_command)
+            command = obi.gate_command(spec.runtime_name, command or inputs.obi.subject_command)
         except ValueError as error:
             problems.append(str(error))
     owner = inputs.owner_labels
@@ -472,10 +516,10 @@ def make_plan(spec: RunSpec, inputs: Inputs) -> Plan:
         subject_name,
         (
             *_base("subject", subject_name, label, network, owner),
-            *([f"--entrypoint={gate[0]}"] if gate else []),
+            *([f"--entrypoint={command[0]}"] if command else []),
             *(f"--env={name}={value}" for name, value in subject_env(spec)),
             inputs.subject_image_id,
-            *gate[1:],
+            *command[1:],
         ),
     )
 

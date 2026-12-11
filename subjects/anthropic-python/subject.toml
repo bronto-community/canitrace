@@ -82,21 +82,24 @@ not_applicable = []
 [layers.L0]
 description = """\
 The SDK with default settings, which include its own OpenTelemetry tracing of every API call \
-(no metrics or logs). The driver sets up the OpenTelemetry SDK with OTLP export, as an \
+(no metrics or logs). Its set-up file starts the OpenTelemetry SDK with OTLP export, as an \
 application would, and the SDK's tracing uses its global tracer provider."""
 packages = []
 config = {}
 lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
 
 [layers.L1]
 description = """\
 The SDK with its own telemetry options at maximum: its tracing also records message content \
-(ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=content), and debug logging \
-(ANTHROPIC_LOG=debug) goes to stderr on the standard library logger `anthropic`. The driver \
-sets up the OpenTelemetry SDK as in L0."""
+(ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=content), and debug logging (ANTHROPIC_LOG=debug) \
+goes to stderr on the standard library logger `anthropic`. Its set-up file is L0's."""
 packages = []
 config = { ANTHROPIC_LOG = "debug", ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE = "content" }
 lock = "L1/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
 
 [layers.L3]
 description = """\
@@ -108,6 +111,7 @@ packages = [
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-anthropic", version = "1.3b0" },
 ]
 lock = "L3/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
 
 # The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
 # one the driver gives in L0 and L1. Content capture is set to its default, to make it explicit.
@@ -143,6 +147,7 @@ packages = [
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
 ]
 lock = "L3-auto/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
 
 # The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
 # OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
@@ -152,11 +157,14 @@ OTEL_SERVICE_NAME = "canitrace-driver"
 
 [layers.OBI]
 description = """\
-The SDK as in L0, its own tracing included, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) runs in a privileged \
-sidecar and instruments the Python process from outside with eBPF, with HTTP payload extraction \
-for OpenAI and Anthropic on. L0's image, lock and settings."""
+The SDK as in L0, its own tracing included, with nothing added to its process. OpenTelemetry \
+eBPF Instrumentation (OBI) runs in a privileged sidecar and instruments the Python process from \
+outside with eBPF, with HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock \
+and settings."""
 packages = [
   { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
 ]
 config = {}
 lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"

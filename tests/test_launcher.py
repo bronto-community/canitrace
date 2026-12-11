@@ -1,0 +1,83 @@
+"""The shared launcher: a layer's declared start becomes the subject's command (ADR-0029)."""
+
+import pytest
+
+from canitrace.runner import launcher
+
+HOOK = "--experimental-loader=@opentelemetry/instrumentation/hook.mjs"
+
+
+def test_python_runs_the_driver_isolated() -> None:
+    assert launcher.command("python", "python {entrypoint}") == (
+        "python",
+        "-I",
+        "-B",
+        "/opt/subject/driver.py",
+    )
+
+
+def test_python_under_a_launcher_keeps_its_pythonpath() -> None:
+    """opentelemetry-instrument works through PYTHONPATH, which -I would ignore."""
+    assert launcher.command("python", "opentelemetry-instrument python {entrypoint}") == (
+        "opentelemetry-instrument",
+        "python",
+        "-P",
+        "-B",
+        "/opt/subject/driver.py",
+    )
+
+
+def test_node_runs_the_start_as_declared() -> None:
+    start = f"node {HOOK} --import ./telemetry.mjs {{entrypoint}}"
+    assert launcher.command("node", start) == (
+        "node",
+        HOOK,
+        "--import",
+        "./telemetry.mjs",
+        "/opt/subject/driver.mjs",
+    )
+
+
+@pytest.mark.parametrize(
+    ("runtime", "start", "problem"),
+    [
+        ("python", "python", "must end with {entrypoint}"),
+        ("python", "python {entrypoint} {entrypoint}", "must end with {entrypoint}, once"),
+        ("python", "python3 {entrypoint}", "must run python once"),
+        ("python", "python python {entrypoint}", "must run python once"),
+        ("python", "python -c $(id) {entrypoint}", "not plain arguments"),
+        ("node", "node; rm {entrypoint}", "not plain arguments"),
+        ("ruby", "ruby {entrypoint}", "no launcher"),
+    ],
+)
+def test_a_start_that_cannot_run_is_refused(runtime: str, start: str, problem: str) -> None:
+    with pytest.raises(ValueError, match=problem):
+        launcher.command(runtime, start)
+    assert any(problem in p for p in launcher.start_problems(runtime, start, None))
+
+
+def test_node_preloads_its_bootstrap_and_nothing_else() -> None:
+    start = "node --import ./telemetry.mjs {entrypoint}"
+    assert launcher.start_problems("node", start, "telemetry.mjs") == []
+    assert launcher.start_problems("node", "node {entrypoint}", "telemetry.mjs")
+    assert launcher.start_problems("node", start, None)
+    assert launcher.start_problems("node", start, "setup.mjs")
+    assert launcher.start_problems("node", "node ./telemetry.mjs {entrypoint}", "telemetry.mjs")
+    assert launcher.start_problems("node", start.replace(".mjs", ".js"), "telemetry.js")
+
+
+def test_python_imports_its_bootstrap_so_start_names_no_file() -> None:
+    assert launcher.start_problems("python", "python {entrypoint}", "telemetry.py") == []
+    assert launcher.start_problems("python", "python ./telemetry.py {entrypoint}", "telemetry.py")
+    assert launcher.start_problems("python", "python {entrypoint}", "telemetry.mjs")
+    assert launcher.start_problems("python", "python {entrypoint}", "set-up.py")
+
+
+def test_only_python_needs_its_bootstrap_named_in_the_environment() -> None:
+    assert launcher.bootstrap_env("python", ["telemetry.py"]) == [
+        (launcher.BOOTSTRAP_ENV, "telemetry")
+    ]
+    assert launcher.bootstrap_env("python", []) == []
+    assert launcher.bootstrap_env("node", ["telemetry.mjs"]) == []
+    with pytest.raises(ValueError, match="at most one"):
+        launcher.bootstrap_env("python", ["a.py", "b.py"])

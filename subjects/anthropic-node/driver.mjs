@@ -5,35 +5,35 @@
 // request, the same calls as anthropic-python's driver. The sandbox wiring comes from the
 // environment: ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY (the mock, read by the SDK),
 // OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL
-// (what to do) and CANITRACE_LAYER (baked into the image). The pipeline, the exit codes and the
-// flush at exit are shared with the other Node.js drivers (./canitrace-driver.mjs, from
+// (what to do) and CANITRACE_LAYER (baked into the image). The pipeline check, the exit codes and
+// the flush at exit are shared with the other Node.js drivers (./canitrace-driver.mjs, from
 // subjects/_shared/node).
 //
-// The SDK is imported only once the layer's telemetry is set up, as an application loads its
-// telemetry first (`node --import`), so an instrumentation can hook the import.
+// Each layer's set-up is declared in subject.toml (ADR-0029): its start command preloads it before
+// the driver runs, as an application loads its telemetry first (`node --import`). The driver only
+// checks it took effect, and imports the SDK only then, so an instrumentation can hook the import.
 //
-// - L0 sets up the OpenTelemetry SDK, as an application would. The SDK's own tracing is on by
-//   default and uses the global tracer provider, so the driver checks only that the client has
-//   it on.
+// - L0 preloads the application's telemetry set-up (subjects/_shared/node/telemetry.mjs): the
+//   OpenTelemetry SDK with OTLP export. The SDK's own tracing is on by default and uses the
+//   global tracer provider, so the driver checks only that the client has it on.
 // - L1 is L0 with the SDK's options at maximum, through the layer's configuration: message
 //   content in its spans and debug logging. The driver checks both took effect on the client.
 // - L3 is L0 plus the OpenTelemetry project's Anthropic instrumentation, registered with the SDK
-//   as its README shows; launch.sh starts node with OpenTelemetry's ESM loader hook, which ES
-//   modules need (opentelemetry-js doc/esm-support.md). Its release patches only
+//   as its README shows (L3/telemetry.mjs), and node started with OpenTelemetry's ESM loader
+//   hook, which ES modules need (opentelemetry-js doc/esm-support.md). Its release patches only
 //   @anthropic-ai/sdk below 0.134.0, so it declines this SDK; the driver goes ahead unpatched
-//   only for that declared range (ADR-0023, ADR-0026). The SDK's
-//   own tracing stays at its default, as nothing in the instrumentation's documentation turns
-//   it off.
-// - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), preloaded by
-//   launch.sh with `node --import` and the same loader hook. The driver checks only the SDK:
-//   which instrumentations the bundle brings is what is measured.
+//   only for that declared range (ADR-0023, ADR-0026). The SDK's own tracing stays at its
+//   default, as nothing in the instrumentation's documentation turns it off.
+// - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), preloaded with
+//   `node --import` and the same loader hook. The driver checks only the SDK: which
+//   instrumentations the bundle brings is what is measured.
 
 import {
   PROMPT,
   SetupError,
+  pipeline,
   report,
   run,
-  setupSdk,
   zeroCodeBundle,
 } from "./canitrace-driver.mjs";
 
@@ -49,7 +49,7 @@ async function client() {
 
 /** L0: the application's SDK; the Anthropic SDK's own tracing left at its default (on). */
 async function native() {
-  const telemetry = setupSdk();
+  const telemetry = pipeline();
   if (!(await client()).openTelemetry.traces.enabled) {
     throw new SetupError("the SDK's tracing is turned off");
   }
@@ -87,21 +87,18 @@ function inRange(version, range) {
 
 /**
  * L3: L0 plus the instrumentation, in place, or declining the installed SDK because it is
- * outside every version range its release supports. Anything else (the instrumentation is
- * disabled, or supports this SDK but did not patch it) is a set-up error. The instrumentation is
- * imported here, before the SDK.
+ * outside every version range its release supports. Anything else (it supports this SDK but did
+ * not patch it) is a set-up error. The set-up registered it; the driver reads its supported
+ * versions from an instance of its own, created disabled so that it patches nothing.
  */
 async function community() {
-  const { AnthropicInstrumentation } = await import(INSTRUMENTATION);
-  const instrumentation = new AnthropicInstrumentation();
-  const telemetry = setupSdk([instrumentation]);
+  const telemetry = pipeline();
   const anthropic = await client();
-  if (!instrumentation.isEnabled()) {
-    throw new SetupError(`${INSTRUMENTATION} is not enabled`);
-  }
   if (anthropic.messages.create.__wrapped) {
     return telemetry;
   }
+  const { AnthropicInstrumentation } = await import(INSTRUMENTATION);
+  const instrumentation = new AnthropicInstrumentation({ enabled: false });
   const { VERSION } = await import("@anthropic-ai/sdk/version");
   const supported = instrumentation.getModuleDefinitions().flatMap((d) => d.supportedVersions);
   if (supported.length === 0 || supported.some((range) => inRange(VERSION, range))) {

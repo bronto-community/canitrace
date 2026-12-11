@@ -239,3 +239,25 @@ With anthropic-node (ADR-0026) OBI also runs for the runtime `node`: discovery i
 (`obi.NODE_GATE`) with the same protocol. Node.js cannot fork, so it spawns a waiting `node`
 that replaces itself with the image's command (`process.execve`, same PID) on the go signal.
 "All four Python subjects offer it" now reads: every subject offers it.
+
+## Amendment, 2026-12-10: only the waiting process is instrumented
+
+The readiness line in step 2 does not cover every process OBI found. OBI v1.0.0 fills its PID
+filter with the first process it instruments before it hands that process's tracer over, and the
+tracer logs `Launching p.Tracer` once it has loaded that filter
+(`pkg/appolly/discover/attacher.go`, `pkg/internal/ebpf/generictracer/generictracer.go`). A
+second process of the same executable is added to the running tracer concurrently, after the
+line. Both gate processes matched the executable glob, and the gate itself, the lower PID, came
+first, so the waiting process that becomes the driver was added after the line, racing the go
+signal and its exec. Mostly it won within 10 milliseconds; now and then its addition overlapped
+the exec, failed, and OBI never saw the driver's call (openai-node chat.error: 2 of 6 runs on
+2026-12-10, 1 of 10 under CPU load). The race was there from the start; ADR-0029's start
+commands did not change the gate or OBI's configuration.
+
+Each gate's own program now carries the word `canitrace-obi-gate` (`obi.GATE_MARK`), and OBI's
+discovery leaves out every process whose command line has it (`discovery.exclude_instrument`
+with a `cmd_args` glob), so the waiting process is the first and only process OBI instruments
+and is in the filter when the line is logged. The Node.js waiting program never had the word.
+The Python gate's forked child now replaces itself with a waiting program of its own
+(`obi.WAITER`, the image's Python again), as a forked child keeps its parent's command line. The
+exclusion is a harness key: a deployment's configuration does not show it (ADR-0029).
