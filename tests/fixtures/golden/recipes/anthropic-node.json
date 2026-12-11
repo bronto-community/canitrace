@@ -1,0 +1,845 @@
+{
+  "schema": "canitrace.recipe/1",
+  "subject": {
+    "id": "anthropic-node",
+    "title": "Anthropic TypeScript SDK on Node.js",
+    "family": {
+      "id": "anthropic",
+      "title": "Anthropic SDK",
+      "kind": "sdk"
+    },
+    "language": "javascript",
+    "runtime": {
+      "name": "node",
+      "version": "26.14.0"
+    },
+    "package": {
+      "ecosystem": "npm",
+      "name": "@anthropic-ai/sdk",
+      "version": "1.18.0"
+    },
+    "api": "anthropic.messages",
+    "lookup": {
+      "names": [
+        "@anthropic-ai/sdk"
+      ],
+      "range": ">=1.18.0 <2.0.0",
+      "basis": "same-major",
+      "hint": null
+    }
+  },
+  "rubric": {
+    "version": "1",
+    "semconv": "1.41.0"
+  },
+  "scenarios": [
+    "chat.basic/1",
+    "chat.cached/1",
+    "chat.error/1"
+  ],
+  "measured": {
+    "from": "2026-12-11",
+    "to": "2026-12-11"
+  },
+  "score": {
+    "axis": "capability",
+    "out_of_box": {
+      "layer": "L0",
+      "capability": {
+        "passed": 26,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 23,
+        "scored": 33
+      },
+      "percent": 72
+    },
+    "recommended": {
+      "layer": "OBI",
+      "capability": {
+        "passed": 32,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 31,
+        "scored": 33
+      },
+      "percent": 89
+    },
+    "gain": 17,
+    "in_process": {
+      "layer": "L0",
+      "capability": {
+        "passed": 26,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 23,
+        "scored": 33
+      },
+      "percent": 72
+    }
+  },
+  "verdict": {
+    "layer": "OBI",
+    "decided_by": "capability",
+    "runner_up": "L0",
+    "not_compared": []
+  },
+  "recipes": [
+    {
+      "role": "recommended",
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "standing": {
+        "layer": "OBI",
+        "capability": {
+          "passed": 32,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 31,
+          "scored": 33
+        },
+        "percent": 89
+      },
+      "measured": {
+        "from": "2026-12-11",
+        "to": "2026-12-11"
+      },
+      "install": {
+        "ecosystem": "npm",
+        "requires": {
+          "ecosystem": "npm",
+          "name": "@anthropic-ai/sdk",
+          "version": "1.18.0"
+        },
+        "packages": [
+          {
+            "name": "@opentelemetry/api",
+            "version": "1.10.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-logs-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-metrics-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-trace-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-logs",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-metrics",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-node",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          }
+        ],
+        "command": "npm install --save-exact @opentelemetry/api@1.10.0 @opentelemetry/exporter-logs-otlp-proto@0.302.0 @opentelemetry/exporter-metrics-otlp-proto@0.302.0 @opentelemetry/exporter-trace-otlp-proto@0.302.0 @opentelemetry/sdk-logs@3.1.2 @opentelemetry/sdk-metrics@3.1.2 @opentelemetry/sdk-node@0.302.0",
+        "lock": {
+          "format": "npm-package-lock",
+          "path": "subjects/anthropic-node/L0/package-lock.json",
+          "sha256": "9bfb042509b45f566b2d821a4f2e6753958165a2b8d2c10dcd47a87e76da22e9"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": true,
+        "file": "telemetry.mjs",
+        "place": "Next to your entry point. The start command loads it.",
+        "language": "javascript",
+        "content": "// OpenTelemetry for this application: traces, metrics and logs, exported over OTLP/HTTP.\n//\n// Load it before your application: node --import ./telemetry.mjs <your entry point>. The exporters\n// read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from\n// OTEL_SERVICE_NAME.\n\nimport { OTLPLogExporter } from \"@opentelemetry/exporter-logs-otlp-proto\";\nimport { OTLPMetricExporter } from \"@opentelemetry/exporter-metrics-otlp-proto\";\nimport { OTLPTraceExporter } from \"@opentelemetry/exporter-trace-otlp-proto\";\nimport { BatchLogRecordProcessor } from \"@opentelemetry/sdk-logs\";\nimport { PeriodicExportingMetricReader } from \"@opentelemetry/sdk-metrics\";\nimport { NodeSDK } from \"@opentelemetry/sdk-node\";\n\nconst sdk = new NodeSDK({\n  traceExporter: new OTLPTraceExporter(),\n  metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],\n  logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],\n});\nsdk.start();\n",
+        "source": {
+          "path": "subjects/_shared/node/telemetry.mjs",
+          "sha256": "1d6cffa611b233c54f7806d58de0c66e72cad361e13e40d97bf5f60b8d664d47"
+        }
+      },
+      "start": {
+        "kind": "sidecar",
+        "image": "otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02",
+        "platform": "linux",
+        "capabilities": [
+          "BPF",
+          "DAC_READ_SEARCH",
+          "NET_RAW",
+          "PERFMON",
+          "SYS_PTRACE"
+        ],
+        "shares": [
+          "pid"
+        ],
+        "config": {
+          "discovery": {
+            "exclude_otel_instrumented_services": false,
+            "instrument": [
+              {
+                "exe_path": "*node*"
+              }
+            ]
+          },
+          "ebpf": {
+            "buffer_sizes": {
+              "http": 65536
+            },
+            "payload_extraction": {
+              "http": {
+                "genai": {
+                  "anthropic": {
+                    "enabled": true
+                  },
+                  "bedrock": {
+                    "enabled": true
+                  },
+                  "gemini": {
+                    "enabled": true
+                  },
+                  "openai": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "otel_metrics_export": {
+            "protocol": "http/protobuf"
+          },
+          "otel_traces_export": {
+            "instrumentations": [
+              "http",
+              "genai"
+            ],
+            "protocol": "http/protobuf"
+          }
+        },
+        "app": {
+          "kind": "command",
+          "command": "node --import ./telemetry.mjs {entrypoint}",
+          "replaces": "node {entrypoint}"
+        }
+      },
+      "expect": {
+        "summary": "13 of 16 checks pass in every scenario: spans (call span is a client span · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (token usage metric). 3 checks have gaps.",
+        "get": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span"
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span"
+          },
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call"
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call"
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call"
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error"
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric"
+          }
+        ],
+        "gaps": [
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span",
+            "outcome": "fail",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": "\"anthropic.messages.create\", expected \"chat mock-chat\""
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span",
+            "outcome": "fail",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1"
+            ],
+            "observed": "2 spans for 1 call"
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          }
+        ],
+        "content": {
+          "captured": null,
+          "setting": null,
+          "scored": false
+        }
+      },
+      "caveats": [
+        {
+          "kind": "out-of-process",
+          "text": "Runs as a privileged container next to your application, on Linux only, sharing its PID namespace. You change the deployment, not the code."
+        },
+        {
+          "kind": "duplicate-spans",
+          "text": "More than one span per model call in some scenarios (2 spans for 1 call)."
+        }
+      ],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "e5e6607ecea466e5ccf1fcd1da241d9239086adc168bc4fbb43b8b1b7cf96f62",
+          "bundles": [
+            {
+              "digest": "11eff907c5254cfd40176430c218bb7cf5c53537d7a6e3f7afb26e97ce8fc797",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "c0755d18097bc48a32ed03d205b00009844447803c61c61ee8214b8bc236b9a5",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "79be3d2f3833c90fc200df762a3cdf01e919377e1899726878ec5e733d45a46b",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "969097e36dd68b0ba2a593abb9a00367f49ca0e7b7396b787b245eaaee1de99c",
+          "bundles": [
+            {
+              "digest": "18e182bdcaa1d1c7901541ddff49b96a700e65265536cce0cc6a91814d2e8415",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "c840a96568cacf356e5a61c6a6e4bd5af44d6ffe9625b186f186eac722bd9bdc",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "cd91d24bde8aab71b0ca8db525e1d9114d793d701406e19fdf59baf22569302f",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "ceb743f553ee068620e38490cc993eb8e4d31644cd789ffbc0e8e6e28cc3eca4",
+          "bundles": [
+            {
+              "digest": "8e019dcc1ee60d435d16895cf2b1420c76f4fd2b859d5576fe21b49e8429e6f9",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "16d91dcdcfc6db2e96fade297043d4f153cbda5d1d77709fa087618e1dd0f69b",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "d6e8d2c3e123802046cea65e82ba5ade4174da7b0621878a86068eea72551260",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "in_process",
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "standing": {
+        "layer": "L0",
+        "capability": {
+          "passed": 26,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 23,
+          "scored": 33
+        },
+        "percent": 72
+      },
+      "measured": {
+        "from": "2026-12-11",
+        "to": "2026-12-11"
+      },
+      "install": {
+        "ecosystem": "npm",
+        "requires": {
+          "ecosystem": "npm",
+          "name": "@anthropic-ai/sdk",
+          "version": "1.18.0"
+        },
+        "packages": [
+          {
+            "name": "@opentelemetry/api",
+            "version": "1.10.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-logs-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-metrics-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-trace-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-logs",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-metrics",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-node",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          }
+        ],
+        "command": "npm install --save-exact @opentelemetry/api@1.10.0 @opentelemetry/exporter-logs-otlp-proto@0.302.0 @opentelemetry/exporter-metrics-otlp-proto@0.302.0 @opentelemetry/exporter-trace-otlp-proto@0.302.0 @opentelemetry/sdk-logs@3.1.2 @opentelemetry/sdk-metrics@3.1.2 @opentelemetry/sdk-node@0.302.0",
+        "lock": {
+          "format": "npm-package-lock",
+          "path": "subjects/anthropic-node/L0/package-lock.json",
+          "sha256": "9bfb042509b45f566b2d821a4f2e6753958165a2b8d2c10dcd47a87e76da22e9"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": true,
+        "file": "telemetry.mjs",
+        "place": "Next to your entry point. The start command loads it.",
+        "language": "javascript",
+        "content": "// OpenTelemetry for this application: traces, metrics and logs, exported over OTLP/HTTP.\n//\n// Load it before your application: node --import ./telemetry.mjs <your entry point>. The exporters\n// read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from\n// OTEL_SERVICE_NAME.\n\nimport { OTLPLogExporter } from \"@opentelemetry/exporter-logs-otlp-proto\";\nimport { OTLPMetricExporter } from \"@opentelemetry/exporter-metrics-otlp-proto\";\nimport { OTLPTraceExporter } from \"@opentelemetry/exporter-trace-otlp-proto\";\nimport { BatchLogRecordProcessor } from \"@opentelemetry/sdk-logs\";\nimport { PeriodicExportingMetricReader } from \"@opentelemetry/sdk-metrics\";\nimport { NodeSDK } from \"@opentelemetry/sdk-node\";\n\nconst sdk = new NodeSDK({\n  traceExporter: new OTLPTraceExporter(),\n  metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],\n  logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],\n});\nsdk.start();\n",
+        "source": {
+          "path": "subjects/_shared/node/telemetry.mjs",
+          "sha256": "1d6cffa611b233c54f7806d58de0c66e72cad361e13e40d97bf5f60b8d664d47"
+        }
+      },
+      "start": {
+        "kind": "command",
+        "command": "node --import ./telemetry.mjs {entrypoint}",
+        "replaces": "node {entrypoint}"
+      },
+      "expect": {
+        "summary": "12 of 16 checks pass in every scenario: spans (call span is a client span · exactly one span per model call · failed call has error status); call attributes (operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call). 4 checks have gaps.",
+        "get": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span"
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span"
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span"
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call"
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call"
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error"
+          }
+        ],
+        "gaps": [
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span",
+            "outcome": "fail",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1",
+              "chat.error/1"
+            ],
+            "observed": "\"anthropic.messages.create\", expected \"chat mock-chat\""
+          },
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1",
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1"
+            ],
+            "observed": null
+          }
+        ],
+        "content": {
+          "captured": null,
+          "setting": null,
+          "scored": false
+        }
+      },
+      "caveats": [],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "d838354215d05645ccd299d5dd21fbaeb4690a0b4cd4d42fac59118a8567e3ed",
+          "bundles": [
+            {
+              "digest": "1a476cb5590dd4034c02ced00b357a3095401b4aa09fbbf933eaa2b76c69eb2c",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "719ba6b23c92dd604ebbd3df518432966ac479ebb16f5ddea71cdc15d728f7a0",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "4c27bd128dad44e021d037d61ae603668854b62007601cf270947854ffb7e862",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "938f2f222c9bbc2c372ce02474952a34f04dbc5ec5b7d76566725dd952b43991",
+          "bundles": [
+            {
+              "digest": "947f26486f63a43a309f8162a2ab0ef2b3014d7bfef37580635c886423d9db78",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "119331e21dbc41e16f94ea65b983e984ffa7fdc546ef673aec5f40586fcdcf94",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "be2b3d337213b98407a982b389e8cbbd1d03256cc881f0389ca212789d4434a9",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "d32a739f07f1d931f23027a073e53ccc5909b6e4231f507ad16f5c8736a3fabb",
+          "bundles": [
+            {
+              "digest": "021e6ad1c143a559288e53a04e048e8171414da77f6f24532cb43f2a8c4e9f6c",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "d01cd59bc8b015f3f06633f3efcc4ec6256ccac293fbe50dd84ef37a2d765afb",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "3a0a4a04fbf4a6b8587f58d7e8d99b949a76f66b2df9144f5615abbc1080dd4b",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "compared": true,
+      "rank": 1,
+      "capability": {
+        "passed": 32,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 31,
+        "scored": 33
+      },
+      "percent": 89,
+      "lost_on": null,
+      "lacks": [],
+      "page": "subjects/anthropic-node/OBI.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 2,
+      "capability": {
+        "passed": 26,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 23,
+        "scored": 33
+      },
+      "percent": 72,
+      "lost_on": "capability",
+      "lacks": [
+        "span.name",
+        "call.finish_reasons",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/anthropic-node/L0.html"
+    },
+    {
+      "layer": "L1",
+      "title": "Built in, all options on",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 3,
+      "capability": {
+        "passed": 26,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 23,
+        "scored": 33
+      },
+      "percent": 72,
+      "lost_on": "capability",
+      "lacks": [
+        "span.name",
+        "call.finish_reasons",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/anthropic-node/L1.html"
+    },
+    {
+      "layer": "L3",
+      "title": "OpenTelemetry instrumentation",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 26,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 23,
+        "scored": 33
+      },
+      "percent": 72,
+      "lost_on": "capability",
+      "lacks": [
+        "span.name",
+        "call.finish_reasons",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/anthropic-node/L3.html"
+    },
+    {
+      "layer": "L3-auto",
+      "title": "OpenTelemetry zero-code bundle",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 5,
+      "capability": {
+        "passed": 26,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 23,
+        "scored": 33
+      },
+      "percent": 72,
+      "lost_on": "capability",
+      "lacks": [
+        "span.name",
+        "call.finish_reasons",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/anthropic-node/L3-auto.html"
+    }
+  ],
+  "links": {
+    "page": "subjects/anthropic-node/",
+    "layers": "subjects/anthropic-node/layers.html",
+    "evidence_base": null
+  }
+}

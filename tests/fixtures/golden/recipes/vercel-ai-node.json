@@ -1,0 +1,825 @@
+{
+  "schema": "canitrace.recipe/1",
+  "subject": {
+    "id": "vercel-ai-node",
+    "title": "Vercel AI SDK on Node.js",
+    "family": {
+      "id": "vercel-ai",
+      "title": "Vercel AI SDK",
+      "kind": "framework"
+    },
+    "language": "javascript",
+    "runtime": {
+      "name": "node",
+      "version": "26.14.0"
+    },
+    "package": {
+      "ecosystem": "npm",
+      "name": "ai",
+      "version": "7.1.4"
+    },
+    "api": "openai.chat_completions",
+    "lookup": {
+      "names": [
+        "ai"
+      ],
+      "range": ">=7.1.4 <8.0.0",
+      "basis": "same-major",
+      "hint": null
+    }
+  },
+  "rubric": {
+    "version": "1",
+    "semconv": "1.41.0"
+  },
+  "scenarios": [
+    "chat.basic/1",
+    "chat.cached/1",
+    "chat.error/1"
+  ],
+  "measured": {
+    "from": "2026-12-11",
+    "to": "2026-12-11"
+  },
+  "score": {
+    "axis": "capability",
+    "out_of_box": {
+      "layer": "L0",
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0
+    },
+    "recommended": {
+      "layer": "OBI",
+      "capability": {
+        "passed": 36,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 33,
+        "scored": 33
+      },
+      "percent": 100
+    },
+    "gain": 100,
+    "in_process": {
+      "layer": "L2",
+      "capability": {
+        "passed": 33,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 27,
+        "scored": 33
+      },
+      "percent": 92
+    }
+  },
+  "verdict": {
+    "layer": "OBI",
+    "decided_by": "capability",
+    "runner_up": "L2",
+    "not_compared": []
+  },
+  "recipes": [
+    {
+      "role": "recommended",
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "standing": {
+        "layer": "OBI",
+        "capability": {
+          "passed": 36,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 33,
+          "scored": 33
+        },
+        "percent": 100
+      },
+      "measured": {
+        "from": "2026-12-11",
+        "to": "2026-12-11"
+      },
+      "install": {
+        "ecosystem": "npm",
+        "requires": {
+          "ecosystem": "npm",
+          "name": "ai",
+          "version": "7.1.4"
+        },
+        "packages": [
+          {
+            "name": "@opentelemetry/api",
+            "version": "1.10.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-logs-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-metrics-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-trace-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-logs",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-metrics",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-node",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@ai-sdk/openai",
+            "version": "4.0.133",
+            "role": "app",
+            "pre_release": false
+          }
+        ],
+        "command": "npm install --save-exact @opentelemetry/api@1.10.0 @opentelemetry/exporter-logs-otlp-proto@0.302.0 @opentelemetry/exporter-metrics-otlp-proto@0.302.0 @opentelemetry/exporter-trace-otlp-proto@0.302.0 @opentelemetry/sdk-logs@3.1.2 @opentelemetry/sdk-metrics@3.1.2 @opentelemetry/sdk-node@0.302.0",
+        "lock": {
+          "format": "npm-package-lock",
+          "path": "subjects/vercel-ai-node/L0/package-lock.json",
+          "sha256": "0ab92c67716aec62a8a84a0e38758d3990408fa27f39352a279b434f9850780a"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": true,
+        "file": "telemetry.mjs",
+        "place": "Next to your entry point. The start command loads it.",
+        "language": "javascript",
+        "content": "// OpenTelemetry for this application: traces, metrics and logs, exported over OTLP/HTTP.\n//\n// Load it before your application: node --import ./telemetry.mjs <your entry point>. The exporters\n// read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from\n// OTEL_SERVICE_NAME.\n\nimport { OTLPLogExporter } from \"@opentelemetry/exporter-logs-otlp-proto\";\nimport { OTLPMetricExporter } from \"@opentelemetry/exporter-metrics-otlp-proto\";\nimport { OTLPTraceExporter } from \"@opentelemetry/exporter-trace-otlp-proto\";\nimport { BatchLogRecordProcessor } from \"@opentelemetry/sdk-logs\";\nimport { PeriodicExportingMetricReader } from \"@opentelemetry/sdk-metrics\";\nimport { NodeSDK } from \"@opentelemetry/sdk-node\";\n\nconst sdk = new NodeSDK({\n  traceExporter: new OTLPTraceExporter(),\n  metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],\n  logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],\n});\nsdk.start();\n",
+        "source": {
+          "path": "subjects/_shared/node/telemetry.mjs",
+          "sha256": "1d6cffa611b233c54f7806d58de0c66e72cad361e13e40d97bf5f60b8d664d47"
+        }
+      },
+      "start": {
+        "kind": "sidecar",
+        "image": "otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02",
+        "platform": "linux",
+        "capabilities": [
+          "BPF",
+          "DAC_READ_SEARCH",
+          "NET_RAW",
+          "PERFMON",
+          "SYS_PTRACE"
+        ],
+        "shares": [
+          "pid"
+        ],
+        "config": {
+          "discovery": {
+            "exclude_otel_instrumented_services": false,
+            "instrument": [
+              {
+                "exe_path": "*node*"
+              }
+            ]
+          },
+          "ebpf": {
+            "buffer_sizes": {
+              "http": 65536
+            },
+            "payload_extraction": {
+              "http": {
+                "genai": {
+                  "anthropic": {
+                    "enabled": true
+                  },
+                  "bedrock": {
+                    "enabled": true
+                  },
+                  "gemini": {
+                    "enabled": true
+                  },
+                  "openai": {
+                    "enabled": true
+                  }
+                }
+              }
+            }
+          },
+          "otel_metrics_export": {
+            "protocol": "http/protobuf"
+          },
+          "otel_traces_export": {
+            "instrumentations": [
+              "http",
+              "genai"
+            ],
+            "protocol": "http/protobuf"
+          }
+        },
+        "app": {
+          "kind": "command",
+          "command": "node --import ./telemetry.mjs {entrypoint}",
+          "replaces": "node {entrypoint}"
+        }
+      },
+      "expect": {
+        "summary": "16 of 16 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (call duration metric · token usage metric). No gaps.",
+        "get": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span"
+          },
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span"
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span"
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span"
+          },
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call"
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call"
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call"
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error"
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric"
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric"
+          }
+        ],
+        "gaps": [],
+        "content": {
+          "captured": null,
+          "setting": null,
+          "scored": false
+        }
+      },
+      "caveats": [
+        {
+          "kind": "out-of-process",
+          "text": "Runs as a privileged container next to your application, on Linux only, sharing its PID namespace. You change the deployment, not the code."
+        }
+      ],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "dbcf5fed057ebfffe817922ada82a092bcf6965e427f46eebee124548e530595",
+          "bundles": [
+            {
+              "digest": "a38dfe6e1abb50a32cc327dc4b38ee6149e8b9922a09ea33c80331a38d469312",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "9e75e3cb70369b08d95ba9d4d523ad2c6d292498120a7654b5735d7448552381",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "ea0ca732eb6fe76494eddd73e5a0e8a0dde212a45412f2c08c901305b2bd632d",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "86a3d58d1cd6fecbe177c0193279f4afc2891372147e5f7fb7e2e700084b06ee",
+          "bundles": [
+            {
+              "digest": "0254f9aa9c76b1b326a3e38f164fe1936b875c07f3595c99b2ac3b2119ffa113",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "3af044e1bae7fb54be481cdd47dc905e66583a5c4f69da959790b89cf83e5669",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "489ed80b9c205039e735978985a647076f45a8006d2bde7ed93d912868abd17c",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "8a075fb9dd0c67b35c117e6ebb003713736328135fc602ec982c9f98006f9682",
+          "bundles": [
+            {
+              "digest": "e5b8ff28674d22c7b896505494d401efab3eab7a66b9d9f3c76711dd28f1e3bd",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "41ae6050da53d8457877718998a4185faef185951d0f4fc84fb5352eccb10832",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "1834a4b62e784900a4cd09e6411310de498562901e31cc2b73d96ea829bf87d7",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "in_process",
+      "layer": "L2",
+      "title": "Vendor instrumentation",
+      "runs": "in-process",
+      "standing": {
+        "layer": "L2",
+        "capability": {
+          "passed": 33,
+          "scored": 36
+        },
+        "conformance": {
+          "passed": 27,
+          "scored": 33
+        },
+        "percent": 92
+      },
+      "measured": {
+        "from": "2026-12-11",
+        "to": "2026-12-11"
+      },
+      "install": {
+        "ecosystem": "npm",
+        "requires": {
+          "ecosystem": "npm",
+          "name": "ai",
+          "version": "7.1.4"
+        },
+        "packages": [
+          {
+            "name": "@opentelemetry/api",
+            "version": "1.10.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-logs-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-metrics-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/exporter-trace-otlp-proto",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-logs",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-metrics",
+            "version": "3.1.2",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@opentelemetry/sdk-node",
+            "version": "0.302.0",
+            "role": "pipeline",
+            "pre_release": false
+          },
+          {
+            "name": "@ai-sdk/otel",
+            "version": "1.0.194",
+            "role": "layer",
+            "pre_release": false
+          },
+          {
+            "name": "@ai-sdk/openai",
+            "version": "4.0.133",
+            "role": "app",
+            "pre_release": false
+          }
+        ],
+        "command": "npm install --save-exact @opentelemetry/api@1.10.0 @opentelemetry/exporter-logs-otlp-proto@0.302.0 @opentelemetry/exporter-metrics-otlp-proto@0.302.0 @opentelemetry/exporter-trace-otlp-proto@0.302.0 @opentelemetry/sdk-logs@3.1.2 @opentelemetry/sdk-metrics@3.1.2 @opentelemetry/sdk-node@0.302.0 @ai-sdk/otel@1.0.194",
+        "lock": {
+          "format": "npm-package-lock",
+          "path": "subjects/vercel-ai-node/L2/package-lock.json",
+          "sha256": "0194babb4393b11fc18930f0400bf53d83d888e4db1c5dc3eaa4c4c37a91e800"
+        }
+      },
+      "env": [
+        {
+          "name": "OTEL_SERVICE_NAME",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Your service's name."
+        },
+        {
+          "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+          "value": null,
+          "origin": "wiring",
+          "substitute": true,
+          "note": "Where your collector or backend receives OTLP/HTTP."
+        }
+      ],
+      "bootstrap": {
+        "needed": true,
+        "file": "telemetry.mjs",
+        "place": "Next to your entry point. The start command loads it.",
+        "language": "javascript",
+        "content": "// OpenTelemetry for this application, and the AI SDK's OpenTelemetry integration: traces,\n// metrics and logs, exported over OTLP/HTTP.\n//\n// Load it before your application: node --import ./telemetry.mjs <your entry point>. The exporters\n// read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from\n// OTEL_SERVICE_NAME.\n\nimport { OpenTelemetry } from \"@ai-sdk/otel\";\nimport { OTLPLogExporter } from \"@opentelemetry/exporter-logs-otlp-proto\";\nimport { OTLPMetricExporter } from \"@opentelemetry/exporter-metrics-otlp-proto\";\nimport { OTLPTraceExporter } from \"@opentelemetry/exporter-trace-otlp-proto\";\nimport { BatchLogRecordProcessor } from \"@opentelemetry/sdk-logs\";\nimport { PeriodicExportingMetricReader } from \"@opentelemetry/sdk-metrics\";\nimport { NodeSDK } from \"@opentelemetry/sdk-node\";\nimport { registerTelemetry } from \"ai\";\n\nconst sdk = new NodeSDK({\n  traceExporter: new OTLPTraceExporter(),\n  metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],\n  logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],\n});\nsdk.start();\n\nregisterTelemetry(new OpenTelemetry());\n",
+        "source": {
+          "path": "subjects/vercel-ai-node/L2/telemetry.mjs",
+          "sha256": "0a00783fa175f7ee91eb00978facb4e4070f36afbdd5b641a609b2e540c8224d"
+        }
+      },
+      "start": {
+        "kind": "command",
+        "command": "node --import ./telemetry.mjs {entrypoint}",
+        "replaces": "node {entrypoint}"
+      },
+      "expect": {
+        "summary": "14 of 16 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); metrics (call duration metric). 2 checks have gaps.",
+        "get": [
+          {
+            "check": "span.kind",
+            "title": "Call span is a client span",
+            "area": "span"
+          },
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span"
+          },
+          {
+            "check": "span.single",
+            "title": "Exactly one span per model call",
+            "area": "span"
+          },
+          {
+            "check": "span.status_error",
+            "title": "Failed call has error status",
+            "area": "span"
+          },
+          {
+            "check": "call.finish_reasons",
+            "title": "Finish reasons",
+            "area": "call"
+          },
+          {
+            "check": "call.operation",
+            "title": "Operation name",
+            "area": "call"
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call"
+          },
+          {
+            "check": "call.request_model",
+            "title": "Requested model",
+            "area": "call"
+          },
+          {
+            "check": "call.response_id",
+            "title": "Response id",
+            "area": "call"
+          },
+          {
+            "check": "call.response_model",
+            "title": "Model that answered",
+            "area": "call"
+          },
+          {
+            "check": "usage.cache_read_input_tokens",
+            "title": "Input tokens read from cache",
+            "area": "usage"
+          },
+          {
+            "check": "usage.input_tokens",
+            "title": "Input tokens, cached tokens included",
+            "area": "usage"
+          },
+          {
+            "check": "usage.output_tokens",
+            "title": "Output tokens",
+            "area": "usage"
+          },
+          {
+            "check": "metric.operation_duration",
+            "title": "Call duration metric",
+            "area": "metric"
+          }
+        ],
+        "gaps": [
+          {
+            "check": "error.type",
+            "title": "Error type on a failed call",
+            "area": "error",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "metric.token_usage",
+            "title": "Token usage metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1"
+            ],
+            "observed": null
+          }
+        ],
+        "content": {
+          "captured": null,
+          "setting": null,
+          "scored": false
+        }
+      },
+      "caveats": [],
+      "evidence": [
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "84bc1f9025586bfa3b941b187d1b17778b369c9648329a9b42369f60e5181ac7",
+          "bundles": [
+            {
+              "digest": "1865bd01726d55a1d69e9cae6abafd27325144ef1026bb8ca70cbf9e139c21a4",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "9fa0b922e10484b3ba39427aaa087715d5330fe260674772959df56ea924a7b9",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "f1c203c351930ad78692aa285383a04ea10033bee6b9189e6fec10151953cd72",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.cached/1",
+          "result_sha256": "aa25d56f0eab516603673f5d23b3a5c54f5ea9d81b8ea6e3b3a67f53fec96987",
+          "bundles": [
+            {
+              "digest": "3764fa6aa498dcf19392058ec3e94e8a41844f7b3b71e1169d5a44e116498dc3",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "bd9652ad72e767597cbd0997b141396c5977b208f1ebc8cc6eddcd2674675b58",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "85417e09fb81890d5249fa7b255c200d7802a1bd610349bea53089cb44403c07",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.error/1",
+          "result_sha256": "24585f8e475c3e3555954e011ac24c29d64f2ec44b38a5da4b55b94a23a3d585",
+          "bundles": [
+            {
+              "digest": "a4b624f11a38626e7fc04a64c1d63edd4a60bc88e758d6e6ed5983eedd15ef99",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "23eb4f6fafcd2c9bcbb51c8bc315be6b2f470d56c3a1111538c2f8e61d94003c",
+              "release": "evidence-2026-12-11"
+            },
+            {
+              "digest": "b165444fa325f539a632b94f89d0eda7cc0a13331eb4633b67c1e2ed219e20c9",
+              "release": "evidence-2026-12-11"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "layers": [
+    {
+      "layer": "OBI",
+      "title": "eBPF instrumentation (OBI)",
+      "runs": "sidecar",
+      "compared": true,
+      "rank": 1,
+      "capability": {
+        "passed": 36,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 33,
+        "scored": 33
+      },
+      "percent": 100,
+      "lost_on": null,
+      "lacks": [],
+      "page": "subjects/vercel-ai-node/OBI.html"
+    },
+    {
+      "layer": "L2",
+      "title": "Vendor instrumentation",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 2,
+      "capability": {
+        "passed": 33,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 27,
+        "scored": 33
+      },
+      "percent": 92,
+      "lost_on": "capability",
+      "lacks": [
+        "error.type",
+        "metric.token_usage"
+      ],
+      "page": "subjects/vercel-ai-node/L2.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 3,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.single",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/vercel-ai-node/L0.html"
+    },
+    {
+      "layer": "L3-auto",
+      "title": "OpenTelemetry zero-code bundle",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 0,
+        "scored": 36
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 33
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.single",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage"
+      ],
+      "page": "subjects/vercel-ai-node/L3-auto.html"
+    }
+  ],
+  "links": {
+    "page": "subjects/vercel-ai-node/",
+    "layers": "subjects/vercel-ai-node/layers.html",
+    "evidence_base": null
+  }
+}

@@ -2,8 +2,9 @@
 
 ``build`` reads the results tree (``canitrace.results``), the packaged rubric and the packaged
 scenarios those results name, and the catalogue entries of the subjects they are for: no raw
-evidence, no clock, no network. It refuses a catalogue entry whose packages or lock digests
-differ from the run manifests it is shown with. The same inputs always give byte-identical
+evidence, no clock, no network. It refuses a catalogue entry whose packages, lock digests or
+recorded setup differ from the run manifests it is shown with, and a recipe that does not fit
+its schema (``canitrace.site.recipe``). The same inputs always give byte-identical
 files. ``write`` puts them in a directory that works from ``file://``: plain HTML with inline
 CSS, relative links (and, with an evidence URL, links to evidence bundles), the vendored fonts,
 and only the start page's two small scripts (ADR-0014, amended).
@@ -17,6 +18,7 @@ from pathlib import Path
 from canitrace.catalogue import CATALOGUE_DIR, Subject, load_subject
 from canitrace.results import Entry, load_results
 from canitrace.site.pages import render
+from canitrace.site.recipe import RecipeError
 
 MARKER = ".canitrace-site"
 """An empty file marking a directory as a built site, so that a rebuild may replace it."""
@@ -33,7 +35,8 @@ def _url(name: str, value: str | None) -> None:
 
 def catalogue_problems(subject: Subject, entries: Sequence[Entry]) -> list[str]:
     """Where the catalogue entry no longer matches the manifests of its results: the subject's
-    package, a layer's packages, or the SHA-256 of a layer's lock."""
+    package, a layer's packages, the SHA-256 of a layer's lock, or, in runs that recorded them
+    (ADR-0029), its start command and set-up file."""
     problems: set[str] = set()
     digests: dict[str, str] = {}
     for entry in entries:
@@ -51,6 +54,14 @@ def catalogue_problems(subject: Subject, entries: Sequence[Entry]) -> list[str]:
                 problems.add(f"{where}: the layer packages differ from the catalogue's")
             if manifest["lock"]["sha256"] != digests.get(layer.id):
                 problems.add(f"{where}: the lock differs from the catalogue's")
+            measured = manifest["layer"]
+            if "start" in measured and (
+                measured["start"] != layer.start
+                or measured.get("files", []) != [f.document() for f in layer.files]
+            ):
+                problems.add(
+                    f"{where}: the start command or set-up file differs from the catalogue's"
+                )
     return sorted(problems)
 
 
@@ -84,7 +95,10 @@ def build(
         problems += catalogue_problems(subjects[subject_id], group)
     if problems:
         raise SiteError("; ".join(problems))
-    return render(entries, subjects, evidence_url, base_url)
+    try:
+        return render(entries, subjects, evidence_url, base_url)
+    except RecipeError as error:
+        raise SiteError(str(error)) from error
 
 
 def write(files: Mapping[str, bytes], out: Path) -> None:
