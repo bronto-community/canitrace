@@ -8,9 +8,9 @@ Reads only the results tree, the packaged rubric and scenarios it names, and the
 entries of its subjects, which must match the results' manifests. Replaces an earlier
 build in --out but refuses to touch a non-empty directory that holds no built site. Prints the
 path of index.html. With --evidence-url, each evidence digest links to its bundle, a release
-asset (ADR-0024). With --base-url, the start page's prompt for a coding agent names
-instrument.md under it; without it, the prompt names the file alone. Exits 0 when the site was
-written, 1 otherwise.
+asset (ADR-0024). With --base-url, the start page's prompt for a coding agent, llms.txt and
+instrument.md link under it; without it, they link relative to the site root. Exits 0 when
+the site was written, 1 otherwise.
 """
 
 import argparse

@@ -9,7 +9,16 @@ from typing import Any, cast
 
 from jsonschema import Draft202012Validator, ValidationError
 
-KINDS = ("run-manifest", "evidence-index", "result", "rubric", "scenario", "subject", "recipe")
+KINDS = (
+    "run-manifest",
+    "evidence-index",
+    "result",
+    "rubric",
+    "scenario",
+    "subject",
+    "recipe",
+    "recipe-index",
+)
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _SCHEMA_TAG = re.compile(r"^canitrace\.(?P<kind>[a-z-]+)/(?P<version>[1-9][0-9]*)$")
 
@@ -119,6 +128,14 @@ def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
         return _rubric_problems(document)
     if kind in ("scenario", "recipe"):
         return []
+    if kind == "recipe-index":
+        problems: list[str] = []
+        for ecosystem, names in document["packages"].items():
+            problems += _sorted_unique(list(names), f"{ecosystem} names")
+            for name, entries in names.items():
+                subjects = [e["subject"] for e in entries]
+                problems += _sorted_unique(subjects, f"{ecosystem} {name} subjects")
+        return problems
     if kind == "subject":
         return _subject_problems(document)
     problems = _sorted_unique([c["id"] for c in document["checks"]], "check ids")

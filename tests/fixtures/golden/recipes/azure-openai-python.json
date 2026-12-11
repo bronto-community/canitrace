@@ -25,7 +25,7 @@
       ],
       "range": ">=3.66.0,<4",
       "basis": "same-major",
-      "hint": null
+      "hint": "openai.OpenAI with base_url set to an Azure OpenAI resource's /openai/v1/ endpoint. The AzureOpenAI client was not measured."
     }
   },
   "rubric": {

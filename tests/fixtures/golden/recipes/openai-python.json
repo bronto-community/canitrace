@@ -25,7 +25,7 @@
       ],
       "range": ">=3.65.0,<4",
       "basis": "same-major",
-      "hint": null
+      "hint": "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint."
     }
   },
   "rubric": {

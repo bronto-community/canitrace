@@ -7,6 +7,7 @@ from typing import Any
 
 from canitrace.catalogue import Subject
 from canitrace.results import Entry
+from canitrace.site.agents import subject_path
 from canitrace.site.checks import AREA_TITLES, Summed, area, check_order, gap_note, summed, titles
 from canitrace.site.checks import no_telemetry as _no_telemetry
 from canitrace.site.icons import icon
@@ -23,7 +24,6 @@ from canitrace.site.markup import (
     ring,
     subject_name,
 )
-from canitrace.site.recipe import document
 from canitrace.site.score import Score, in_process, percent, score
 from canitrace.site.setups import setup
 from canitrace.site.steps import steps
@@ -434,9 +434,11 @@ def _without_sidecar(subject: Subject, entries: Sequence[Entry], made: Doc | Non
     )
 
 
-def subject_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
+def subject_page(subject: Subject, entries: Sequence[Entry], recipe: Doc) -> bytes:
+    """The subject's page; ``recipe`` is its ``canitrace.recipe/1`` document, which the site
+    also publishes under ``api/v1/``."""
     found = verdict(entries)
-    made = {r["role"]: r for r in document(subject, entries)["recipes"]}
+    made = {r["role"]: r for r in recipe["recipes"]}
     scored: Score = score(entries, found)
     scenarios = _scenarios(entries)
     package = subject.package
@@ -480,7 +482,10 @@ def subject_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
         "<details><summary>Where the numbers come from</summary><div>\n"
         f"{sources(entries)}</div></details>\n</div>\n</section>\n"
     )
-    footer = '<p><a href="../../index.html">All SDKs</a></p>\n'
+    footer = (
+        '<p><a href="../../index.html">All SDKs</a> · For agents: <a href="../../'
+        f'{esc(subject_path(subject.id))}">this recipe as JSON</a></p>\n'
+    )
     return page(
         f"{subject_name(subject)}: canitrace",
         "../../",

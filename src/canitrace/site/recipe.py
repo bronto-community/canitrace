@@ -45,7 +45,7 @@ from canitrace.catalogue import (
     Subject,
     lock_key,
     lock_pins,
-    normalise,
+    lookup_key,
 )
 from canitrace.documents import DocumentError, validate
 from canitrace.evidence import release_tag
@@ -512,29 +512,23 @@ def recipes(subject: Subject, entries: Sequence[Entry], found: Verdict | None) -
 
 
 def lookup(subject: Subject) -> Doc:
-    """How a dependency leads here: the package's name as its ecosystem normalises it, and the
-    versions from the measured one up to the next major (next minor below 1.0)."""
+    """How a dependency leads here: the package's name as its ecosystem normalises it, then the
+    catalogue's ``lookup.also``; the versions from the measured one up to the next major (next
+    minor below 1.0); the catalogue's ``lookup.hint``."""
     package = subject.package
     match = _VERSION.match(package.version)
     if match is None:
         raise RecipeError(f"{subject.id}: cannot read version {package.version!r}")
     major, minor = int(match["major"]), int(match["minor"])
     basis = "same-minor" if major == 0 else "same-major"
+    names = [lookup_key(package.ecosystem, package.name), *subject.lookup_also]
     if package.ecosystem == "npm":
         upper = f"{major}.{minor + 1}.0" if major == 0 else f"{major + 1}.0.0"
-        return {
-            "names": [package.name],
-            "range": f">={package.version} <{upper}",
-            "basis": basis,
-            "hint": None,
-        }
-    upper = f"{major}.{minor + 1}" if major == 0 else f"{major + 1}"
-    return {
-        "names": [normalise(package.name)],
-        "range": f">={package.version},<{upper}",
-        "basis": basis,
-        "hint": None,
-    }
+        range_ = f">={package.version} <{upper}"
+    else:
+        upper = f"{major}.{minor + 1}" if major == 0 else f"{major + 1}"
+        range_ = f">={package.version},<{upper}"
+    return {"names": names, "range": range_, "basis": basis, "hint": subject.lookup_hint}
 
 
 def _lacks(winner: list[Summed], mine: list[Summed]) -> list[str]:

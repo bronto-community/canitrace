@@ -245,10 +245,13 @@ def test_a_recorded_setup_that_differs_is_refused(tmp_path: Path, recorded_resul
 def test_lookup_names_and_ranges(
     ecosystem: str, name: str, version: str, names: list[str], range_: str, basis: str
 ) -> None:
-    subject = load_subject("openai-python")
+    subject = load_subject("anthropic-python")
     changed = replace(subject, package=replace(subject.package, ecosystem=ecosystem, name=name))
     changed = replace(changed, package=replace(changed.package, version=version))
     assert lookup(changed) == {"names": names, "range": range_, "basis": basis, "hint": None}
+    curated = replace(changed, lookup_hint="Through X.", lookup_also=("y",))
+    assert lookup(curated)["names"] == [*names, "y"]
+    assert lookup(curated)["hint"] == "Through X."
 
 
 # --- the steps on the pages -----------------------------------------------------------------

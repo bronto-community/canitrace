@@ -1,0 +1,34 @@
+{
+  "schema": "canitrace.recipe-index/1",
+  "rubric": "1",
+  "measured": {
+    "from": "2026-12-11",
+    "to": "2026-12-11"
+  },
+  "packages": {
+    "pypi": {
+      "openai": [
+        {
+          "subject": "example-sdk",
+          "title": "OpenAI Python SDK",
+          "family": {
+            "id": "example",
+            "title": "<script>alert(\"x\")</script> & 'q' <b>",
+            "kind": "framework"
+          },
+          "api": "openai.chat_completions",
+          "hint": "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint.",
+          "measured_version": "3.65.0",
+          "range": ">=3.65.0,<4",
+          "basis": "same-major",
+          "recommended": "L2",
+          "runs": "in-process",
+          "percent": 75,
+          "out_of_box": null,
+          "pre_release": true,
+          "href": "subjects/example-sdk.json"
+        }
+      ]
+    }
+  }
+}

@@ -4,10 +4,11 @@
 scenarios those results name, and the catalogue entries of the subjects they are for: no raw
 evidence, no clock, no network. It refuses a catalogue entry whose packages, lock digests or
 recorded setup differ from the run manifests it is shown with, and a recipe that does not fit
-its schema (``canitrace.site.recipe``). The same inputs always give byte-identical
-files. ``write`` puts them in a directory that works from ``file://``: plain HTML with inline
-CSS, relative links (and, with an evidence URL, links to evidence bundles), the vendored fonts,
-and only the start page's two small scripts (ADR-0014, amended).
+its schema (``canitrace.site.recipe``), or an index that does not fit its own
+(``canitrace.site.agents``). The same inputs always give byte-identical files. ``write`` puts
+them in a directory that works from ``file://``: plain HTML with inline CSS, relative links
+(and, with an evidence URL, links to evidence bundles), the vendored fonts, the files for coding
+agents, and only the start page's two small scripts (ADR-0014, amended).
 """
 
 import hashlib
@@ -79,8 +80,8 @@ def build(
     ``evidence_url`` is where release assets are downloaded from, for example
     ``https://github.com/OWNER/NAME/releases/download``; with it, evidence digests link to their
     bundles (ADR-0024). ``base_url`` is where the site is served, such as
-    ``https://OWNER.github.io/NAME``; the start page's agent prompt names ``instrument.md``
-    under it. Nothing is fetched from either.
+    ``https://OWNER.github.io/NAME``; the start page's agent prompt, ``llms.txt`` and
+    ``instrument.md`` link under it. Nothing is fetched from either.
     """
     _url("evidence URL", evidence_url)
     _url("base URL", base_url)

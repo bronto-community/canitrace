@@ -58,6 +58,8 @@ title = "OpenAI Python SDK"
 family = { id = "openai", title = "OpenAI SDK", kind = "sdk" }
 language = "python"
 package = { ecosystem = "pypi", name = "openai", version = "3.65.0" }
+# lookup (ADR-0027): the same package also leads to azure-openai-python; the hint tells them apart.
+lookup = { hint = "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint." }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 scenarios = ["chat.basic", "chat.cached", "chat.error"]
