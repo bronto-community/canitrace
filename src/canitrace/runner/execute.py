@@ -496,6 +496,7 @@ def run(
             "name": "obi",
             "image": ensure_pinned_image(docker, obi.IMAGE_KEY),
             "config": obi_config(spec),
+            "capabilities": list(obi.CAPABILITIES),
         }
     manifest = evidence.build_manifest(
         spec,

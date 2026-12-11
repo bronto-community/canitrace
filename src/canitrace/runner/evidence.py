@@ -86,8 +86,10 @@ def build_manifest(
 ) -> Doc:
     """The run manifest, validated. Raises DocumentError.
 
-    ``sidecar`` is what runs next to the subject in layer OBI: the pinned image by digest and
-    the configuration it is given (ADR-0021).
+    ``sidecar`` is what runs next to the subject in layer OBI: the pinned image by digest, the
+    configuration it is given (ADR-0021) and the capabilities it runs with. The layer's declared
+    start command and bootstrap file, when the spec has them, are recorded as ``start`` and
+    ``files`` (ADR-0029).
     """
     manifest: Doc = {
         "schema": "canitrace.run-manifest/1",
@@ -103,6 +105,8 @@ def build_manifest(
             "id": spec.layer_id,
             "packages": [p.document() for p in spec.layer_packages],
             "config": dict(spec.layer_config),
+            **({} if spec.layer_start is None else {"start": spec.layer_start}),
+            **({"files": [f.document() for f in spec.layer_files]} if spec.layer_files else {}),
             **({} if sidecar is None else {"sidecar": sidecar}),
         },
         "scenario": scenario_document(spec),

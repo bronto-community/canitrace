@@ -3,7 +3,8 @@
 - Status: accepted
 - Date: 2026-12-07, amended 2026-12-08 (framework subjects; attribute checks on call spans;
   anthropic-python; bedrock-python) and 2026-12-09 (gemini-python, azure-openai-python,
-  anthropic-node and the Node.js runtime) and 2026-12-10 (bedrock-node, vercel-ai-node)
+  anthropic-node and the Node.js runtime) and 2026-12-10 (bedrock-node, vercel-ai-node,
+  openai-node)
 
 ## Context
 
@@ -390,3 +391,9 @@ Python, it now says "the runtime's":
   4.0.133, whose OpenTelemetry code is the vendor's separate package `@ai-sdk/otel` 1.0.194: L0
   emits nothing, no L1 (no native option makes telemetry without adding a package), L2 is
   `@ai-sdk/otel`, no L3, L3-auto and OBI. ADR-0028 has the reasoning and the sources.
+- For openai-node the research is dated 2026-12-10: `openai` 7.72.0, the official SDK, calling
+  Chat Completions as openai-python. No OpenTelemetry code (L0), its debug log only (L1), no L2,
+  `@opentelemetry/instrumentation-openai` 0.24.1 as released, which supports `openai` below 7 and
+  declines the SDK (L3), `@opentelemetry/auto-instrumentations-node` 0.84.1 (L3-auto, with the
+  same declining instrumentation) and OBI. ADR-0026's second 2026-12-10 amendment has the
+  reasoning and the sources.

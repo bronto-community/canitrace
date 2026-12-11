@@ -2,21 +2,23 @@
 
 One non-streamed ``ChatOpenAI.invoke`` per scenario, with ``max_retries=0`` so a 429 stays one
 request. The sandbox wiring comes from the environment: OPENAI_BASE_URL and OPENAI_API_KEY (the
-mock), OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and
-CANITRACE_REQUEST_MODEL (what to do) and CANITRACE_LAYER (baked into the image). The pipeline,
-the exit codes and the flush at exit are shared with the other Python framework drivers
-(``canitrace_driver``, from subjects/_shared/python).
+mock), OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL
+(what to do) and CANITRACE_LAYER (baked into the image). The pipeline, the exit codes and the flush
+at exit are shared with the other Python framework drivers (``canitrace_driver``, from
+subjects/_shared/python).
 
-- L0 sets up the OpenTelemetry SDK, as an application would, and nothing else.
+- L0 imports the application's telemetry set-up first (subjects/_shared/python/telemetry.py,
+  ADR-0029): the OpenTelemetry SDK with OTLP export, as an application starts it. Nothing else.
 - L1 turns on LangChain's own tracing (LangSmith) in OpenTelemetry-only mode, through the layer's
-  configuration. LangSmith picks up the global tracer provider L0's set-up installs. Its runs
-  are handed to OpenTelemetry by a background thread, so the driver waits for it before
-  flushing; errors LangSmith logs while exporting count as failed exports.
-- L3 is launched by launch.sh under opentelemetry-instrument, the instrumentation's documented
-  zero-code path. The driver only checks that the SDK and the instrumentation are in place.
+  configuration. LangSmith picks up the global tracer provider L0's set-up installs. Its runs are
+  handed to OpenTelemetry by a background thread, so the driver waits for it before flushing; errors
+  LangSmith logs while exporting count as failed exports.
+- L3 is started under opentelemetry-instrument, its declared start command, the instrumentation's
+  documented zero-code path. The driver only checks that the SDK and the instrumentation are in
+  place.
 - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), also under
-  opentelemetry-instrument. The driver checks only the SDK: which instrumentations the bundle
-  brings is what is measured.
+  opentelemetry-instrument. The driver checks only the SDK: which instrumentations the bundle brings
+  is what is measured.
 """
 
 import os
@@ -27,11 +29,9 @@ from canitrace_driver import (
     PROMPT,
     SetupError,
     Telemetry,
-    installed_sdk,
     main,
+    pipeline,
     report,
-    setup_sdk,
-    watch_errors,
     zero_code_bundle,
 )
 from langchain_openai import ChatOpenAI
@@ -43,8 +43,7 @@ def langsmith_otel() -> Telemetry:
     from langsmith import utils
     from langsmith.run_trees import get_cached_client
 
-    telemetry = setup_sdk()
-    watch_errors("langsmith")
+    telemetry = pipeline("langsmith")
     if not utils.tracing_is_enabled():
         raise SetupError("LangSmith tracing is not enabled")
     client = get_cached_client()
@@ -59,8 +58,7 @@ def zero_code() -> Telemetry:
     """The SDK and instrumentation opentelemetry-instrument set up, checked to be in place."""
     from opentelemetry.instrumentation.genai.langchain import LangChainInstrumentor
 
-    watch_errors()
-    telemetry = installed_sdk()
+    telemetry = pipeline()
     if not LangChainInstrumentor().is_instrumented_by_opentelemetry:
         raise SetupError("zero-code did not instrument langchain")
     return telemetry
@@ -95,7 +93,7 @@ def chat_rate_limited(name: str) -> int:
 
 
 LAYERS = {
-    "L0": setup_sdk,
+    "L0": pipeline,
     "L1": langsmith_otel,
     "L3": zero_code,
     "L3-auto": zero_code_bundle,

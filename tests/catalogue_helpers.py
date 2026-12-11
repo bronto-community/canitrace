@@ -43,6 +43,7 @@ def lock_text(pins: Mapping[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+BOOTSTRAP_TEXT = "from opentelemetry import trace  # the application's set-up\n"
 BASE_PINS = {"example-sdk": "1.0.0", "shared-dep": "2.0"}
 L3_PINS = BASE_PINS | {"example-instrumentation": "0.1b0"}
 
@@ -66,4 +67,9 @@ def write_subject(
     for layer_id, pins in locks.items():
         (directory / layer_id).mkdir()
         (directory / layer_id / "requirements.txt").write_text(lock_text(pins), "utf-8")
+    for layer in cast(dict[str, Doc], document.get("layers", {})).values():
+        bootstrap = (directory / str(layer.get("bootstrap", ""))).resolve()
+        if "bootstrap" in layer and bootstrap.is_relative_to(directory.resolve()):
+            bootstrap.parent.mkdir(parents=True, exist_ok=True)
+            bootstrap.write_text(BOOTSTRAP_TEXT, "utf-8")
     return directory

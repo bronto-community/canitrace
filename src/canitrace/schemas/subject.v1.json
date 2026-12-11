@@ -83,7 +83,7 @@
     "layer": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["description", "packages", "config", "lock"],
+      "required": ["description", "packages", "config", "lock", "start"],
       "properties": {
         "description": { "type": "string", "minLength": 1, "maxLength": 300 },
         "packages": {
@@ -101,6 +101,16 @@
           "description": "The layer's lock file, relative to the subject directory.",
           "type": "string",
           "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
+        },
+        "start": {
+          "description": "How the application starts in this layer, {entrypoint} for its own file: python {entrypoint}, opentelemetry-instrument python {entrypoint}, node --import ./telemetry.mjs {entrypoint}. The runner starts the driver with exactly this, adding only the runtime's harness flags (checked in code, ADR-0029).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9@./_=:+-]+( [A-Za-z0-9@./_=:+-]+)* \\{entrypoint\\}$"
+        },
+        "bootstrap": {
+          "description": "The telemetry set-up file a user adds in this layer, if any: relative to the subject directory, or ../_shared/<runtime>/<file> for one every subject of the runtime shares. Plain application code, nothing of the harness (ADR-0029).",
+          "type": "string",
+          "pattern": "^(\\.\\./_shared/[a-z0-9-]+/)?[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"
         }
       }
     }

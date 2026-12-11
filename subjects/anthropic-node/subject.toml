@@ -76,21 +76,25 @@ not_applicable = []
 
 [layers.L0]
 description = """\
-The SDK with default settings, which include its own OpenTelemetry tracing of every API call \
-(no metrics or logs). The driver starts the OpenTelemetry SDK for Node.js with OTLP export, as \
+The SDK with default settings, which include its own OpenTelemetry tracing of every API call (no \
+metrics or logs). Its set-up file starts the OpenTelemetry SDK for Node.js with OTLP export, as \
 an application would, and the SDK's tracing uses its global tracer provider."""
 packages = []
 config = {}
 lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"
 
 [layers.L1]
 description = """\
 The SDK with its own telemetry options at maximum: its tracing also records message content \
 (ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=content), and its debug log (ANTHROPIC_LOG=debug) \
-goes to the console. The driver starts the OpenTelemetry SDK as in L0."""
+goes to the console. Its set-up file starts the OpenTelemetry SDK as in L0."""
 packages = []
 config = { ANTHROPIC_LOG = "debug", ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE = "content" }
 lock = "L1/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"
 
 [layers.L3]
 description = """\
@@ -102,6 +106,8 @@ packages = [
 ]
 config = {}
 lock = "L3/package-lock.json"
+start = "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./telemetry.mjs {entrypoint}"
+bootstrap = "L3/telemetry.mjs"
 
 [layers.L3-auto]
 description = """\
@@ -112,6 +118,7 @@ packages = [
   { ecosystem = "npm", name = "@opentelemetry/auto-instrumentations-node", version = "0.84.1" },
 ]
 lock = "L3-auto/package-lock.json"
+start = "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import=@opentelemetry/auto-instrumentations-node/register {entrypoint}"
 
 # The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the
 # bundle's default protocol, and everything else is the bundle's defaults.
@@ -128,3 +135,5 @@ packages = [
 ]
 config = {}
 lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"

@@ -1,16 +1,22 @@
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from canitrace.catalogue import RUNTIMES
-from canitrace.runner import policy
+from canitrace.catalogue import RUNTIMES, load_subject, subject_ids
+from canitrace.measure import _spec  # pyright: ignore[reportPrivateUsage]
+from canitrace.runner import launcher, obi, policy
+from canitrace.runner.launcher import LAUNCHERS
 from canitrace.runner.plan import (
     COLLECTOR_CONFIG,
     DUMMY_API_KEY,
     LABEL,
+    SERVICE_NAME,
+    ObiInputs,
     Plan,
     PlanError,
+    SetupFile,
     collector_config,
     make_plan,
     parse_pins,
@@ -18,6 +24,8 @@ from canitrace.runner.plan import (
     subject_env,
 )
 from tests.runner_helpers import IMAGE_ID, RUN_ID, make_inputs, make_spec
+
+OBI_IMAGE = "otel/ebpf-instrument:v1@sha256:" + "ef" * 32
 
 ROLES = ("mock", "collector", "subject")
 
@@ -241,3 +249,79 @@ def test_pins_refuse_a_key_twice() -> None:
     line = f"FROM python:3.14-slim@{DIGEST} AS python\n"
     with pytest.raises(ValueError, match="pinned twice"):
         parse_pins(line * 2)
+
+
+# --- the declared start and bootstrap (ADR-0029) -----------------------------------------------
+
+BOOTSTRAP = SetupFile("subjects/example-sdk/L0/telemetry.py", "d" * 64)
+
+
+def test_without_a_start_the_subject_runs_its_images_command(plan: Plan) -> None:
+    subject = argv_of(plan, "subject")
+    assert not any(a.startswith("--entrypoint") for a in subject)
+    assert subject[-1] == IMAGE_ID
+
+
+def test_the_subject_runs_the_declared_start(tmp_path: Path) -> None:
+    spec = make_spec(layer_start="opentelemetry-instrument python {entrypoint}")
+    subject = argv_of(make_plan(spec, make_inputs(tmp_path)), "subject")
+    assert "--entrypoint=opentelemetry-instrument" in subject
+    assert subject[subject.index(IMAGE_ID) + 1 :] == [
+        "python",
+        "-P",
+        "-B",
+        "/opt/subject/driver.py",
+    ]
+
+
+def test_an_unrunnable_start_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(PlanError, match="must run python once"):
+        make_plan(make_spec(layer_start="ruby {entrypoint}"), make_inputs(tmp_path))
+
+
+def test_a_python_bootstrap_is_named_for_the_driver_to_import() -> None:
+    env = dict(subject_env(make_spec(layer_start="python {entrypoint}", layer_files=(BOOTSTRAP,))))
+    assert env[launcher.BOOTSTRAP_ENV] == "telemetry"
+    assert launcher.BOOTSTRAP_ENV not in dict(subject_env(make_spec()))
+
+
+def test_the_sandbox_names_the_service_unless_the_layer_does() -> None:
+    assert dict(subject_env(make_spec(layer_config={})))["OTEL_SERVICE_NAME"] == SERVICE_NAME
+    names = [n for n, _ in subject_env(make_spec()) if n == "OTEL_SERVICE_NAME"]
+    assert names == ["OTEL_SERVICE_NAME"]
+
+
+def _catalogue_layers() -> list[tuple[str, str]]:
+    return [(s, layer) for s in subject_ids() for layer in load_subject(s).layers]
+
+
+@pytest.mark.parametrize(("subject_id", "layer_id"), _catalogue_layers())
+def test_every_catalogue_layer_runs_exactly_its_declared_setup(
+    tmp_path: Path, subject_id: str, layer_id: str
+) -> None:
+    """The spec measure builds from the catalogue starts the subject with the layer's declared
+    start, and nothing in the plan adds to it but the runtime's harness flags (ADR-0029)."""
+    subject = load_subject(subject_id)
+    layer = subject.layers[layer_id]
+    spec = _spec(subject, layer, subject.scenarios[0], "unused", 0, 1, 60)
+    assert (spec.layer_start, spec.layer_files) == (layer.start, layer.files)
+    inputs = make_inputs(tmp_path)
+    if layer_id == obi.LAYER:
+        inputs = replace(inputs, obi=ObiInputs(OBI_IMAGE, tmp_path / "obi.yaml", ()))
+    subject_argv = argv_of(make_plan(spec, inputs), "subject")
+    launched = subject_argv[subject_argv.index(IMAGE_ID) + 1 :]
+    command = launcher.command(subject.runtime_name, layer.start)
+    runtime = LAUNCHERS[subject.runtime_name]
+    harness = set(runtime.flags + runtime.wrapped_flags)
+    as_declared = [
+        runtime.entrypoint if w == launcher.ENTRYPOINT else w for w in layer.start.split(" ")
+    ]
+    assert [w for w in command if w not in harness] == as_declared
+    if layer_id == obi.LAYER:  # behind the gate, which runs the same command
+        assert launched[-len(command) :] == list(command)
+    else:
+        assert f"--entrypoint={command[0]}" in subject_argv
+        assert launched == list(command[1:])
+    env = dict(subject_env(spec))
+    if subject.runtime_name == "python" and layer.bootstrap is not None:
+        assert env[launcher.BOOTSTRAP_ENV] == layer.bootstrap.stem

@@ -18,28 +18,30 @@
 // (the SDK signs with them, the mock checks no signature) and AWS_REGION (the variable the
 // JavaScript SDK reads; boto3 reads AWS_DEFAULT_REGION); OTEL_EXPORTER_OTLP_ENDPOINT (the
 // collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL (what to do) and CANITRACE_LAYER
-// (baked into the image). The pipeline, the exit codes and the flush at exit are shared with the
-// other Node.js drivers (./canitrace-driver.mjs, from subjects/_shared/node).
+// (baked into the image). The pipeline check, the exit codes and the flush at exit are shared with
+// the other Node.js drivers (./canitrace-driver.mjs, from subjects/_shared/node).
 //
-// The SDK is imported only once the layer's telemetry is set up, as an application loads its
-// telemetry first (`node --import`), so an instrumentation can hook the import.
+// Each layer's set-up is declared in subject.toml (ADR-0029): its start command preloads it before
+// the driver runs, as an application loads its telemetry first (`node --import`). The driver only
+// checks it took effect, and imports the SDK only then, so an instrumentation can hook the import.
 //
-// - L0 sets up the OpenTelemetry SDK, as an application would. The AWS SDK emits nothing through
-//   it; L0 measures that.
+// - L0 preloads the application's telemetry set-up (subjects/_shared/node/telemetry.mjs): the
+//   OpenTelemetry SDK with OTLP export. The AWS SDK emits nothing through it; L0 measures that.
 // - L3 is L0 plus the OpenTelemetry project's AWS SDK instrumentation, registered with NodeSDK as
-//   its README shows, with its default options; launch.sh starts node with OpenTelemetry's ESM
-//   loader hook, which ES modules need (opentelemetry-js doc/esm-support.md). The driver checks
-//   that the instrumentation is enabled and has wrapped the client's `send`.
-// - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), preloaded by
-//   launch.sh with `node --import` and the same loader hook. The driver checks only the SDK:
-//   which instrumentations the bundle brings is what is measured.
+//   its README shows, with its default options (L3/telemetry.mjs), and node started with
+//   OpenTelemetry's ESM loader hook, which ES modules need (opentelemetry-js
+//   doc/esm-support.md). The driver checks that the instrumentation has wrapped the client's
+//   `send`.
+// - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), preloaded with
+//   `node --import` and the same loader hook. The driver checks only the SDK: which
+//   instrumentations the bundle brings is what is measured.
 
 import {
   PROMPT,
   SetupError,
+  pipeline,
   report,
   run,
-  setupSdk,
   zeroCodeBundle,
 } from "./canitrace-driver.mjs";
 
@@ -60,24 +62,18 @@ async function client() {
 
 /** L0: the application's SDK; the AWS SDK has no telemetry setting to leave at its default. */
 async function native() {
-  const telemetry = setupSdk();
+  const telemetry = pipeline();
   await client();
   return telemetry;
 }
 
 /**
- * L3: L0 plus the instrumentation, registered as its README shows, checked to be in place: the
- * instrumentation wraps `send` of the Smithy client every AWS SDK client extends. The
- * instrumentation is imported here, before the SDK.
+ * L3: L0 plus the instrumentation, registered by the set-up as its README shows, checked to be
+ * in place: the instrumentation wraps `send` of the Smithy client every AWS SDK client extends.
  */
 async function community() {
-  const { AwsInstrumentation } = await import(INSTRUMENTATION);
-  const instrumentation = new AwsInstrumentation();
-  const telemetry = setupSdk([instrumentation]);
+  const telemetry = pipeline();
   const bedrock = await client();
-  if (!instrumentation.isEnabled()) {
-    throw new SetupError(`${INSTRUMENTATION} is not enabled`);
-  }
   if (!bedrock.send.__wrapped) {
     throw new SetupError(`${INSTRUMENTATION} did not patch the AWS SDK client`);
   }

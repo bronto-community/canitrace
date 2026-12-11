@@ -337,7 +337,7 @@ footer.prov details>div,footer.prov details>dl{padding-bottom:1rem}
 <span class="label accent">L0 · Native, default settings</span>
 <h1>Built in</h1>
 <p>Amazon Bedrock (Python): <code>boto3</code> 1.44.20 (pypi). Adds no packages.</p>
-<p>boto3 with default settings. It has no telemetry of its own. The driver sets up the OpenTelemetry SDK with OTLP export, as an application would, so anything boto3 emitted through the OpenTelemetry API would be captured.</p>
+<p>boto3 with default settings. It has no telemetry of its own. Its set-up file starts the OpenTelemetry SDK with OTLP export, as an application would, so anything boto3 emitted through the OpenTelemetry API would be captured.</p>
 <ul class="counts" aria-label="Passing checks at L0"><li><b>chat.basic v1</b>: 0/11 capability, 0/10 conformance</li><li><b>chat.cached v1</b>: 0/12 capability, 0/11 conformance</li><li><b>chat.error v1</b>: 0/9 capability, 0/8 conformance</li></ul>
 </section>
 <details><summary id="legend">How to read this</summary><div class="prose">

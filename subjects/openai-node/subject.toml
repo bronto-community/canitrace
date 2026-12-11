@@ -1,0 +1,132 @@
+# The official OpenAI TypeScript and JavaScript SDK on Node.js (ADR-0013, ADR-0026), calling the
+# Chat Completions API against the OpenAI Chat Completions mock (ADR-0011), with the same calls
+# as openai-python.
+#
+# Each layer is an npm project: <layer>/package.json pins the subject, the application's
+# OpenTelemetry pipeline and the layer's packages exactly; <layer>/package-lock.json is npm's
+# lock (lockfile version 3, every package with its sha512 integrity hash), installed with
+# `npm ci --ignore-scripts`. Regenerate them from the repository root, L0 first, since the other
+# layers start from L0's lock and only add to it:
+#
+#   uv run python -m tools.refresh_locks --subject openai-node
+#
+# L1 adds nothing, so its files equal L0's. Update the versions below, which a test keeps equal
+# to the locks.
+#
+# The application's pipeline, in every layer and no layer's packages, is anthropic-node's:
+# @opentelemetry/sdk-node 0.302.0 (NodeSDK) with the OTLP/HTTP protobuf exporters 0.302.0,
+# @opentelemetry/sdk-metrics and sdk-logs 3.1.2 and @opentelemetry/api 1.10.0, still the newest
+# releases on 2026-12-10.
+#
+# Layers, researched 2026-12-10 (ADR-0013: chosen by dated research, never from memory):
+# - native: openai 7.72.0 (2026-12-09) has no OpenTelemetry code: no dependencies at all (its
+#   peer dependencies, ws, zod, undici and the cloud auth libraries, are optional), no
+#   @opentelemetry import, and it injects no trace context (`traceparent` appears in the
+#   tarball only in the list of metadata headers its Responses WebSocket keeps). Its only
+#   telemetry option is its logger: OPENAI_LOG (or the `logLevel` client option) sets the
+#   client's log level, default warn, and at debug it logs every request and response to the
+#   console with the credentials redacted. Hence L0 and L1 (OPENAI_LOG=debug, openai-python's L1).
+#   https://www.npmjs.com/package/openai/v/7.72.0  https://github.com/openai/openai-node
+#   and the source in the 7.72.0 tarball (client.mjs, internal/utils/log.mjs).
+# - vendor first-class: none. OpenAI publishes no OpenTelemetry package for the SDK on npm
+#   (registry search for openai and opentelemetry, 2026-12-10).
+# - OpenTelemetry community: @opentelemetry/instrumentation-openai 0.24.1 (2026-12-03, from
+#   opentelemetry-js-contrib). Its release, and its source on main on 2026-12-10, patch openai
+#   >=4.19.0 <7 only (README "Supported Versions"; InstrumentationNodeModuleDefinition("openai",
+#   [">=4.19.0 <7"])); openai 7.0.0 came out on 2026-07-27. L3 measures the release as installed
+#   today, against the current SDK, which it declines (ADR-0023, ADR-0026). It is also part of
+#   @opentelemetry/auto-instrumentations-node (^0.24.1), so L3-auto declines the SDK too.
+#   https://www.npmjs.com/package/@opentelemetry/instrumentation-openai/v/0.24.1
+#   https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/instrumentation-openai
+# - Third-party (L4, not measured): Arize's @arizeai/openinference-instrumentation-openai 4.7.3
+#   (OpenInference attributes) and @traceloop/instrumentation-openai 0.27.0 (2026-06-01, nothing
+#   since).
+#
+# L3-auto, researched 2026-12-10 (ADR-0019, ADR-0026): @opentelemetry/auto-instrumentations-node
+# 0.84.1 (2026-12-03), as for anthropic-node, preloaded with `node --import
+# @opentelemetry/auto-instrumentations-node/register` and the ESM loader hook, configured by
+# OTEL_* variables only. Its openai instrumentation is the 0.24.1 above, which declines openai 7;
+# its undici instrumentation sees the SDK's fetch.
+#   https://www.npmjs.com/package/@opentelemetry/auto-instrumentations-node/v/0.84.1
+#   https://opentelemetry.io/docs/zero-code/js/
+#
+# OBI, researched 2026-12-10 (ADR-0021, ADR-0026): OpenTelemetry eBPF Instrumentation v1.0.0 as a
+# privileged sidecar next to the unchanged L0 image, instrumenting the node executable. It
+# recognises OpenAI by the openai-* response headers, which the mock sends.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+
+schema = "canitrace.subject/1"
+id = "openai-node"
+title = "OpenAI TypeScript SDK on Node.js"
+family = { id = "openai", title = "OpenAI SDK", kind = "sdk" }
+language = "javascript"
+package = { ecosystem = "npm", name = "openai", version = "7.72.0" }
+runtime = { name = "node", image = "node" }
+lock_format = "npm-package-lock"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+The SDK with default settings. It has no OpenTelemetry support of its own. Its set-up file \
+still starts the OpenTelemetry SDK for Node.js with OTLP export, as an application would, so \
+anything the subject emitted through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"
+
+[layers.L1]
+description = """\
+The SDK with its own telemetry options at maximum: debug logging (OPENAI_LOG=debug) of every \
+request and response to the console. It emits no OpenTelemetry signal. Its set-up file starts \
+the OpenTelemetry SDK as in L0."""
+packages = []
+config = { OPENAI_LOG = "debug" }
+lock = "L1/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's OpenAI instrumentation, registered with the SDK as its \
+README shows, with the ESM loader hook. Its release supports openai below 7, so it declines this \
+SDK."""
+packages = [
+  { ecosystem = "npm", name = "@opentelemetry/instrumentation-openai", version = "0.24.1" },
+]
+config = {}
+lock = "L3/package-lock.json"
+start = "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./telemetry.mjs {entrypoint}"
+bootstrap = "L3/telemetry.mjs"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle for Node.js exactly as shipped: L0 plus \
+@opentelemetry/auto-instrumentations-node, preloaded with node --import, exporting OTLP/HTTP. \
+Its openai instrumentation supports openai below 7, so it declines this SDK."""
+packages = [
+  { ecosystem = "npm", name = "@opentelemetry/auto-instrumentations-node", version = "0.84.1" },
+]
+lock = "L3-auto/package-lock.json"
+start = "node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import=@opentelemetry/auto-instrumentations-node/register {entrypoint}"
+
+# The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the
+# bundle's default protocol, and everything else is the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+The SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the node process from outside with eBPF, with HTTP \
+payload extraction on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/package-lock.json"
+start = "node --import ./telemetry.mjs {entrypoint}"
+bootstrap = "../_shared/node/telemetry.mjs"

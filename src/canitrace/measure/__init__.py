@@ -12,6 +12,9 @@ all repeats into one ``canitrace.result/1``. The layout under ``out``::
 A subject's Dockerfile may copy from the build context ``shared``: the files every subject of its
 runtime shares, ``subjects/_shared/<runtime>/`` (a driver helper, for example). Only a subject
 whose Dockerfile names that context gets it, and its files count towards the image's content tag.
+Every image also gets the build context ``setup``: exactly the layer's declared bootstrap file,
+or nothing (ADR-0029); the Dockerfile copies it next to the driver. The image has no entrypoint
+of its own: the runner starts it with the layer's declared start command.
 The pinned runtime image reaches the Dockerfile as the runtime's build argument (``PYTHON_IMAGE``,
 ``NODE_IMAGE``; ADR-0026).
 
@@ -21,6 +24,8 @@ The image builder and the runner are parameters, so tests replace them.
 import hashlib
 import json
 import re
+import shutil
+import tempfile
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -36,6 +41,7 @@ from canitrace.runner.execute import (
     COMMAND_SECONDS,
     Docker,
     Outcome,
+    Result,
     subprocess_docker,
 )
 from canitrace.runner.plan import JOURNAL_FILE, OTLP_FILES, RunSpec, pinned_images
@@ -48,6 +54,7 @@ DEFAULT_REPEATS = 3
 DEFAULT_TIMEOUT = 120
 SHARED_DIR = "_shared"
 SHARED_CONTEXT = "shared"
+SETUP_CONTEXT = "setup"
 _INDEX = re.compile(r"\[[0-9]+\]")
 
 type BuildImage = Callable[[Subject, Layer], str]
@@ -94,6 +101,9 @@ def image_inputs_sha256(subject: Subject, layer: Layer) -> str:
         for path in _files(shared):
             name = f"{SHARED_CONTEXT}/{path.relative_to(shared).as_posix()}".encode()
             hasher.update(name + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    if layer.bootstrap is not None:
+        name = f"{SETUP_CONTEXT}/{layer.bootstrap.name}".encode()
+        hasher.update(name + b"\0" + hashlib.sha256(layer.bootstrap.read_bytes()).digest())
     return hasher.hexdigest()
 
 
@@ -109,7 +119,19 @@ def ensure_subject_image(subject: Subject, layer: Layer, docker: Docker = subpro
         return tag
     shared = shared_context(subject)
     contexts = [] if shared is None else [f"--build-context={SHARED_CONTEXT}={shared}"]
-    built = docker(
+    with tempfile.TemporaryDirectory(prefix="canitrace-setup-") as setup:
+        if layer.bootstrap is not None:
+            shutil.copyfile(layer.bootstrap, Path(setup) / layer.bootstrap.name)
+        contexts.append(f"--build-context={SETUP_CONTEXT}={setup}")
+        built = _build(subject, layer, tag, contexts, docker)
+    if built.code != 0:
+        message = built.stderr.decode("utf-8", "replace").strip()[-2000:]
+        raise MeasureError(f"building {tag} failed ({built.code}): {message}")
+    return tag
+
+
+def _build(subject: Subject, layer: Layer, tag: str, contexts: list[str], docker: Docker) -> Result:
+    return docker(
         [
             "docker",
             "build",
@@ -128,10 +150,6 @@ def ensure_subject_image(subject: Subject, layer: Layer, docker: Docker = subpro
         ],
         timeout=BUILD_SECONDS,
     )
-    if built.code != 0:
-        message = built.stderr.decode("utf-8", "replace").strip()[-2000:]
-        raise MeasureError(f"building {tag} failed ({built.code}): {message}")
-    return tag
 
 
 # --- checking the repeats -----------------------------------------------------------------
@@ -253,6 +271,8 @@ def _spec(
         repeat_of=of,
         timeout_seconds=timeout,
         scenario_api=subject.api,
+        layer_start=layer.start,
+        layer_files=layer.files,
     )
 
 

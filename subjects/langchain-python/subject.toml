@@ -73,12 +73,14 @@ not_applicable = []
 
 [layers.L0]
 description = """\
-LangChain's ChatOpenAI with default settings: LangSmith tracing is off. The driver still sets \
-up the OpenTelemetry SDK with OTLP export, as an application would, so anything LangChain \
+LangChain's ChatOpenAI with default settings: LangSmith tracing is off. A set-up file still \
+starts the OpenTelemetry SDK with OTLP export, as an application would, so anything LangChain \
 emitted through the OpenTelemetry API would be captured."""
 packages = []
 config = {}
 lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
 
 [layers.L1]
 description = """\
@@ -88,6 +90,8 @@ to LangSmith and no LangSmith key is set."""
 packages = []
 config = { LANGSMITH_OTEL_ENABLED = "true", LANGSMITH_OTEL_ONLY = "true", LANGSMITH_TRACING = "true" }
 lock = "L1/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
 
 [layers.L3]
 description = """\
@@ -100,6 +104,7 @@ packages = [
   { ecosystem = "pypi", name = "opentelemetry-util-genai", version = "1.3b0" },
 ]
 lock = "L3/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
 
 # The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
 # one the driver gives in L0 and L1. Content capture is set to its default, to make it explicit.
@@ -133,6 +138,7 @@ packages = [
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
 ]
 lock = "L3-auto/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
 
 # The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
 # OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
@@ -142,11 +148,13 @@ OTEL_SERVICE_NAME = "canitrace-driver"
 
 [layers.OBI]
 description = """\
-LangChain as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) runs in a privileged \
-sidecar and instruments the Python process from outside with eBPF, with HTTP payload extraction \
-for OpenAI and Anthropic on. L0's image, lock and settings."""
+LangChain as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
+HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock and settings."""
 packages = [
   { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
 ]
 config = {}
 lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"

@@ -1,23 +1,25 @@
 """Driver for gemini-python: runs one canitrace scenario against the mock (ADR-0013, ADR-0023).
 
 One non-streamed ``client.models.generate_content`` per scenario on a Gemini Developer API client
-from the Google GenAI SDK, with one attempt (``HttpRetryOptions(attempts=1)``; the SDK's default
-is also not to retry), so a 429 stays one request. The sandbox wiring comes from the environment,
-read by the SDK itself: GOOGLE_GEMINI_BASE_URL (the mock) and GEMINI_API_KEY (a dummy);
-OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL (what
-to do) and CANITRACE_LAYER (baked into the image). The pipeline, the exit codes and the flush at
-exit are shared with the other Python drivers (``canitrace_driver``, from subjects/_shared/python).
+from the Google GenAI SDK, with one attempt (``HttpRetryOptions(attempts=1)``; the SDK's default is
+also not to retry), so a 429 stays one request. The sandbox wiring comes from the environment, read
+by the SDK itself: GOOGLE_GEMINI_BASE_URL (the mock) and GEMINI_API_KEY (a dummy);
+OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL (what to
+do) and CANITRACE_LAYER (baked into the image). The bootstrap, the pipeline check, the exit codes
+and the flush at exit are shared with the other Python drivers (``canitrace_driver``, from
+subjects/_shared/python).
 
-- L0 sets up the OpenTelemetry SDK, as an application would. The Google GenAI SDK emits nothing
-  through it; L0 measures that.
-- L3 is launched by launch.sh under opentelemetry-instrument, the instrumentation's zero-code
-  path. The driver checks the SDK is in place and that the instrumentation either instruments
-  the Google GenAI SDK or declines it for the reason it declares: the installed SDK is outside
-  the versions it supports (ADR-0023). That is what anyone installing the instrumentation today
-  gets, so it is measured; any other reason is a set-up error.
+- L0 imports the application's telemetry set-up first (subjects/_shared/python/telemetry.py,
+  ADR-0029): the OpenTelemetry SDK with OTLP export, as an application starts it. The Google GenAI
+  SDK emits nothing through it; L0 measures that.
+- L3 is started under opentelemetry-instrument, its declared start command, the instrumentation's
+  zero-code path. The driver checks the SDK is in place and that the instrumentation either
+  instruments the Google GenAI SDK or declines it for the reason it declares: the installed SDK is
+  outside the versions it supports (ADR-0023). That is what anyone installing the instrumentation
+  today gets, so it is measured; any other reason is a set-up error.
 - L3-auto is the OpenTelemetry project's zero-code bundle as shipped (ADR-0019), also under
-  opentelemetry-instrument. The driver checks only the SDK: which instrumentations the bundle
-  brings is what is measured.
+  opentelemetry-instrument. The driver checks only the SDK: which instrumentations the bundle brings
+  is what is measured.
 """
 
 import sys
@@ -26,11 +28,9 @@ from canitrace_driver import (
     PROMPT,
     SetupError,
     Telemetry,
-    installed_sdk,
     main,
+    pipeline,
     report,
-    setup_sdk,
-    watch_errors,
     zero_code_bundle,
 )
 from google import genai
@@ -43,7 +43,7 @@ INSTRUMENTATION = "opentelemetry-instrumentation-google-genai"
 def native() -> Telemetry:
     """L0: the application's SDK; the Google GenAI SDK has no telemetry setting to leave at its
     default."""
-    return setup_sdk()
+    return pipeline()
 
 
 def zero_code() -> Telemetry:
@@ -54,8 +54,7 @@ def zero_code() -> Telemetry:
     from opentelemetry.instrumentation.dependencies import get_dist_dependency_conflicts
     from opentelemetry.instrumentation.google_genai import GoogleGenAiSdkInstrumentor
 
-    watch_errors()
-    telemetry = installed_sdk()
+    telemetry = pipeline()
     if GoogleGenAiSdkInstrumentor().is_instrumented_by_opentelemetry:
         return telemetry
     conflict = get_dist_dependency_conflicts(distribution(INSTRUMENTATION))
