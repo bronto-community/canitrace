@@ -3,6 +3,7 @@
 import copy
 import io
 import json
+import re
 import subprocess
 import tarfile
 from collections.abc import Callable, Sequence
@@ -413,7 +414,9 @@ def test_results_add_packs_the_evidence_and_check_verifies_it(
 
     next(store.glob("*.tar.gz")).unlink()
     assert results_cli.main(["check", "--results", str(root), "--evidence", str(store)]) == 1
-    assert "is not stored (release evidence-2026-12-07)" in capsys.readouterr().err
+    assert re.search(
+        r"is not stored \(release evidence-\d{4}-\d{2}-\d{2}\)", capsys.readouterr().err
+    )
 
 
 def test_evidence_fetch_verify_and_collect(
