@@ -41,6 +41,19 @@
       "description": "The provider API the driver calls, which the mock speaks for it. Absent: openai.chat_completions. See ADR-0018.",
       "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.chat_completions"]
     },
+    "lookup": {
+      "description": "How a project's dependency leads to this subject, besides its package name (ADR-0027). Reviewed and kept small. hint: how to tell this subject from others behind the same package. also: further package names, written as the ecosystem normalises them (PEP 503 for pypi), that install the subject's package at the same version.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hint": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "also": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[a-z0-9@][a-z0-9@/._-]{0,213}$" }
+        }
+      }
+    },
     "scenarios": {
       "description": "Scenario ids the driver can run. Sorted, unique (checked in code).",
       "type": "array",

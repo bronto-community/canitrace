@@ -1,0 +1,100 @@
+{
+  "schema": "canitrace.recipe-index/1",
+  "rubric": "1",
+  "measured": {
+    "from": "2026-12-11",
+    "to": "2026-12-11"
+  },
+  "packages": {
+    "npm": {
+      "@anthropic-ai/sdk": [
+        {
+          "subject": "anthropic-node",
+          "title": "Anthropic TypeScript SDK on Node.js",
+          "family": {
+            "id": "anthropic",
+            "title": "Anthropic SDK",
+            "kind": "sdk"
+          },
+          "api": "anthropic.messages",
+          "hint": null,
+          "measured_version": "1.18.0",
+          "range": ">=1.18.0 <2.0.0",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "percent": 89,
+          "out_of_box": 72,
+          "pre_release": false,
+          "href": "subjects/anthropic-node.json"
+        }
+      ]
+    },
+    "pypi": {
+      "openai": [
+        {
+          "subject": "azure-openai-python",
+          "title": "Azure OpenAI via the OpenAI Python SDK",
+          "family": {
+            "id": "azure-openai",
+            "title": "Azure OpenAI",
+            "kind": "sdk"
+          },
+          "api": "azure.ai.openai.chat_completions",
+          "hint": "openai.OpenAI with base_url set to an Azure OpenAI resource's /openai/v1/ endpoint. The AzureOpenAI client was not measured.",
+          "measured_version": "3.66.0",
+          "range": ">=3.66.0,<4",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 92,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/azure-openai-python.json"
+        },
+        {
+          "subject": "openai-python",
+          "title": "OpenAI Python SDK",
+          "family": {
+            "id": "openai",
+            "title": "OpenAI SDK",
+            "kind": "sdk"
+          },
+          "api": "openai.chat_completions",
+          "hint": "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint.",
+          "measured_version": "3.65.0",
+          "range": ">=3.65.0,<4",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 100,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/openai-python.json"
+        }
+      ],
+      "pydantic-ai": [
+        {
+          "subject": "pydantic-ai-python",
+          "title": "Pydantic AI (Python)",
+          "family": {
+            "id": "pydantic-ai",
+            "title": "Pydantic AI",
+            "kind": "framework"
+          },
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "2.79.0",
+          "range": ">=2.79.0,<3",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "percent": 100,
+          "out_of_box": 0,
+          "pre_release": false,
+          "href": "subjects/pydantic-ai-python.json"
+        }
+      ]
+    }
+  }
+}

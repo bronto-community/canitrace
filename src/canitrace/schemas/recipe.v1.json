@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:canitrace:schema:recipe:1",
   "title": "canitrace recipe, version 1 (DRAFT)",
-  "description": "DRAFT (ADR-0027): what one subject gets out of the box, the recommended setup and how to apply it, derived at build time from the catalogue, the locks and the committed results. Published as api/v1/subjects/<id>.json. Nothing in it is written by hand except subject.family and subject.lookup.",
+  "description": "DRAFT (ADR-0027): what one subject gets out of the box, the recommended setup and how to apply it, derived at build time from the catalogue, the locks and the committed results. Published as api/v1/subjects/<id>.json. Nothing in it is written by hand except subject.family, subject.lookup.hint and the lookup.also names in subject.lookup.names. A draft until the site is first published publicly; then frozen (ADR-0009). ADR-0031 adds an optional avoid list to a recipe once combinations of setups are measured.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "subject", "rubric", "scenarios", "measured", "score", "verdict", "recipes", "layers", "links"],

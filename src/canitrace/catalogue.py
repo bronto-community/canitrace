@@ -143,6 +143,10 @@ class Subject:
     directory: Path
     api: str = DEFAULT_API
     """The provider API its driver calls, which the mock speaks (ADR-0018)."""
+    lookup_hint: str | None = None
+    """How to tell this subject from others behind the same package (ADR-0027)."""
+    lookup_also: tuple[str, ...] = ()
+    """Further package names, normalised, that lead to this subject (ADR-0027)."""
 
     def layer(self, layer_id: str) -> Layer:
         if layer_id not in self.layers:
@@ -245,6 +249,27 @@ def _obi_problems(subject: Subject) -> list[str]:
         problems.append(f"{obi.LAYER}: its start and bootstrap must be {obi.BASE_LAYER}'s")
     if subject.runtime_name not in obi.EXECUTABLES:
         problems.append(f"{obi.LAYER}: OBI is not set up for runtime {subject.runtime_name!r}")
+    return problems
+
+
+def lookup_key(ecosystem: str, name: str) -> str:
+    """A package name as its ecosystem compares names: PEP 503 for PyPI, exact for npm."""
+    return normalise(name) if ecosystem == "pypi" else name
+
+
+def _lookup_problems(subject: Subject) -> list[str]:
+    """``lookup.also`` names are written normalised, once, and differ from the package's own."""
+    ecosystem = subject.package.ecosystem
+    own = lookup_key(ecosystem, subject.package.name)
+    problems = [
+        f"lookup.also: {name!r} is not written as {ecosystem} normalises it"
+        for name in subject.lookup_also
+        if lookup_key(ecosystem, name) != name
+    ]
+    if own in subject.lookup_also:
+        problems.append(f"lookup.also: {own!r} is the subject's own package")
+    if len(set(subject.lookup_also)) != len(subject.lookup_also):
+        problems.append("lookup.also: a name is listed twice")
     return problems
 
 
@@ -410,9 +435,11 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         not_applicable={n["check"]: n["reason"] for n in document["not_applicable"]},
         directory=directory,
         api=api,
+        lookup_hint=document.get("lookup", {}).get("hint"),
+        lookup_also=tuple(document.get("lookup", {}).get("also", ())),
     )
     if not problems:
-        problems = _runtime_problems(subject)
+        problems = _runtime_problems(subject) + _lookup_problems(subject)
     if not problems:
         problems = _obi_problems(subject) + _lock_problems(subject)
     if problems:

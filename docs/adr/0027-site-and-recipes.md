@@ -371,3 +371,36 @@ in-process recipe inside "Without a sidecar". What this phase settled:
   amended); the steps are selectable `<pre>` blocks.
 - **Not derived yet:** the `instrumentation-declined` caveat. The results do not say that an
   instrumentation declined the SDK; until they do, the caveat is not emitted.
+
+## Amendment, 2026-12-11: files for agents (Phase 5)
+
+`canitrace.site.agents` writes `api/v1/` from the same recipe documents the subject pages
+render, and `llms.txt` and `instrument.md` next to them. What this phase settled:
+
+- **One document, two uses.** `api/v1/subjects/<id>.json` is the document the page renders,
+  byte for byte the golden recipe; the index is derived from those documents alone. Every
+  emitted file is validated (`recipe-index` is a document kind), the schemas are copied to
+  `api/v1/schemas/`, and a test resolves every link in the JSON inside the site.
+- **Index entries name the family** (`family.id`, `title`, `kind`). With the framework's `app`
+  packages in its recipe, an agent can tell a framework over its provider SDK from two SDKs
+  (ADR-0031: apply the framework's recipe only).
+- **Lookup data.** `lookup.hint` for the two subjects behind PyPI `openai` (openai-python,
+  azure-openai-python) and `lookup.also = ["pydantic-ai"]` for pydantic-ai-python. The catalogue
+  refuses an `also` name that is not normalised, repeats, or is the package itself.
+- **`fit` in code.** `agents.fit` states the version rule `instrument.md` gives (measured;
+  assumed for a later release in range; outside for older versions, the range's end, other
+  pre-releases and unknown versions); a test holds every PyPI range to it as a PEP 440
+  specifier.
+- **Origin.** `llms.txt` and `instrument.md` link under `--base-url` when given, relative to the
+  site root otherwise; links inside the JSON stay relative, as the schemas say.
+- **`instrument.md` asks, or leaves out.** Every point where an agent must not decide alone is
+  listed as "ask"; an agent that runs unattended leaves that part out and reports it, so an
+  eval run (ADR-0030) never depends on an answer. Values with `substitute: true` go into the
+  repository's environment example file without a value; values without go where the process's
+  environment is set when it starts. A recipe that would record message content is not applied
+  without asking.
+- **`avoid` is named before it exists.** `instrument.md` tells an agent to follow a recipe's
+  `avoid` list when there is one (ADR-0031); none is emitted until combinations are measured,
+  and the schema gains the field then.
+- **The schemas stay drafts.** The site is not public yet, and ADR-0030's eval, which decides
+  when this phase is done, has not run; both may still change version 1.

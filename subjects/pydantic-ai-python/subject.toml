@@ -68,6 +68,10 @@ title = "Pydantic AI (Python)"
 family = { id = "pydantic-ai", title = "Pydantic AI", kind = "framework" }
 language = "python"
 package = { ecosystem = "pypi", name = "pydantic-ai-slim", version = "2.79.0" }
+# lookup (ADR-0027): pydantic-ai is the full install, pydantic-ai-slim with every optional group
+# at the same version, so a project that depends on it runs the measured package.
+#   https://ai.pydantic.dev/install/
+lookup = { also = ["pydantic-ai"] }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 scenarios = ["chat.basic", "chat.cached", "chat.error"]

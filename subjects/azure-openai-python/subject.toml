@@ -79,6 +79,9 @@ title = "Azure OpenAI via the OpenAI Python SDK"
 family = { id = "azure-openai", title = "Azure OpenAI", kind = "sdk" }
 language = "python"
 package = { ecosystem = "pypi", name = "openai", version = "3.66.0" }
+# lookup (ADR-0027): the same package also leads to openai-python; the hint tells them apart. The
+# driver uses openai.OpenAI with base_url, as above; the AzureOpenAI client was not measured.
+lookup = { hint = "openai.OpenAI with base_url set to an Azure OpenAI resource's /openai/v1/ endpoint. The AzureOpenAI client was not measured." }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "azure.ai.openai.chat_completions"

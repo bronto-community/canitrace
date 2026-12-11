@@ -21,7 +21,8 @@
     "api": "openai.chat_completions",
     "lookup": {
       "names": [
-        "pydantic-ai-slim"
+        "pydantic-ai-slim",
+        "pydantic-ai"
       ],
       "range": ">=2.79.0,<3",
       "basis": "same-major",

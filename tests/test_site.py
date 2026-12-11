@@ -14,6 +14,7 @@ from canitrace.catalogue import CATALOGUE_DIR, load_subject
 from canitrace.results import Entry, load_results
 from canitrace.site import MARKER, SiteError, build, write
 from canitrace.site import __main__ as cli
+from canitrace.site.agents import SCHEMA_FILES
 from canitrace.site.pages import ASSETS, headline, render
 from canitrace.site.start import SCRIPTS
 from canitrace.site.verdict import LAYER_PREFERENCE, is_pre_release, verdict
@@ -28,13 +29,19 @@ from tests.results_helpers import (
 )
 
 GOLDEN = REPO / "tests" / "fixtures" / "golden" / "site"
-TEXT = (".html", ".md", ".txt")
+TEXT = (".html", ".md", ".txt", ".json")
 
 
 def _golden_files(pages: dict[str, bytes]) -> dict[str, bytes]:
-    """The files a golden snapshot holds: what the build writes, without the vendored assets,
-    which a test compares with their packaged copies instead."""
-    return {p: d for p, d in pages.items() if p.endswith(TEXT) and p not in ASSETS}
+    """The files a golden snapshot holds: what the build writes, without the vendored assets
+    and the schema copies, which tests compare with their packaged copies, and without the
+    subject documents, which tests compare with the golden recipes (test_site_agents)."""
+    skip = (*ASSETS, *SCHEMA_FILES)
+    return {
+        p: d
+        for p, d in pages.items()
+        if p.endswith(TEXT) and p not in skip and not p.startswith("api/v1/subjects/")
+    }
 
 
 def _check_golden(name: str, pages: dict[str, bytes]) -> None:
@@ -225,17 +232,14 @@ def test_the_prompt_names_instrument_md_under_the_base_url() -> None:
         build(RESULTS, base_url="https://example.org/")
 
 
-def test_agent_files_are_honest_placeholders() -> None:
+def test_agent_files_are_published() -> None:
+    # ADR-0027, Phase 5: the files for coding agents replace the placeholders.
     pages = build(RESULTS)
     for name in ("instrument.md", "llms.txt"):
         text = pages[name].decode("utf-8")
-        assert "work in progress" in text
-        assert "api/v1" not in text
-    # llms.txt links only to files the site has.
-    for line in pages["llms.txt"].decode("utf-8").splitlines():
-        if "](" in line:
-            target = line.split("](", 1)[1].split(")", 1)[0]
-            assert target in pages, target
+        assert "work in progress" not in text
+        assert "api/v1/index.json" in text
+    assert "api/v1/index.json" in pages
 
 
 # --- what the pages say ---------------------------------------------------------------------
@@ -451,9 +455,12 @@ def test_building_twice_gives_identical_bytes(tmp_path: Path) -> None:
     entries = load_results(RESULTS)
     subjects = {e.subject_id for e in entries}
     layers = {(e.subject_id, e.layer) for e in entries}
-    # The marker, the start page, the agent files, the assets, and per subject its page, its
-    # setups compared and one page per setup.
-    assert len(files[0]) == 1 + 1 + 2 + len(ASSETS) + 2 * len(subjects) + len(layers)
+    # The marker, the start page, the agent files (instrument.md, llms.txt, the index and the
+    # schemas), the assets, and per subject its page, its setups compared, its document and one
+    # page per setup.
+    agent_files = 3 + len(SCHEMA_FILES)
+    expected = 1 + 1 + agent_files + len(ASSETS) + 3 * len(subjects) + len(layers)
+    assert len(files[0]) == expected
 
 
 # --- writing and the CLI --------------------------------------------------------------------

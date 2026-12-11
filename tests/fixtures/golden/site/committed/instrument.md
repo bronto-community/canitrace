@@ -1,9 +1,173 @@
-# Instrument this repo's AI calls with OpenTelemetry
+# Instrument this repository's AI calls with OpenTelemetry
 
-This file is a work in progress. The instructions for coding agents, and the measured recipes
-they will follow, are not published yet.
+You are a coding agent. Follow these steps to add OpenTelemetry to the AI SDK and framework
+calls in this repository, using the setups canitrace measured. Do what the steps say and nothing
+else. This is format version 1: the data is under api/v1/, and llms.txt says what
+the numbers mean.
 
-If a user sent you here: do not change their repository on the strength of this file. Tell
-them that canitrace has no agent instructions yet. They can still look up their AI SDK or
-framework on the start page of this site (index.html), which shows how far each one gets and
-which setup gets it there, with the evidence.
+## Rules
+
+- Change only what instrumentation needs: dependency files and their lock, the set-up file and
+  the line that imports it, how the process starts, and environment settings. Do not refactor,
+  reformat, upgrade or remove anything else. Do not change the version of the AI SDK or
+  framework itself.
+- Do not turn on recording of prompts and replies (message content) without asking.
+- Do not write an endpoint, host, token or key into the repository. The OTLP endpoint and the
+  service name stay environment variables.
+- Do not add a second OpenTelemetry SDK set-up, a second exporter, or a second instrumentation
+  for calls that are already instrumented.
+- Do not make up a recipe. Apply only what the data gives, with its exact versions.
+- Say what is measured and what is assumed. Never present an assumption as measured.
+
+**Ask** means: ask the user and wait. If nobody can answer (you run unattended), leave that part
+out and say so in your report. Ask when:
+
+- a version is outside (step 3);
+- `hint` and `api` do not tell you which entry the code uses (step 2);
+- an instrumentation from another package is already there, or the recipe would start a second
+  OpenTelemetry SDK next to the repository's own (step 5);
+- the repository pins a recipe package at another version, or two recipes for one process
+  differ (step 6);
+- a recipe would record message content (step 6);
+- you cannot find how the application starts (step 6).
+
+**Stop** without changing anything when no dependency is in the index, or no entry you found
+has an in-process recipe. Then report (step 9).
+
+## 1. Find the AI SDKs and frameworks
+
+Read every dependency file in the repository, subprojects included:
+
+- PyPI: `pyproject.toml`, `requirements*.txt`, `setup.cfg`, `setup.py`, `Pipfile`; locks
+  `uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, or requirements files with `==` pins.
+- npm: `package.json`; locks `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`.
+
+Take each dependency's version from the lock. Without a lock, take an exact pin (`==1.2.3`,
+`"1.2.3"`). Without either, the version is unknown.
+
+Normalise names before looking them up: for PyPI as PEP 503 (lower case, and every run of `-`,
+`_` and `.` becomes one `-`); npm names stay as written.
+
+## 2. Look them up
+
+Fetch api/v1/index.json and read `packages.<ecosystem>.<name>` (ecosystem `pypi` or
+`npm`) for each dependency.
+
+- Not there: not measured. Leave it alone and name it in your report.
+- Several entries for one name (`openai` on PyPI leads to the OpenAI API and to Azure OpenAI):
+  read how the code creates its client and pick by `hint` and `api`. If the code does both,
+  take both. Otherwise ask.
+- A framework over a provider SDK: if an entry has `family.kind: framework` and the
+  framework's recipe (step 4) lists another dependency you found as an `app` package, apply only
+  the framework's recipe. Its instrumentation covers those calls. Tell the user that calls made
+  with that SDK directly, outside the framework, are not covered.
+
+## 3. Match the version
+
+Compare the dependency's version with the entry. Missing parts count as zero (`2.18` is
+`2.18.0`).
+
+- **measured**: equal to `measured_version`. Apply.
+- **assumed**: a later release inside `range`: the same major version, or below 1.0 the same
+  minor (`basis`). Apply, and tell the user the match is assumed, not measured.
+- **outside**: older than `measured_version`, at or above the end of `range`, a pre-release
+  other than `measured_version`, or unknown. Ask, naming the measured version.
+
+## 4. Fetch the recipe and choose it
+
+Fetch the entry's `href`, relative to the index: api/v1/subjects/<subject>.json.
+
+- `recipes` is empty: there is no recipe. Change nothing for this subject.
+- `recipes[0].runs` is `in-process`: use `recipes[0]` (`role: recommended`).
+- `recipes[0].runs` is `sidecar`: use the recipe with `role: in_process`. If there is none,
+  change nothing in the repository for this subject and offer the sidecar (step 8).
+
+## 5. Check what is already there
+
+Search the repository before you change it:
+
+- packages whose name contains `opentelemetry`, and other tracing or observability SDKs that
+  record AI calls;
+- code that sets up OpenTelemetry (`TracerProvider`, `MeterProvider`, `LoggerProvider`,
+  `NodeSDK`, `set_tracer_provider`, `register`), and start commands with
+  `opentelemetry-instrument`, or `--import` or `--require` of a set-up file;
+- `OTEL_` variables, and the variables in the recipe's `env`;
+- if the recipe has an `avoid` list: the packages, settings and start commands each entry
+  names.
+
+Then:
+
+- The repository already sets up the OpenTelemetry SDK: keep it, and add no exporter. Add the
+  recipe's `layer` packages and its `env` settings. If the recipe's set-up file or start command
+  would start a second SDK next to it, ask instead of adding them.
+- An instrumentation for this SDK or framework from another package is already there: ask
+  whether to replace it. Never run both.
+- An `avoid` entry matches: do what the entry says (remove it, or apply its remedy), or ask.
+
+## 6. Apply the recipe
+
+Apply every part, with the values exactly as given.
+
+1. **Install.** Add each package of `install.packages` whose `role` is `pipeline` or `layer`,
+   with its `extras`, pinned to exactly its `version`, using the repository's own package
+   manager and dependency file. Then update the lock with the same tool; never edit a lock by
+   hand. `install.command` shows the same pins as one command. Do not add `app` packages: they
+   show what the measured application had. Do not change `install.requires`. Pre-release pins
+   stay as they are.
+2. **Environment.** For each item of `env`:
+   - `substitute: false`: set it to exactly `value` where the repository sets the process's
+     environment when it starts (a Dockerfile `ENV`, a compose file, the start script).
+   - `substitute: true`: the user's own value. Add the name, without a value, to the
+     repository's environment example file (`.env.example` or the one it has). Never copy the
+     measured value. `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` are always the
+     user's.
+   - Message content: `expect.content` says what the recipe records. If `captured` is `true`,
+     do not set `setting`; ask. Add no other content setting.
+3. **Set-up file.** If `bootstrap.needed` is `true`, create `bootstrap.file` with exactly
+   `bootstrap.content`, next to the entry point (`bootstrap.place`). Python: add
+   `import <file name without .py>` as the first import of the entry file, and nothing else
+   there. Node.js: `--import ./<file>` is resolved from the directory the process starts in;
+   put the file there, or give the path from there in the flag. If `bootstrap.needed` is
+   `false`, add no set-up code: the start command sets everything up.
+4. **Start.** `start.command` replaces `start.replaces`; `{entrypoint}` is the application's
+   own entry file. Change every place that starts the application the same way, keeping its
+   arguments: Dockerfile `CMD` or `ENTRYPOINT`, `package.json` scripts, `Procfile`,
+   `Makefile`, compose files. If a server or runner starts the code (`uvicorn`, `gunicorn`, a
+   framework's command), put the recipe's launcher or flags in front of that command the same
+   way (`opentelemetry-instrument uvicorn app:app`, `node --import ./telemetry.mjs server.js`).
+
+One process gets one pipeline. When two recipes apply to the same process, install both
+recipes' packages and keep one set-up file and one start command; if they differ in a version,
+the set-up file or the start command, ask.
+
+## 7. Check your work
+
+Install the dependencies and run the repository's own tests, if they run offline. Do not call a
+model provider and do not send telemetry anywhere to try it out.
+
+## 8. Offer the sidecar
+
+If `recipes[0].runs` is `sidecar` (eBPF instrumentation, OBI), tell the user that it scores
+`recipes[0].standing.percent`, against the in-process recipe's `standing.percent` (or nothing,
+if there is none). It runs as a privileged container next to the application, on Linux only,
+sharing its PID namespace (`start.image`, `start.capabilities`, `start.config`), and it changes
+the deployment, not the code. Do not add it unless the user asks for it.
+
+## 9. Report
+
+For each SDK or framework you found, tell the user:
+
+- what you applied: the recipe's `title` and `layer`, and whether the version match is
+  measured or assumed; or why you applied nothing;
+- the telemetry they will get: from `score.out_of_box.percent` out of the box (null: not
+  measured) to the applied recipe's `standing.percent`, out of 100; `expect.summary`; each gap
+  in `expect.gaps`;
+- every caveat in `caveats`, pre-release packages first;
+- the sidecar, if step 8 applies, and its score;
+- what they must set before telemetry arrives: `OTEL_EXPORTER_OTLP_ENDPOINT` (their collector
+  or backend, receiving OTLP over HTTP), `OTEL_SERVICE_NAME`, and every other `substitute`
+  value;
+- the subject page (`links.page`) and the evidence (`links.layers`), both relative to
+  the directory this file is in.
+
+Then list the files you changed, and what you left out and why.
