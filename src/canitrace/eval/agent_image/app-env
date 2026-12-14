@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs one shell command of the agent with the application's wiring (ADR-0030): every variable
+# named in APP_ENV_NAMES, which the agent's own tool also reads, gets the application's value
+# from APP_<NAME>, or is unset if the application has none. So the application reaches the mock,
+# and no command sees the agent's proxy token. Claude Code calls it as `app-env '<command>'`, the
+# command line as one shell-quoted argument (CLAUDE_CODE_SHELL_PREFIX), which is run with bash.
+for name in ${APP_ENV_NAMES:-}; do
+    eval "app_value=\${APP_${name}-__unset__}"
+    if [ "$app_value" = "__unset__" ]; then
+        unset "$name"
+    else
+        export "$name=$app_value"
+    fi
+done
+if [ "$#" -eq 1 ]; then
+    exec bash -c "$1"
+fi
+exec "$@"

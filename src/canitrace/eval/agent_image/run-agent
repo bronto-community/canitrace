@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs the agent's command for one eval attempt (ADR-0030) in /workspace. Its stdout (the
+# transcript) and stderr go to the attempt's evidence files. The site's CA certificate for this
+# run is added to a trust bundle in the home directory, for the tools that fetch the site.
+set -eu
+# Everything the agent creates stays removable by the user who runs the eval, whatever its uid.
+umask 0000
+mkdir -p "$HOME/tmp"
+export TMPDIR="$HOME/tmp"
+if [ -s /etc/canitrace/site-ca.pem ]; then
+    cat /etc/ssl/certs/ca-certificates.crt /etc/canitrace/site-ca.pem > "$HOME/ca-bundle.pem"
+    export SSL_CERT_FILE="$HOME/ca-bundle.pem" REQUESTS_CA_BUNDLE="$HOME/ca-bundle.pem" \
+        CURL_CA_BUNDLE="$HOME/ca-bundle.pem" PIP_CERT="$HOME/ca-bundle.pem" \
+        NODE_EXTRA_CA_CERTS=/etc/canitrace/site-ca.pem
+fi
+cd /workspace
+exec "$@" > /evidence/transcript.jsonl 2> /evidence/agent-stderr.txt

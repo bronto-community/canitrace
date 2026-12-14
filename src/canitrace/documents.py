@@ -18,6 +18,7 @@ KINDS = (
     "subject",
     "recipe",
     "recipe-index",
+    "eval",
 )
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 _SCHEMA_TAG = re.compile(r"^canitrace\.(?P<kind>[a-z-]+)/(?P<version>[1-9][0-9]*)$")
@@ -126,7 +127,7 @@ def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
         return problems
     if kind == "rubric":
         return _rubric_problems(document)
-    if kind in ("scenario", "recipe"):
+    if kind in ("scenario", "recipe", "eval"):
         return []
     if kind == "recipe-index":
         problems: list[str] = []

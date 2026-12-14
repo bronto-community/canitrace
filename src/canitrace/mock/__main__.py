@@ -8,6 +8,10 @@ The API is the provider protocol to speak (ADR-0018), openai.chat_completions by
 When it listens, it writes the ready file atomically: JSON with the base ``url``, the
 ``script_sha256`` for the run manifest and the ``mock_version``. It stops cleanly on SIGTERM or
 SIGINT.
+
+``--calls N`` answers up to N model calls instead of the scenario's count. Only the eval's phase A
+uses it (ADR-0030): a coding agent may run the application several times to check its work, as
+against a local mock on a developer's machine. Measurements never pass it.
 """
 
 import argparse
@@ -50,12 +54,18 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", default=0, type=int, help="0 picks a free port")
     parser.add_argument("--journal", required=True, type=Path, help="journal file (appended)")
     parser.add_argument("--ready-file", type=Path, help="written once the mock listens")
+    parser.add_argument("--calls", type=int, help="answer up to this many calls (eval phase A)")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     scenario = load_scenario(args.scenario, args.version, args.api)
+    if args.calls is not None:
+        if args.calls < 1:
+            print(f"--calls must be at least 1, not {args.calls}", file=sys.stderr)
+            return 2
+        scenario = {**scenario, "truth": {**scenario["truth"], "calls": args.calls}}
     with (
         args.journal.open("ab") as journal,
         MockServer(scenario, journal, args.host, args.port) as server,

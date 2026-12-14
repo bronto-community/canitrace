@@ -150,7 +150,7 @@
       "bootstrap": {
         "needed": true,
         "file": "application.properties",
-        "place": "In the application's working directory, named application.properties. Spring Boot reads it.",
+        "place": "In src/main/resources/application.properties, merged into the one already there, or in the directory the application starts in. Spring Boot reads both.",
         "language": "java",
         "content": "# OpenTelemetry for this Spring Boot application: Spring Boot's OpenTelemetry starter exports\n# traces and metrics over OTLP. The endpoint and the service name come from\n# OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_SERVICE_NAME, which Spring Boot maps.\n#\n# Spring Boot samples 10% of traces by default; record every one.\nmanagement.tracing.sampling.probability=1.0\n",
         "source": {
@@ -464,7 +464,7 @@
       "bootstrap": {
         "needed": true,
         "file": "application.properties",
-        "place": "In the application's working directory, named application.properties. Spring Boot reads it.",
+        "place": "In src/main/resources/application.properties, merged into the one already there, or in the directory the application starts in. Spring Boot reads both.",
         "language": "java",
         "content": "# OpenTelemetry for this Spring Boot application: Spring Boot's OpenTelemetry starter exports\n# traces and metrics over OTLP. The endpoint and the service name come from\n# OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_SERVICE_NAME, which Spring Boot maps.\n#\n# Spring Boot samples 10% of traces by default; record every one.\nmanagement.tracing.sampling.probability=1.0\n",
         "source": {

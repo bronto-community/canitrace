@@ -41,6 +41,7 @@ from typing import Any, cast
 
 from canitrace.catalogue import (
     RUNTIMES,
+    Content,
     Layer,
     Subject,
     lock_key,
@@ -288,8 +289,12 @@ def bootstrap(subject: Subject, layer: Layer) -> Doc:
     if loads == "preload":
         place = "Next to your entry point. The start command loads it."
     elif loads == "working-directory":
+        # Spring Boot reads application.properties from the classpath (src/main/resources/ in
+        # a Gradle or Maven project, so it is in the jar) and from the directory the
+        # application starts in; the measured runs used the latter.
         place = (
-            f"In the application's working directory, named {source.name}. Spring Boot reads it."
+            f"In src/main/resources/{source.name}, merged into the one already there, or in the "
+            "directory the application starts in. Spring Boot reads both."
         )
     else:
         module = source.name.removesuffix(".py")
@@ -371,15 +376,21 @@ def _summary(checks: Sequence[Summed]) -> str:
     return text + (" 1 check has gaps." if gaps == 1 else f" {gaps} checks have gaps.")
 
 
-def _content(config: Mapping[str, plan.Config]) -> Doc:
+def expect_content(config: Mapping[str, plan.Config], declared: Content | None = None) -> Doc:
+    """From the variable that decides it, else from what the catalogue declares for a set-up
+    file whose code decides it; null when neither says."""
     for name, values in sorted(CONTENT_SETTINGS.items()):
         if name in config:
+            if declared is not None:
+                raise RecipeError(f"message content is decided by {name} and declared as well")
             value = plan.env_value(config[name])
             return {"captured": values.get(value), "setting": f"{name}={value}", "scored": False}
+    if declared is not None:
+        return {"captured": declared.captured, "setting": declared.setting, "scored": False}
     return {"captured": None, "setting": None, "scored": False}
 
 
-def expect(entries: Sequence[Entry]) -> Doc:
+def expect(entries: Sequence[Entry], layer: Layer | None = None) -> Doc:
     checks = summed(entries)
     gaps: list[Doc] = []
     for check in checks:
@@ -408,7 +419,9 @@ def expect(entries: Sequence[Entry]) -> Doc:
             if c.everywhere
         ],
         "gaps": gaps,
-        "content": _content(entries[0].manifests[0]["layer"]["config"]),
+        "content": expect_content(
+            entries[0].manifests[0]["layer"]["config"], layer.content if layer else None
+        ),
     }
 
 
@@ -504,7 +517,7 @@ def recipe(subject: Subject, entries: Sequence[Entry], found: Standing, role: st
     if not recorded(layer, manifests):
         return None
     install_doc = install(subject, layer, manifests)
-    expect_doc = expect(mine)
+    expect_doc = expect(mine, layer)
     return {
         "role": role,
         "layer": found.layer,

@@ -12,6 +12,7 @@ from canitrace.catalogue import (
     CATALOGUE_DIR,
     NPM_MANIFEST,
     CatalogueError,
+    Content,
     gradle_lock_pins,
     gradle_lock_problems,
     load_subject,
@@ -746,6 +747,19 @@ def test_a_bootstrap_may_be_shared_by_the_runtimes_subjects(tmp_path: Path) -> N
     write_subject(tmp_path, _with_l0(bootstrap="../_shared/python/telemetry.py"))
     layer = load_subject("example-sdk", tmp_path).layer("L0")
     assert [f.path for f in layer.files] == ["subjects/_shared/python/telemetry.py"]
+
+
+def test_a_layer_may_declare_the_content_its_setup_file_records(tmp_path: Path) -> None:
+    content = {"captured": True, "setting": "Settings(include_content=True)"}
+    write_subject(tmp_path, _with_l0(content=content))
+    declared = load_subject("example-sdk", tmp_path).layer("L0").content
+    assert declared == Content(captured=True, setting="Settings(include_content=True)")
+
+
+def test_content_is_declared_only_for_a_setup_file(tmp_path: Path) -> None:
+    document = subject_document()
+    document["layers"]["L3"]["content"] = {"captured": False, "setting": "x"}
+    _expect(tmp_path, "L3: content is declared, but there is no set-up file", document=document)
 
 
 def test_every_layer_declares_its_start(tmp_path: Path) -> None:

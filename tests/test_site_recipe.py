@@ -13,7 +13,15 @@ from typing import Any, cast
 
 import pytest
 
-from canitrace.catalogue import CATALOGUE_DIR, Subject, load_subject, lock_key, lock_pins, normalise
+from canitrace.catalogue import (
+    CATALOGUE_DIR,
+    Content,
+    Subject,
+    load_subject,
+    lock_key,
+    lock_pins,
+    normalise,
+)
 from canitrace.documents import validate
 from canitrace.results import Entry, load_results
 from canitrace.runner import obi
@@ -23,6 +31,7 @@ from canitrace.site.recipe import (
     RecipeError,
     bootstrap,
     document,
+    expect_content,
     lookup,
     recorded,
 )
@@ -320,3 +329,31 @@ def test_steps_on_the_subject_pages(pages: dict[str, str]) -> None:
     assert "Import it before anything else: import telemetry" in pydantic
     for text in pages.values():
         assert "canitrace-driver" not in text
+
+
+# --- message content --------------------------------------------------------------------
+
+
+def test_content_comes_from_the_variable_that_decides_it() -> None:
+    config = {"OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "span_only"}
+    assert expect_content(config) == {
+        "captured": True,
+        "setting": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=span_only",
+        "scored": False,
+    }
+
+
+def test_content_decided_in_the_setup_file_comes_from_the_catalogue() -> None:
+    declared = Content(captured=True, setting="Settings(include_content=True)")
+    assert expect_content({}, declared) == {
+        "captured": True,
+        "setting": "Settings(include_content=True)",
+        "scored": False,
+    }
+    assert expect_content({})["captured"] is None
+
+
+def test_content_decided_twice_is_refused() -> None:
+    config = {"ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE": "content"}
+    with pytest.raises(RecipeError, match="decided by ANTHROPIC_OPEN_TELEMETRY"):
+        expect_content(config, Content(captured=False, setting="x"))

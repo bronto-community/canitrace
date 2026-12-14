@@ -22,3 +22,24 @@ const sdk = new NodeSDK({
   instrumentations: [new AwsInstrumentation()],
 });
 sdk.start();
+
+// A short-lived program would end before the exporters' timers fire and lose what it recorded:
+// export it when the event loop empties, or on SIGTERM or SIGINT, waiting at most 5 seconds.
+let stopping;
+function shutdown() {
+  stopping ??= new Promise((resolve) => {
+    const timer = setTimeout(resolve, 5000);
+    sdk
+      .shutdown()
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+  });
+  return stopping;
+}
+process.once("beforeExit", shutdown);
+for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]]) {
+  process.once(signal, () => shutdown().then(() => process.exit(code)));
+}

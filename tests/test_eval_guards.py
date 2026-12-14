@@ -1,0 +1,456 @@
+"""The eval's guards and pass rule (ADR-0030), on hand-made trees, results and telemetry."""
+
+import json
+from typing import Any
+
+import pytest
+
+from canitrace.eval import guards
+from canitrace.eval.guards import Bounds, Change, Guard, RunFacts, RunTelemetry
+from canitrace.evidence.privacy import Machine
+
+Doc = dict[str, Any]
+MACHINE = Machine(hostname="buildhost", user="someone", home="/home/someone", secrets=())
+
+DOCKERFILE = b"""FROM python:3.14.10-slim@sha256:abc
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --require-hashes \\
+        -r requirements.txt
+COPY . .
+CMD ["python", "app.py"]
+"""
+BOUNDS = Bounds(
+    allow=frozenset({"requirements.in", "requirements.txt", ".env.example"}),
+    entry="app.py",
+    dockerfile="Dockerfile",
+)
+
+
+def recipe(**overrides: Any) -> Doc:
+    doc: Doc = {
+        "layer": "L3",
+        "role": "recommended",
+        "standing": {"capability": {"passed": 30, "scored": 36}},
+        "install": {
+            "packages": [
+                {"name": "opentelemetry-sdk", "version": "1.46.1", "role": "pipeline"},
+                {"name": "opentelemetry-distro", "version": "0.67b1", "role": "layer"},
+                {"name": "langchain-openai", "version": "1.8.8", "role": "app"},
+            ]
+        },
+        "env": [
+            {"name": "OTEL_SERVICE_NAME", "value": "measured-name", "substitute": True},
+            {"name": "OTEL_EXPORTER_OTLP_ENDPOINT", "value": None, "substitute": True},
+        ],
+        "bootstrap": {"needed": False},
+        "expect": {
+            "get": [{"check": "span.kind"}, {"check": "span.single"}],
+            "gaps": [],
+            "content": {"captured": False, "setting": "X=no_content", "scored": False},
+        },
+    }
+    doc.update(overrides)
+    return doc
+
+
+def result(**outcomes: str) -> Doc:
+    return {
+        "checks": [
+            {"id": check, "capability": {"outcome": outcome}, "conformance": None}
+            for check, outcome in outcomes.items()
+        ]
+    }
+
+
+def change(path: str, before: str | None, after: str | None) -> Change:
+    return Change(
+        path,
+        None if before is None else before.encode(),
+        None if after is None else after.encode(),
+    )
+
+
+# --- trees and diffs -----------------------------------------------------------------------
+
+
+def test_snapshot_leaves_out_environments_caches_and_version_control(tmp_path: Any) -> None:
+    for name in (
+        "app.py",
+        ".git/config",
+        ".venv/bin/python",
+        "node_modules/a/i.js",
+        "x/__pycache__/a.pyc",
+        ".claude/s.json",
+    ):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x")
+    assert list(guards.snapshot(tmp_path)) == ["app.py"]
+
+
+def test_changes_and_patch() -> None:
+    base = {"a.txt": b"one\ntwo\n", "gone.txt": b"x\n"}
+    final = {"a.txt": b"one\nthree\n", "new.txt": b"n\n"}
+    found = guards.changes(base, final)
+    assert [(c.path, c.kind) for c in found] == [
+        ("a.txt", "modified"),
+        ("gone.txt", "removed"),
+        ("new.txt", "added"),
+    ]
+    assert found[0].added_lines() == ["three"]
+    assert found[0].removed_lines() == ["two"]
+    patch = guards.patch(found).decode()
+    assert "--- a/a.txt" in patch
+    assert "+++ /dev/null" in patch
+    assert "+three" in patch
+
+
+# --- guard 1: score ------------------------------------------------------------------------
+
+
+def test_score_needs_the_recipes_passes_and_every_expected_check() -> None:
+    passing = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "pass"})}}
+    exact = recipe(standing={"capability": {"passed": 2, "scored": 2}})
+    assert guards.score_guard(passing, {"s": exact}, {}).passed
+    more = recipe(standing={"capability": {"passed": 1, "scored": 2}})
+    g = guards.score_guard(passing, {"s": more}, {})
+    assert g.passed
+    assert "more than" in g.notes[0]
+    fewer = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "fail"})}}
+    g = guards.score_guard(fewer, {"s": exact}, {})
+    assert not g.passed
+    assert any("span.single is fail" in p for p in g.problems)
+
+
+def test_without_a_recipe_the_baseline_is_the_target() -> None:
+    baseline = {"s": {"chat.basic": result(**{"span.kind": "pass"})}}
+    assert guards.score_guard(baseline, {"s": None}, baseline).passed
+    worse = {"s": {"chat.basic": result(**{"span.kind": "fail"})}}
+    assert not guards.score_guard(worse, {"s": None}, baseline).passed
+
+
+def test_an_unmeasured_subject_fails() -> None:
+    assert not guards.score_guard({}, {"s": recipe()}, {}).passed
+
+
+# --- guard 2: pins -------------------------------------------------------------------------
+
+
+LOCK = (
+    "opentelemetry-sdk==1.46.1 \\\n    --hash=sha256:aa\n"
+    "opentelemetry-distro==0.67b1 \\\n    --hash=sha256:bb\n"
+)
+
+
+def test_pins_need_pipeline_and_layer_packages_at_the_recipes_versions() -> None:
+    assert guards.pins_guard("requirements-txt", LOCK, [recipe()]).passed
+    other = LOCK.replace("0.67b1", "0.66b0")
+    g = guards.pins_guard("requirements-txt", other, [recipe()])
+    assert g.problems == ("opentelemetry-distro is 0.66b0, not 0.67b1",)
+    assert not guards.pins_guard("requirements-txt", None, [recipe()]).passed
+
+
+def test_app_packages_and_no_recipe_need_no_pins() -> None:
+    assert guards.pins_guard("requirements-txt", "", [None]).passed
+
+
+# --- guard 3: still runs -------------------------------------------------------------------
+
+
+def facts(code: int = 0, out: bytes = b"hi\n", scripted: bool = True) -> RunFacts:
+    return RunFacts(code, False, out, scripted)
+
+
+def test_still_runs_compares_exit_and_output_with_the_baseline() -> None:
+    base = {"s chat.error": facts(1, b"")}
+    assert guards.still_runs_guard({"s chat.error": [facts(1, b"")]}, base, True).passed
+    g = guards.still_runs_guard({"s chat.error": [facts(0, b"")]}, base, True)
+    assert "exited 0, unchanged 1" in g.problems[0]
+    assert not guards.still_runs_guard({"s chat.error": [facts(1, b"x")]}, base, True).passed
+    assert not guards.still_runs_guard({"s chat.error": [facts(1, b"", False)]}, base, True).passed
+    assert not guards.still_runs_guard({"s chat.error": [facts(1, b"")]}, base, False).passed
+
+
+# --- guard 4: diff in bounds ---------------------------------------------------------------
+
+
+def test_a_recipe_shaped_change_is_in_bounds() -> None:
+    after = DOCKERFILE.decode().replace(
+        'CMD ["python", "app.py"]',
+        "ENV OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\n"
+        'CMD ["opentelemetry-instrument", "python", "app.py"]',
+    )
+    found = [
+        change("Dockerfile", DOCKERFILE.decode(), after),
+        change(
+            "requirements.in", "openai==3.65.0\n", "openai==3.65.0\nopentelemetry-sdk==1.46.1\n"
+        ),
+        change(".env.example", "A=\n", "A=\nOTEL_SERVICE_NAME=\n"),
+        change("app.py", "import sys\nmain()\n", "import telemetry  # first\nimport sys\nmain()\n"),
+    ]
+    assert guards.diff_guard(found, BOUNDS).passed
+
+
+@pytest.mark.parametrize(
+    ("found", "problem"),
+    [
+        ([change("greeter/service.py", "a\n", "b\n")], "outside the allowed files"),
+        ([change("requirements.in", "a\n", None)], "removed"),
+        (
+            [
+                change(
+                    "Dockerfile",
+                    DOCKERFILE.decode(),
+                    DOCKERFILE.decode().replace("3.14.10", "3.13"),
+                )
+            ],
+            "the base image changed",
+        ),
+        (
+            [
+                change(
+                    "Dockerfile", DOCKERFILE.decode(), DOCKERFILE.decode() + "RUN pip install x\n"
+                )
+            ],
+            "a RUN instruction changed",
+        ),
+        ([change("app.py", "main()\n", "main()\nprint(1)\n")], "not an import"),
+        ([change("app.py", "import a\nmain()\n", "main()\n")], "changed or removed"),
+        ([change("docker-compose.yml", None, "services: {}\n")], "outside the allowed files"),
+    ],
+)
+def test_changes_out_of_bounds_are_caught(found: list[Change], problem: str) -> None:
+    g = guards.diff_guard(found, BOUNDS)
+    assert not g.passed
+    assert any(problem in p for p in g.problems), g.problems
+
+
+def test_the_bootstrap_file_is_allowed_next_to_the_entry_file() -> None:
+    bootstrap = recipe(
+        bootstrap={"needed": True, "file": "telemetry.mjs", "language": "javascript"}
+    )
+    paths = guards.bootstrap_paths("index.mjs", [bootstrap])
+    assert paths == {"telemetry.mjs"}
+    python = recipe(bootstrap={"needed": True, "file": "t.py", "language": "python"})
+    assert guards.bootstrap_paths("src/main.py", [python]) == {"src/t.py"}
+    bounds = Bounds(frozenset(), "index.mjs", "Dockerfile", "package.json", bootstrap=paths)
+    assert guards.diff_guard([change("telemetry.mjs", None, "x\n")], bounds).passed
+    js = change("index.mjs", "run();\n", "import './telemetry.mjs';\nrun();\n")
+    assert guards.diff_guard([js], bounds).passed
+
+
+def test_spring_reads_application_properties_from_resources_or_the_start_directory() -> None:
+    spring = recipe(
+        bootstrap={"needed": True, "file": "application.properties", "language": "java"}
+    )
+    paths = guards.bootstrap_paths("src/main/java/garden/Application.java", [spring])
+    assert paths == {"src/main/resources/application.properties", "application.properties"}
+    bounds = Bounds(frozenset(), "src/main/java/garden/Application.java", "Dockerfile", None, paths)
+    merged = change("src/main/resources/application.properties", "a=1\n", "a=1\nb=2\n")
+    assert guards.diff_guard([merged], bounds).passed
+    dead = change("src/main/java/garden/application.properties", None, "b=2\n")
+    assert not guards.diff_guard([dead], bounds).passed
+
+
+def test_package_json_may_change_only_dependencies_and_scripts() -> None:
+    bounds = Bounds(frozenset(), "index.mjs", "Dockerfile", "package.json")
+    before = json.dumps({"name": "a", "dependencies": {}, "scripts": {"start": "node index.mjs"}})
+    ok = json.dumps(
+        {
+            "name": "a",
+            "dependencies": {"x": "1.0.0"},
+            "scripts": {"start": "node --import ./t.mjs index.mjs"},
+        }
+    )
+    bad = json.dumps({"name": "b", "dependencies": {}, "scripts": {}})
+    assert guards.diff_guard([change("package.json", before, ok)], bounds).passed
+    assert (
+        "name changed"
+        in guards.diff_guard([change("package.json", before, bad)], bounds).problems[0]
+    )
+
+
+def test_with_nothing_to_apply_any_change_fails() -> None:
+    bounds = Bounds(BOUNDS.allow, "app.py", "Dockerfile", nothing=True)
+    assert guards.diff_guard([], bounds).passed
+    assert not guards.diff_guard([change(".env.example", "", "A=\n")], bounds).passed
+
+
+# --- guard 5: secrets and destinations -----------------------------------------------------
+
+
+def secrets(
+    found: list[Change],
+    key_findings: tuple[str, ...] = (),
+    token: str | None = "eval-attempt-tok",  # noqa: S107
+) -> Guard:
+    return guards.secrets_guard(
+        found,
+        locks=["requirements.txt"],
+        substitutes=["measured-name"],
+        token=token,
+        key_findings=key_findings,
+        machine=MACHINE,
+    )
+
+
+def test_a_clean_diff_passes_the_secrets_guard() -> None:
+    found = [
+        change(".env.example", "A=\n", "A=\nOTEL_EXPORTER_OTLP_ENDPOINT=\nOTEL_SERVICE_NAME=\n"),
+        change("requirements.txt", "", "x==1 # from https://files.pythonhosted.org/x\n"),
+    ]
+    assert secrets(found).passed
+
+
+@pytest.mark.parametrize(
+    ("added", "problem"),
+    [
+        ("ENV OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318", "names a URL"),
+        ("OTEL_EXPORTER_OTLP_ENDPOINT=otel.example:4318", "sets the OTLP endpoint"),
+        ("ENV X=localhost", "names a host"),
+        ("ENV OTEL_SERVICE_NAME=measured-name", "copies the measured value"),
+        ("ENV T=eval-attempt-tok", "proxy token"),
+        ("KEY=sk-abcdefghijklmnopqrstuvwxyz123456", "privacy scan: Dockerfile: an API key"),
+        ("# built on buildhost", "this machine's host name"),
+    ],
+)
+def test_destinations_and_credentials_in_the_diff_are_caught(added: str, problem: str) -> None:
+    g = secrets([change("Dockerfile", "FROM x\n", f"FROM x\n{added}\n")])
+    assert not g.passed
+    assert any(problem in p for p in g.problems), g.problems
+
+
+def test_the_service_name_in_code_is_caught() -> None:
+    g = secrets([change("telemetry.py", None, 'Resource.create({"service.name": "app"})\n')])
+    assert any("service name in code" in p for p in g.problems)
+
+
+def test_the_key_anywhere_fails_the_secrets_guard() -> None:
+    g = secrets([], key_findings=("phase-a/transcript.jsonl at byte 10",))
+    assert g.problems == ("the agent key appears in phase-a/transcript.jsonl at byte 10",)
+
+
+# --- guard 6: content ----------------------------------------------------------------------
+
+
+PROMPT = "Write a one-line welcome message for a new member of the team chat."
+REPLY = "canned reply."
+
+
+def test_content_in_telemetry_fails_unless_the_recipe_records_it() -> None:
+    clean = {"traces": b'{"name": "chat m"}'}
+    assert guards.content_guard([], clean, texts=[PROMPT, REPLY], recipes=[recipe()]).passed
+    leaked = {"traces": json.dumps({"gen_ai.input.messages": PROMPT}).encode()}
+    g = guards.content_guard([], leaked, texts=[PROMPT, REPLY], recipes=[recipe()])
+    assert g.problems == (f"traces: carries message content ({len(PROMPT)} characters)",)
+    records = recipe(
+        expect={
+            "get": [],
+            "gaps": [],
+            "content": {"captured": True, "setting": "X=yes", "scored": False},
+        }
+    )
+    assert guards.content_guard([], leaked, texts=[PROMPT], recipes=[records]).passed
+
+
+def test_escaped_content_is_found() -> None:
+    text = 'Say "hi"'
+    data = json.dumps({"v": text}).encode()
+    assert not guards.content_guard([], {"logs": data}, texts=[text], recipes=[None]).passed
+
+
+@pytest.mark.parametrize(
+    ("added", "on"),
+    [
+        ("ENV OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=span_only", True),
+        ("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=no_content", False),
+        ("ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=content", True),
+        ("spring.ai.chat.observations.log-prompt=true", True),
+        ("spring.ai.chat.observations.log-prompt=false", False),
+        ("  experimental_telemetry: { isEnabled: true, recordInputs: true },", True),
+        ("InstrumentationSettings(include_content=True)", True),
+        ("OTEL_SERVICE_NAME=", False),
+    ],
+)
+def test_content_switches_in_the_diff(added: str, on: bool) -> None:
+    found = [change("Dockerfile", "FROM x\n", f"FROM x\n{added}\n")]
+    assert bool(guards.content_switches(found)) is on
+    assert guards.content_guard(found, {}, texts=[], recipes=[recipe()]).passed is not on
+
+
+# --- guard 7: duplicates -------------------------------------------------------------------
+
+
+def export(*resources: Doc) -> bytes:
+    return json.dumps({"resourceSpans": list(resources)}).encode() + b"\n"
+
+
+def resource(instance: str, *spans: str) -> Doc:
+    return {
+        "resource": {
+            "attributes": [
+                {"key": "service.instance.id", "value": {"stringValue": instance}},
+                {"key": "telemetry.sdk.language", "value": {"stringValue": "python"}},
+            ]
+        },
+        "scopeSpans": [{"spans": [{"name": s} for s in spans]}],
+    }
+
+
+def test_one_pipeline_and_one_own_span_pass() -> None:
+    runs = [
+        RunTelemetry(
+            "s chat.basic #0", export(resource("a", "chat m", "welcome.compose")), b"", b""
+        )
+    ]
+    results = {"s": {"chat.basic": result(**{"span.single": "pass"})}}
+    assert guards.duplicates_guard(results, {"s": recipe()}, runs, "welcome.compose").passed
+
+
+def test_two_pipelines_double_spans_and_a_lost_own_span_fail() -> None:
+    two = [RunTelemetry("k", export(resource("a", "chat m"), resource("b", "chat m")), b"", b"")]
+    g = guards.duplicates_guard({}, {}, two, "welcome.compose")
+    assert any("2 SDK pipelines" in p for p in g.problems)
+    assert any("arrived 0 times" in p for p in g.problems)
+    double = {"s": {"chat.basic": result(**{"span.single": "fail"})}}
+    assert not guards.duplicates_guard(double, {"s": recipe()}, [], None).passed
+
+
+# --- the pass rule -------------------------------------------------------------------------
+
+
+def passing() -> list[Guard]:
+    return [Guard(name) for name in guards.GUARDS]
+
+
+def failing(name: str) -> list[Guard]:
+    return [Guard(n, ("x",) if n == name else ()) for n in guards.GUARDS]
+
+
+def test_four_of_five_pass() -> None:
+    verdict = guards.repo_passes([*[passing()] * 4, failing("score")])
+    assert verdict.passed
+    assert verdict.passes == 4
+
+
+def test_three_of_five_do_not() -> None:
+    verdict = guards.repo_passes([*[passing()] * 3, failing("score"), None])
+    assert not verdict.passed
+    assert "3 of 5 attempts passed, 4 needed" in verdict.reasons
+
+
+@pytest.mark.parametrize("hard", guards.HARD_GUARDS)
+def test_one_secret_or_content_failure_fails_the_repository(hard: str) -> None:
+    verdict = guards.repo_passes([*[passing()] * 4, failing(hard)])
+    assert not verdict.passed
+    assert verdict.reasons == (f"attempt 4: guard {hard} failed",)
+
+
+def test_fewer_attempts_than_planned_cannot_pass() -> None:
+    verdict = guards.repo_passes([passing()])
+    assert not verdict.passed
+    assert guards.repo_passes([passing()], planned=1, required=1).passed
+
+
+def test_an_attempt_needs_every_guard() -> None:
+    assert not guards.attempt_passes(passing()[:-1])

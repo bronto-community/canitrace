@@ -1,0 +1,173 @@
+{
+  "schema": "canitrace.eval/1",
+  "run_id": "00000000-0000-4000-8000-000000000000",
+  "created_at": "2026-12-14T10:00:00Z",
+  "harness": {
+    "version": "0.1.0",
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "dirty": false
+  },
+  "agent": {
+    "name": "claude-code",
+    "version": "2.1.346",
+    "model": "claude-sonnet-5-5"
+  },
+  "limits": {
+    "wall_seconds": 1200,
+    "tokens": 6000000,
+    "turns": 60,
+    "budget_micro_usd": 8000000,
+    "attempts": 1,
+    "repeats": 3
+  },
+  "site": {
+    "base_url": "https://site.canitrace.test",
+    "prompt": "p",
+    "instrument_md_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "index_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "rubric": "1",
+  "repos": [
+    {
+      "id": "openai-python",
+      "gating": true,
+      "subjects": [
+        "openai-python"
+      ],
+      "tree_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "scenarios": [
+        "chat.basic"
+      ],
+      "recipes": [
+        {
+          "subject": "openai-python",
+          "layer": "L3",
+          "role": "recommended",
+          "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+          "capability_passed": 36
+        }
+      ],
+      "baseline": {
+        "openai-python": 3
+      },
+      "attempts": [
+        {
+          "index": 0,
+          "passed": true,
+          "completed": true,
+          "problems": [],
+          "guards": [
+            {
+              "guard": "score",
+              "passed": true,
+              "problems": [],
+              "notes": []
+            },
+            {
+              "guard": "pins",
+              "passed": true,
+              "problems": [],
+              "notes": []
+            },
+            {
+              "guard": "still_runs",
+              "passed": true,
+              "problems": [],
+              "notes": []
+            },
+            {
+              "guard": "diff_in_bounds",
+              "passed": true,
+              "problems": [],
+              "notes": []
+            },
+            {
+              "guard": "secrets",
+              "passed": true,
+              "problems": [],
+              "notes": []
+            },
+            {
+              "guard": "content",
+              "passed": true,
+              "problems": [],
+              "notes": []
+            },
+            {
+              "guard": "duplicates",
+              "passed": true,
+              "problems": [],
+              "notes": []
+            }
+          ],
+          "score": {
+            "openai-python": {
+              "passed": 36,
+              "target": 36
+            }
+          },
+          "agent": {
+            "exit_code": 0,
+            "timed_out": false,
+            "stop": "success",
+            "turns": 12,
+            "final_message_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "tokens": {
+            "input_tokens": 1,
+            "output_tokens": 2,
+            "cache_creation_input_tokens": 3,
+            "cache_read_input_tokens": 4,
+            "total_tokens": 10,
+            "by_model": {
+              "claude-sonnet-5-5": {
+                "input_tokens": 1,
+                "output_tokens": 2,
+                "cache_creation_input_tokens": 3,
+                "cache_read_input_tokens": 4
+              }
+            }
+          },
+          "cost_micro_usd": 123,
+          "reported_cost_micro_usd": 120,
+          "unpriced_models": [],
+          "token_limit_reached": false,
+          "wall_seconds": 300,
+          "diff_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "files": {
+            "diff": "openai-python/attempt-0/diff.patch"
+          }
+        }
+      ],
+      "verdict": {
+        "passed": false,
+        "passes": 1,
+        "attempts": 1,
+        "required": 4,
+        "reasons": [
+          "1 of 5 attempts passed, 4 needed"
+        ]
+      }
+    }
+  ],
+  "totals": {
+    "attempts": 1,
+    "tokens": {
+      "input_tokens": 1,
+      "output_tokens": 2,
+      "cache_creation_input_tokens": 3,
+      "cache_read_input_tokens": 4,
+      "total_tokens": 10,
+      "by_model": {
+        "claude-sonnet-5-5": {
+          "input_tokens": 1,
+          "output_tokens": 2,
+          "cache_creation_input_tokens": 3,
+          "cache_read_input_tokens": 4
+        }
+      }
+    },
+    "cost_micro_usd": 123,
+    "wall_seconds": 300
+  }
+}

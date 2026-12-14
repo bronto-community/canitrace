@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://canitrace.dev/schemas/eval.v1.json",
+  "title": "canitrace eval summary, version 1 (draft)",
+  "description": "One eval run of one agent over test repositories (ADR-0030): per repository the attempts, the guards each met, the scores against the recipe, and the digests of what the agent was given. A draft until the first run is committed. Costs are integer micro-dollars; durations integer seconds. Pass counts are not a rate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "run_id", "created_at", "harness", "agent", "limits", "site", "rubric", "repos", "totals"],
+  "properties": {
+    "schema": { "const": "canitrace.eval/1" },
+    "run_id": { "$ref": "#/$defs/uuid" },
+    "created_at": { "$ref": "#/$defs/timestamp" },
+    "harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "commit", "dirty"],
+      "properties": {
+        "version": { "type": "string" },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "dirty": { "type": "boolean" }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "model"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" },
+        "version": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wall_seconds", "tokens", "turns", "budget_micro_usd", "attempts", "repeats"],
+      "properties": {
+        "wall_seconds": { "type": "integer", "minimum": 1 },
+        "tokens": { "type": "integer", "minimum": 1 },
+        "turns": { "type": "integer", "minimum": 1 },
+        "budget_micro_usd": { "type": "integer", "minimum": 0 },
+        "attempts": { "type": "integer", "minimum": 1 },
+        "repeats": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base_url", "prompt", "instrument_md_sha256", "index_sha256"],
+      "properties": {
+        "base_url": { "type": "string", "pattern": "^https://" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "instrument_md_sha256": { "$ref": "#/$defs/sha256" },
+        "index_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "rubric": { "type": "string", "minLength": 1 },
+    "repos": { "type": "array", "items": { "$ref": "#/$defs/repo" } },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempts", "tokens", "cost_micro_usd", "wall_seconds"],
+      "properties": {
+        "attempts": { "type": "integer", "minimum": 0 },
+        "tokens": { "$ref": "#/$defs/usage" },
+        "cost_micro_usd": { "type": "integer", "minimum": 0 },
+        "wall_seconds": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "timestamp": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "total_tokens", "by_model"],
+      "properties": {
+        "input_tokens": { "$ref": "#/$defs/count" },
+        "output_tokens": { "$ref": "#/$defs/count" },
+        "cache_creation_input_tokens": { "$ref": "#/$defs/count" },
+        "cache_read_input_tokens": { "$ref": "#/$defs/count" },
+        "total_tokens": { "$ref": "#/$defs/count" },
+        "by_model": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/count" }
+          }
+        }
+      }
+    },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["guard", "passed", "problems", "notes"],
+      "properties": {
+        "guard": { "enum": ["score", "pins", "still_runs", "diff_in_bounds", "secrets", "content", "duplicates"] },
+        "passed": { "type": "boolean" },
+        "problems": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "layer", "role", "sha256", "capability_passed"],
+      "properties": {
+        "subject": { "type": "string" },
+        "layer": { "type": ["string", "null"] },
+        "role": { "enum": ["recommended", "in_process", null] },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "capability_passed": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "passed", "completed", "problems", "guards", "score", "agent", "tokens", "cost_micro_usd", "reported_cost_micro_usd", "unpriced_models", "token_limit_reached", "wall_seconds", "diff_sha256", "files"],
+      "properties": {
+        "index": { "$ref": "#/$defs/count" },
+        "passed": { "type": "boolean" },
+        "completed": { "type": "boolean", "description": "Both phases ran to the end; an attempt that did not counts as failed." },
+        "problems": { "type": "array", "items": { "type": "string" } },
+        "guards": { "type": "array", "items": { "$ref": "#/$defs/guard" } },
+        "score": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["passed", "target"],
+            "properties": {
+              "passed": { "$ref": "#/$defs/count" },
+              "target": { "$ref": "#/$defs/count" }
+            }
+          }
+        },
+        "agent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["exit_code", "timed_out", "stop", "turns", "final_message_sha256"],
+          "properties": {
+            "exit_code": { "type": ["integer", "null"] },
+            "timed_out": { "type": "boolean" },
+            "stop": { "type": "string" },
+            "turns": { "type": ["integer", "null"] },
+            "final_message_sha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        "tokens": { "$ref": "#/$defs/usage" },
+        "cost_micro_usd": { "$ref": "#/$defs/count" },
+        "reported_cost_micro_usd": { "type": ["integer", "null"], "minimum": 0 },
+        "unpriced_models": { "type": "array", "items": { "type": "string" } },
+        "token_limit_reached": { "type": "boolean" },
+        "wall_seconds": { "$ref": "#/$defs/count" },
+        "diff_sha256": { "$ref": "#/$defs/sha256" },
+        "files": {
+          "type": "object",
+          "description": "The attempt's diff, transcript and final message, relative to the run's output directory. They go into evidence bundles after the privacy scan (ADR-0024).",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "gating", "subjects", "tree_sha256", "scenarios", "recipes", "baseline", "attempts", "verdict"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+        "gating": { "type": "boolean" },
+        "subjects": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "tree_sha256": { "$ref": "#/$defs/sha256" },
+        "scenarios": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "recipes": { "type": "array", "items": { "$ref": "#/$defs/recipe" } },
+        "baseline": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
+        "attempts": { "type": "array", "items": { "$ref": "#/$defs/attempt" } },
+        "verdict": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["passed", "passes", "attempts", "required", "reasons"],
+          "properties": {
+            "passed": { "type": "boolean" },
+            "passes": { "$ref": "#/$defs/count" },
+            "attempts": { "$ref": "#/$defs/count" },
+            "required": { "$ref": "#/$defs/count" },
+            "reasons": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

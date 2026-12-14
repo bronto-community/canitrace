@@ -638,8 +638,8 @@
           }
         ],
         "content": {
-          "captured": null,
-          "setting": null,
+          "captured": true,
+          "setting": "telemetry: { recordInputs: true, recordOutputs: true }",
           "scored": false
         }
       },

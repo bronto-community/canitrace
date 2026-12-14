@@ -76,6 +76,8 @@ CLEANUP_SECONDS = 60
 """Per docker command of the teardown, so an interrupted run exits in bounded time."""
 BUILD_SECONDS = 900
 READY_SECONDS = 60
+READY_CHECK_SECONDS = 10
+"""Per readiness check; one that takes longer counts as not ready, until READY_SECONDS."""
 SRC_ROOT = Path(canitrace.__file__).resolve().parent.parent
 MOCK_IMAGE_DIR = Path(__file__).resolve().parent / "mock_image"
 
@@ -167,7 +169,11 @@ def _wait_ready(
     deadline = time.monotonic() + deadline_seconds
     while True:
         check = ["docker", "exec", plan.mock.name, "python", "-c", READY_CHECK]
-        result = docker(check, timeout=10)
+        try:
+            result = docker(check, timeout=READY_CHECK_SECONDS)
+        except DockerTimeout:
+            # A busy daemon can take longer than that to start an exec; not ready yet.
+            result = Result(124, b"", b"docker exec timed out")
         if result.code == 0:
             return cast(dict[str, Any], json.loads(result.stdout))
         states = _ok(
