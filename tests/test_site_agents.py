@@ -192,7 +192,8 @@ def test_fit(measured: str, basis: str, version: str, expected: str) -> None:
 
 def test_emitted_ranges_follow_the_rule(site: dict[str, bytes]) -> None:
     """PyPI ranges are PEP 440 specifiers that hold exactly the releases fit calls measured or
-    assumed; npm ranges have the one shape instrument.md describes."""
+    assumed; npm and Maven ranges have the one shape their ecosystem writes (Maven's is a
+    version range, measured inclusive, upper bound exclusive)."""
     for ecosystem, _, entry in _entries(_json(site, INDEX_PATH)):
         measured = entry["measured_version"]
         major, minor = (int(n) for n in measured.split(".")[:2])
@@ -200,6 +201,9 @@ def test_emitted_ranges_follow_the_rule(site: dict[str, bytes]) -> None:
         upper = f"{major}.{minor + 1}" if major == 0 else f"{major + 1}"
         if ecosystem == "npm":
             assert entry["range"] == f">={measured} <{upper}.0" + ("" if major == 0 else ".0")
+            continue
+        if ecosystem == "maven":
+            assert entry["range"] == f"[{measured},{upper})"
             continue
         specifier = SpecifierSet(entry["range"])
         candidates = [measured, f"{major}.{minor}.99", f"{major}.{minor + 1}.0", f"{major + 1}.0"]

@@ -305,11 +305,10 @@ def bootstrap(subject: Subject, layer: Layer) -> Doc:
 
 
 def _command(subject: Subject, layer: Layer) -> Doc:
-    interpreter = launcher.LAUNCHERS[subject.runtime_name].interpreter
     return {
         "kind": "command",
         "command": layer.start,
-        "replaces": f"{interpreter} {launcher.ENTRYPOINT}",
+        "replaces": launcher.LAUNCHERS[subject.runtime_name].plain_start,
     }
 
 

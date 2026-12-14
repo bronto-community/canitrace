@@ -97,6 +97,10 @@ def _direct(subject: Subject, lock: Path) -> set[str]:
     """Names in the layer's dependency file and the files it includes, read independently."""
     if subject.lock_format == "npm-package-lock":
         return set(json.loads((lock.parent / "package.json").read_text("utf-8"))["dependencies"])
+    if subject.lock_format == "gradle-lockfile":
+        # Modules a configuration declares by group:artifact, not the platform(...) BOMs.
+        build = (lock.parent / "build.gradle.kts").read_text("utf-8")
+        return set(re.findall(r'^\s*\w+\("([^:"]+:[^:"]+)(?::[^"]*)?"\)', build, re.M))
     names: set[str] = set()
     pending = [lock.parent / "requirements.in"]
     while pending:
@@ -141,19 +145,28 @@ def test_every_step_comes_from_the_setup_data(
             assert hashlib.sha256(lock_bytes).hexdigest() == install["lock"]["sha256"], where
             # The command installs exactly the pipeline and layer packages, nothing else.
             installed = [p for p in install["packages"] if p["role"] != "app"]
-            words = install["command"].split(" ")
-            template = (
-                ["npm", "install", "--save-exact"]
-                if subject.runtime_name == "node"
-                else [
-                    "pip",
-                    "install",
-                ]
-            )
-            assert words[: len(template)] == template, where
-            assert len(words) - len(template) == len(installed), where
-            for package in installed:
-                assert any(package["name"] in w and package["version"] in w for w in words), where
+            if subject.lock_format == "gradle-lockfile":
+                # One Gradle dependency line per package; the Java agent is attached, not a
+                # classpath dependency, so its line is a comment naming it.
+                lines = install["command"].split("\n")
+                assert len(lines) == len(installed), where
+                for line, package in zip(lines, installed, strict=True):
+                    pin = f"{package['name']}:{package['version']}"
+                    agent = f"// javaagent, not on the classpath: {pin}"
+                    assert line in (f'implementation("{pin}")', agent), where
+            else:
+                words = install["command"].split(" ")
+                template = (
+                    ["npm", "install", "--save-exact"]
+                    if subject.runtime_name == "node"
+                    else ["pip", "install"]
+                )
+                assert words[: len(template)] == template, where
+                assert len(words) - len(template) == len(installed), where
+                for package in installed:
+                    assert any(package["name"] in w and package["version"] in w for w in words), (
+                        where
+                    )
             # Environment: the recorded configuration, then the two wiring variables.
             config = manifests[0]["layer"]["config"]
             layer_env = {v["name"]: v["value"] for v in made["env"] if v["origin"] == "layer"}

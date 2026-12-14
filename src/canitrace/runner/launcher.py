@@ -54,6 +54,13 @@ class Launcher:
     entry point imports it first, as a module named after the file. ``working-directory``: the
     application reads it from its working directory by its fixed name, ``bootstrap_name``."""
     bootstrap_name: str | None = None
+    plain_flags: tuple[str, ...] = ()
+    """Flags an application without telemetry starts with, before the entry point (``-jar``)."""
+
+    @property
+    def plain_start(self) -> str:
+        """How the application starts without telemetry: what a recipe's start replaces."""
+        return " ".join([self.interpreter, *self.plain_flags, ENTRYPOINT])
 
 
 LAUNCHERS = {
@@ -85,6 +92,7 @@ LAUNCHERS = {
         bootstrap_suffix=".properties",
         loads_bootstrap="working-directory",
         bootstrap_name="application.properties",
+        plain_flags=("-jar",),
     ),
 }
 
