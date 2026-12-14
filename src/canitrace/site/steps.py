@@ -89,17 +89,24 @@ def _caveat(recipe: Doc, kind: str) -> str | None:
     return next((c["text"] for c in recipe["caveats"] if c["kind"] == kind), None)
 
 
-def _install(recipe: Doc) -> str:
-    install = recipe["install"]
+def _install_command(install: Doc) -> str:
+    if install["ecosystem"] == "maven":
+        return install["command"]
     head, _, rest = install["command"].partition(" install ")
     words = rest.split(" ")
     flags = [w for w in words if w.startswith("--")]
     pins = [w for w in words if not w.startswith("--")]
-    command = " \\\n    ".join([" ".join([head, "install", *flags]), *pins])
+    return " \\\n    ".join([" ".join([head, "install", *flags]), *pins])
+
+
+def _install(recipe: Doc) -> str:
+    install = recipe["install"]
     requires = install["requires"]
-    body = _pre(command) + (
-        f'<p class="small muted">Exact versions as measured, next to {code(requires["name"])} '
-        f"{esc(requires['version'])}. Full lock: {code(install['lock']['path'])}</p>"
+    where = " (Gradle dependencies)" if install["ecosystem"] == "maven" else ""
+    body = _pre(_install_command(install)) + (
+        f'<p class="small muted">Exact versions as measured{where}, next to '
+        f"{code(requires['name'])} {esc(requires['version'])}. "
+        f"Full lock: {code(install['lock']['path'])}</p>"
     )
     apps = [p for p in install["packages"] if p["role"] == "app"]
     if apps:

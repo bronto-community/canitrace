@@ -323,6 +323,7 @@ def test_verdicts_of_the_committed_results() -> None:
         "langchain-python": ("L3", "preference", "OBI", True),
         "openai-node": ("OBI", "capability", "L0", False),
         "openai-python": ("L3", "preference", "OBI", True),
+        "spring-ai-java": ("OBI", "capability", "L0", False),
         "vercel-ai-node": ("OBI", "capability", "L2", False),
         "pydantic-ai-python": ("OBI", "capability", "L1", False),
     }

@@ -42,7 +42,7 @@ LINGER_SECONDS = 10
 after the call; its shutdown flush does not reliably include them."""
 STOP_SECONDS = 30
 
-EXECUTABLES = {"node": "*node*", "python": "*python*"}
+EXECUTABLES = {"java": "*java*", "node": "*node*", "python": "*python*"}
 """The executable OBI instruments, by subject runtime: a glob on the executable path."""
 
 GATE_EXIT = "/tmp/canitrace-driver-exit"  # noqa: S108 (the subject's private tmpfs)
@@ -153,7 +153,49 @@ on disconnect). The parent writes the exit code to the FIFO (``mkfifo`` from cor
 exits with it on RELEASE_SIGNAL; a timer keeps it alive until then, as Node.js would otherwise
 exit with nothing left to do."""
 
-GATES = {"node": ("node", "-e", NODE_GATE), "python": ("python", "-I", "-B", "-c", GATE)}
+JAVA_PAUSE = "/tmp/canitrace-driver-pause"  # noqa: S108 (the subject's private tmpfs)
+JAVA_GATE = f"""\
+# {GATE_MARK}
+go=0 released=0 code=125
+trap 'go=1' {GO_SIGNAL.removeprefix("SIG")}
+trap 'released=1' {RELEASE_SIGNAL.removeprefix("SIG")}
+mkfifo -m 600 {GATE_EXIT} || exit 125
+java=$1
+shift
+"$java" -XX:+UnlockDiagnosticVMOptions -XX:+PauseAtStartup \\
+  -XX:PauseAtStartupFile={JAVA_PAUSE} "$@" &
+child=$!
+while [ "$go" = 0 ]; do sleep 0.2 & wait $!; done
+tries=0
+until [ -e {JAVA_PAUSE} ] || [ "$tries" -ge 600 ]; do sleep 0.05; tries=$((tries + 1)); done
+rm -f {JAVA_PAUSE}
+while :; do
+  wait "$child"
+  code=$?
+  kill -0 "$child" 2>/dev/null || break
+done
+echo "$code" > {GATE_EXIT}
+while [ "$released" = 0 ]; do sleep 0.2 & wait $!; done
+exit "$code"
+"""
+"""The gate of a Java subject, the same protocol as GATE in the image's POSIX shell.
+
+A JVM can neither fork nor exec, and the image has neither Python nor Node.js. The gate starts
+the image's command at once, with HotSpot's diagnostic option ``PauseAtStartup``, which makes the
+JVM create ``PauseAtStartupFile`` early in its start-up and wait until the file is removed (the
+java executable, so OBI's one poll finds it; its command line lacks GATE_MARK). On GO_SIGNAL the
+gate removes the file and the same process goes on to become the driver; nothing else of the
+command changes. The JVM pauses before it installs its signal handlers, which is why OBI's Java
+agent injection is turned off for Java subjects (``config``). The parent writes the exit code to
+the FIFO and exits with it on RELEASE_SIGNAL. The shell polls for the go and the release (short
+sleeps, which run no java), since a POSIX shell can only wait for a signal by waiting for a
+child; the JVM polls for its pause file every 100 ms."""
+
+GATES = {
+    "java": ("sh", "-c", JAVA_GATE, "canitrace-gate"),
+    "node": ("node", "-e", NODE_GATE),
+    "python": ("python", "-I", "-B", "-c", GATE),
+}
 """The command each runtime's gate runs as, before the image's command."""
 
 
@@ -170,14 +212,16 @@ HARNESS_KEYS = (
     "discovery.exclude_instrument",
     "discovery.min_process_age",
     "discovery.poll_interval",
+    "javaagent.enabled",
     "log_level",
     "otel_metrics_export.interval",
     "otel_traces_export.batch_timeout",
 )
 """Keys of `config` that serve the harness, not the instrumentation a deployment would run: the
 one poll that finds the subject behind the gate, leaving the gate itself out, short export
-intervals so nothing waits for shutdown, and the log level the runner reads OBI's readiness
-from (ADR-0029)."""
+intervals so nothing waits for shutdown, the log level the runner reads OBI's readiness
+from (ADR-0029), and, for Java, OBI's Java agent injection turned off because of the gate, which a
+deployment keeps on (ADR-0032)."""
 WIRING_KEYS = ("otel_metrics_export.endpoint", "otel_traces_export.endpoint")
 """Keys of `config` that point OBI at the sandbox's collector; a deployment supplies its own."""
 
@@ -194,7 +238,10 @@ def deployment_config(measured: dict[str, Any]) -> dict[str, Any]:
             if path in dropped:
                 continue
             nested = cast(dict[str, Any], item) if isinstance(item, dict) else None
-            kept[key] = item if nested is None else strip(nested, f"{path}.")
+            if nested is None:
+                kept[key] = item
+            elif stripped := strip(nested, f"{path}."):
+                kept[key] = stripped
         return kept
 
     return strip(measured, "")
@@ -221,10 +268,18 @@ def config(*, runtime: str, collector: str) -> dict[str, Any]:
       OpenAI by the same headers, which Azure's API does not document (ADR-0025).
       The trace export leaves ``genai`` out by default.
     - Export: OTLP/HTTP to the sandbox's collector, short batches so nothing waits for shutdown.
+    - Java: OBI injects a Java agent of its own into every JVM by default (``javaagent``, for TLS
+      inside the JVM, virtual-thread context and JVM runtime metrics) through the JVM's dynamic
+      attach, which needs the JVM's SIGQUIT handler. The gate holds the JVM before it installs
+      that handler, so the injection would be refused after OBI's two-second wait, or race the go;
+      it is turned off, and the call, plain HTTP to the mock, is read from the socket as for every
+      runtime (ADR-0032).
     """
     if runtime not in EXECUTABLES:
         raise ValueError(f"OBI has no executable to instrument for runtime {runtime!r}")
+    java = {"javaagent": {"enabled": False}} if runtime == "java" else {}
     return {
+        **java,
         "log_level": "INFO",
         "discovery": {
             "instrument": [{"exe_path": EXECUTABLES[runtime]}],

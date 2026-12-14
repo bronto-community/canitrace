@@ -207,7 +207,7 @@ def test_collector_config_writes_each_signal_to_its_file() -> None:
 
 def test_images_are_pinned_by_digest() -> None:
     images = pinned_images()
-    assert set(images) == {"collector", "node", "obi", "python"}
+    assert set(images) == {"collector", "gradle", "java", "node", "obi", "python"}
     for image in images.values():
         assert re.fullmatch(r"sha256:[0-9a-f]{64}", image.digest)
         assert image.reference == f"{image.name}:{image.tag}@{image.digest}"

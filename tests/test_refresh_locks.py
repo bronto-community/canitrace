@@ -7,6 +7,7 @@ from canitrace.catalogue import load_subject
 from canitrace.runner.plan import pinned_images
 from tools import refresh_locks
 from tools.refresh_locks import (
+    GRADLE_LOCK,
     NPM_INSTALL,
     Change,
     LayerResult,
@@ -14,6 +15,7 @@ from tools.refresh_locks import (
     diff_pins,
     flags,
     format_subject,
+    gradle_command,
     is_major_bump,
     is_prerelease,
     npm_command,
@@ -151,3 +153,44 @@ def test_npm_subjects_resolve_l0_afresh_and_seed_other_layers_from_it(
     assert by_layer["L3"].changes == [
         Change("@opentelemetry/instrumentation-anthropic", "0.3.1", None)
     ]
+
+
+# --- Gradle locks (ADR-0032) ----------------------------------------------------------------
+
+
+def test_gradle_runs_in_the_pinned_gradle_image(tmp_path: Path) -> None:
+    image = pinned_images()["gradle"].reference
+    command = gradle_command(tmp_path / "L0", image)
+    assert command[:3] == ["docker", "run", "--rm"]
+    assert f"--mount=type=bind,src={tmp_path / 'L0'},dst=/work" in command
+    assert "--env=GRADLE_USER_HOME=/tmp/gradle-home" in command  # empty: a tmpfs per run
+    at = command.index(image)
+    assert command[at - 1] == "--entrypoint=gradle"
+    assert command[at + 1 :] == list(GRADLE_LOCK[1:])
+    assert {"--write-locks", "--write-verification-metadata", "sha256"} <= set(command)
+
+
+def test_gradle_subjects_write_every_layer_afresh_l0_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each layer loses its lock and verification metadata before Gradle writes them again from
+    its build; L0 goes first. A fake Gradle that writes the committed files back leaves nothing
+    changed."""
+    subject = load_subject("spring-ai-java")
+    scratch = tmp_path / "scratch"
+    shutil.copytree(subject.directory, scratch / "subjects" / subject.id)
+    seen: list[tuple[str, bool, bool]] = []
+
+    def fake_gradle(directory: Path, image: str) -> None:
+        lock = directory / "gradle.lockfile"
+        metadata = directory / "gradle" / "verification-metadata.xml"
+        seen.append((directory.name, lock.exists(), metadata.exists()))
+        committed = subject.directory / directory.name
+        shutil.copyfile(committed / "gradle.lockfile", lock)
+        shutil.copyfile(committed / "gradle" / "verification-metadata.xml", metadata)
+        assert image == pinned_images()["gradle"].reference
+
+    monkeypatch.setattr(refresh_locks, "_run_gradle", fake_gradle)
+    results = refresh_subject(subject, scratch, run_bootstrap=False)
+    assert seen == [("L0", False, False), ("L1", False, False), ("L3-auto", False, False)]
+    assert all(r.files_changed == [] and r.changes == [] for r in results)

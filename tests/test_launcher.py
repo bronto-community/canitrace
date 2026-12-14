@@ -38,6 +38,16 @@ def test_node_runs_the_start_as_declared() -> None:
     )
 
 
+def test_java_runs_the_application_jar_as_declared() -> None:
+    start = "java -javaagent:opentelemetry-javaagent.jar -jar {entrypoint}"
+    assert launcher.command("java", start) == (
+        "java",
+        "-javaagent:opentelemetry-javaagent.jar",
+        "-jar",
+        "/opt/subject/app.jar",
+    )
+
+
 @pytest.mark.parametrize(
     ("runtime", "start", "problem"),
     [
@@ -47,6 +57,7 @@ def test_node_runs_the_start_as_declared() -> None:
         ("python", "python python {entrypoint}", "must run python once"),
         ("python", "python -c $(id) {entrypoint}", "not plain arguments"),
         ("node", "node; rm {entrypoint}", "not plain arguments"),
+        ("java", "javaw -jar {entrypoint}", "must run java once"),
         ("ruby", "ruby {entrypoint}", "no launcher"),
     ],
 )
@@ -71,6 +82,20 @@ def test_python_imports_its_bootstrap_so_start_names_no_file() -> None:
     assert launcher.start_problems("python", "python ./telemetry.py {entrypoint}", "telemetry.py")
     assert launcher.start_problems("python", "python {entrypoint}", "telemetry.mjs")
     assert launcher.start_problems("python", "python {entrypoint}", "set-up.py")
+
+
+def test_java_reads_its_bootstrap_from_the_working_directory() -> None:
+    """Spring Boot reads application.properties from the working directory (ADR-0032): start
+    names no file, and the bootstrap has that name."""
+    start = "java -jar {entrypoint}"
+    assert launcher.start_problems("java", start, "application.properties") == []
+    assert launcher.start_problems("java", start, None) == []
+    assert launcher.start_problems("java", start, "telemetry.properties")
+    assert launcher.start_problems("java", start, "application.yaml")
+    assert launcher.start_problems(
+        "java", "java -jar ./application.properties {entrypoint}", "application.properties"
+    )
+    assert launcher.bootstrap_env("java", ["application.properties"]) == []
 
 
 def test_only_python_needs_its_bootstrap_named_in_the_environment() -> None:

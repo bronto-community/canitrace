@@ -64,8 +64,10 @@ SCHEMA = "canitrace.recipe/1"
 HARNESS_WORDS = ("canitrace", "driver", "sandbox", "mock", "collector")
 """Words that mark harness code. A set-up file is user code (ADR-0029); one with any of these,
 in any case, is refused rather than shown."""
-ENTRY_FILES = {"python": "app.py", "node": "app.js"}
+ENTRY_FILES = {"python": "app.py", "node": "app.js", "java": "app.jar"}
 """What pages write for ``{entrypoint}``. The documents keep the placeholder."""
+JAVAAGENT_GROUP = "io.opentelemetry.javaagent:"
+"""Modules attached with -javaagent: a recipe lists them, they are not on the classpath."""
 ENDPOINT = "OTEL_EXPORTER_OTLP_ENDPOINT"
 SUBSTITUTE = frozenset({plan.SERVICE_NAME_ENV})
 """Variables whose measured value is the sandbox's choice, for the user to replace."""
@@ -131,12 +133,22 @@ def _requirements_in(path: Path, seen: frozenset[Path] = frozenset()) -> list[tu
     return found
 
 
+_GRADLE_DEPENDENCY = re.compile(
+    r'^\s*(?:implementation|api|runtimeOnly|agent)\("(?P<name>[\w.-]+:[\w.-]+)(?::[^"]*)?"\)', re.M
+)
+"""A module a build.gradle.kts declares (not a platform, whose BOM is no package of the app)."""
+
+
 def direct_requirements(subject: Subject, layer: Layer) -> dict[str, tuple[str, str]]:
     """The layer's direct requirements by lock key: the name as written and its extras."""
     if subject.lock_format == "npm-package-lock":
         manifest = json.loads((layer.lock.parent / "package.json").read_text(encoding="utf-8"))
         names = sorted(cast(dict[str, str], manifest.get("dependencies", {})))
         return {lock_key(subject.lock_format, n): (n, "") for n in names}
+    if subject.lock_format == "gradle-lockfile":
+        build = (layer.lock.parent / "build.gradle.kts").read_text(encoding="utf-8")
+        modules = sorted({m["name"] for m in _GRADLE_DEPENDENCY.finditer(build)})
+        return {lock_key(subject.lock_format, n): (n, "") for n in modules}
     found = _requirements_in(layer.lock.parent / "requirements.in")
     return {lock_key(subject.lock_format, name): (name, extras) for name, extras in found}
 
@@ -149,6 +161,13 @@ def _pin(package: Doc) -> str:
 def install_command(ecosystem: str, packages: Sequence[Doc]) -> str:
     """Exact pins of the packages to install, as one command."""
     chosen = [p for p in packages if p["role"] != "app"]
+    if ecosystem == "maven":
+        return "\n".join(
+            f"// javaagent, not on the classpath: {p['name']}:{p['version']}"
+            if p["name"].startswith(JAVAAGENT_GROUP)
+            else f'implementation("{p["name"]}:{p["version"]}")'
+            for p in chosen
+        )
     if ecosystem == "npm":
         return "npm install --save-exact " + " ".join(f"{_pin(p)}@{p['version']}" for p in chosen)
     return "pip install " + " ".join(f"'{_pin(p)}=={p['version']}'" for p in chosen)
@@ -265,8 +284,13 @@ def bootstrap(subject: Subject, layer: Layer) -> Doc:
     if found := harness_words(content):
         raise RecipeError(f"{subject.id} {layer.id}: the set-up file mentions {found}")
     (source,) = layer.files
-    if launcher.LAUNCHERS[subject.runtime_name].preloads_bootstrap:
+    loads = launcher.LAUNCHERS[subject.runtime_name].loads_bootstrap
+    if loads == "preload":
         place = "Next to your entry point. The start command loads it."
+    elif loads == "working-directory":
+        place = (
+            f"In the application's working directory, named {source.name}. Spring Boot reads it."
+        )
     else:
         module = source.name.removesuffix(".py")
         place = f"Next to your entry point. Import it before anything else: import {module}"
@@ -281,11 +305,10 @@ def bootstrap(subject: Subject, layer: Layer) -> Doc:
 
 
 def _command(subject: Subject, layer: Layer) -> Doc:
-    interpreter = launcher.LAUNCHERS[subject.runtime_name].interpreter
     return {
         "kind": "command",
         "command": layer.start,
-        "replaces": f"{interpreter} {launcher.ENTRYPOINT}",
+        "replaces": launcher.LAUNCHERS[subject.runtime_name].plain_start,
     }
 
 
@@ -522,7 +545,10 @@ def lookup(subject: Subject) -> Doc:
     major, minor = int(match["major"]), int(match["minor"])
     basis = "same-minor" if major == 0 else "same-major"
     names = [lookup_key(package.ecosystem, package.name), *subject.lookup_also]
-    if package.ecosystem == "npm":
+    if package.ecosystem == "maven":
+        upper = f"{major}.{minor + 1}" if major == 0 else f"{major + 1}"
+        range_ = f"[{package.version},{upper})"
+    elif package.ecosystem == "npm":
         upper = f"{major}.{minor + 1}.0" if major == 0 else f"{major + 1}.0.0"
         range_ = f">={package.version} <{upper}"
     else:

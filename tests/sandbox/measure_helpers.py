@@ -5,7 +5,7 @@ import os
 import re
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import canitrace
 from canitrace.catalogue import load_subject
@@ -121,6 +121,41 @@ def span_scopes(outcome: Outcome) -> set[str]:
         for resource in json.loads(line)["resourceSpans"]:
             found |= {s["scope"]["name"] for s in resource["scopeSpans"]}
     return found
+
+
+def _leaves(value: object, path: str, into: dict[str, object]) -> None:
+    """Leaf values by path; OTLP key-value lists keyed by their key, other lists by index."""
+    if isinstance(value, dict):
+        for key, item in cast(dict[str, object], value).items():
+            _leaves(item, f"{path}.{key}", into)
+    elif isinstance(value, list):
+        for position, item in enumerate(cast(list[object], value)):
+            pair: dict[str, object] = (
+                cast(dict[str, object], item) if isinstance(item, dict) else {}
+            )
+            if "key" in pair and "value" in pair:
+                _leaves(pair["value"], f"{path}[{pair['key']}]", into)
+            else:
+                _leaves(cast(object, item), f"{path}[{position}]", into)
+    else:
+        into[path] = value
+
+
+def spans_by_content(outcome: Outcome, volatile: re.Pattern[str]) -> list[str]:
+    """Every span a run exported with its resource and scope, fields matching ``volatile``
+    left out, sorted: what the run exported regardless of the order its exports arrived in."""
+    found: list[str] = []
+    traces = (outcome.run_dir / "otlp-traces.jsonl").read_text("utf-8")
+    for line in traces.splitlines():
+        for resource in json.loads(line)["resourceSpans"]:
+            for scope in resource["scopeSpans"]:
+                for span in scope["spans"]:
+                    flat: dict[str, object] = {}
+                    whole = {"resource": resource["resource"], "scope": scope["scope"]}
+                    _leaves({**whole, "spans[]": span}, "", flat)
+                    kept = {k: v for k, v in flat.items() if not volatile.search(k)}
+                    found.append(json.dumps(kept, sort_keys=True))
+    return sorted(found)
 
 
 def otlp_sizes(measurement: Measurement) -> list[dict[str, int]]:

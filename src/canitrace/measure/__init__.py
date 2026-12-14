@@ -16,7 +16,8 @@ Every image also gets the build context ``setup``: exactly the layer's declared 
 or nothing (ADR-0029); the Dockerfile copies it next to the driver. The image has no entrypoint
 of its own: the runner starts it with the layer's declared start command.
 The pinned runtime image reaches the Dockerfile as the runtime's build argument (``PYTHON_IMAGE``,
-``NODE_IMAGE``; ADR-0026).
+``NODE_IMAGE``, ``JAVA_IMAGE``; ADR-0026), and any further pinned image the runtime builds with as
+its own (``GRADLE_IMAGE`` for Java; ADR-0032).
 
 The image builder and the runner are parameters, so tests replace them.
 """
@@ -92,6 +93,8 @@ def image_inputs_sha256(subject: Subject, layer: Layer) -> str:
     """Digest of everything a subject image is built from: the base image, the layer, files."""
     hasher = hashlib.sha256()
     hasher.update(pinned_images()[subject.runtime_image].reference.encode() + b"\0")
+    for _, reference in _build_images(subject):
+        hasher.update(reference.encode() + b"\0")
     hasher.update(layer.id.encode() + b"\0")
     for path in _files(subject.directory):
         name = path.relative_to(subject.directory).as_posix().encode()
@@ -105,6 +108,12 @@ def image_inputs_sha256(subject: Subject, layer: Layer) -> str:
         name = f"{SETUP_CONTEXT}/{layer.bootstrap.name}".encode()
         hasher.update(name + b"\0" + hashlib.sha256(layer.bootstrap.read_bytes()).digest())
     return hasher.hexdigest()
+
+
+def _build_images(subject: Subject) -> list[tuple[str, str]]:
+    """Build argument and pinned reference of each further image the runtime builds with."""
+    images = RUNTIMES[subject.runtime_name].build_images
+    return [(arg, pinned_images()[key].reference) for arg, key in sorted(images.items())]
 
 
 def subject_image_tag(subject: Subject, layer: Layer) -> str:
@@ -143,6 +152,7 @@ def _build(subject: Subject, layer: Layer, tag: str, contexts: list[str], docker
             f"--label=canitrace.inputs_sha256={image_inputs_sha256(subject, layer)}",
             f"--build-arg={RUNTIMES[subject.runtime_name].build_arg}="
             f"{pinned_images()[subject.runtime_image].reference}",
+            *(f"--build-arg={arg}={reference}" for arg, reference in _build_images(subject)),
             f"--build-arg=LAYER={layer.id}",
             f"--tag={tag}",
             *contexts,

@@ -28,6 +28,7 @@ Version 1 of the format lives under `api/v1/`. Optional fields may be added; any
 - [OpenAI TypeScript SDK on Node.js](api/v1/subjects/openai-node.json): npm `openai` 7.72.0; 0 out of the box, 100 with OBI. Page: [openai-node](subjects/openai-node/index.html)
 - [OpenAI Python SDK](api/v1/subjects/openai-python.json): pypi `openai` 3.65.0; 0 out of the box, 100 with L3. Page: [openai-python](subjects/openai-python/index.html)
 - [Pydantic AI (Python)](api/v1/subjects/pydantic-ai-python.json): pypi `pydantic-ai-slim` 2.79.0; 0 out of the box, 100 with OBI. Page: [pydantic-ai-python](subjects/pydantic-ai-python/index.html)
+- [Spring AI on Java](api/v1/subjects/spring-ai-java.json): maven `org.springframework.ai:spring-ai-starter-model-openai` 2.1.0; 75 out of the box, 86 with OBI. Page: [spring-ai-java](subjects/spring-ai-java/index.html)
 - [Vercel AI SDK on Node.js](api/v1/subjects/vercel-ai-node.json): npm `ai` 7.1.4; 0 out of the box, 100 with OBI. Page: [vercel-ai-node](subjects/vercel-ai-node/index.html)
 
 ## What the numbers mean

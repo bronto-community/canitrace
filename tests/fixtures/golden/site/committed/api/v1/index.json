@@ -6,6 +6,30 @@
     "to": "2026-12-11"
   },
   "packages": {
+    "maven": {
+      "org.springframework.ai:spring-ai-starter-model-openai": [
+        {
+          "subject": "spring-ai-java",
+          "title": "Spring AI on Java",
+          "family": {
+            "id": "spring-ai",
+            "title": "Spring AI",
+            "kind": "framework"
+          },
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "2.1.0",
+          "range": "[2.1.0,3)",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "percent": 86,
+          "out_of_box": 75,
+          "pre_release": false,
+          "href": "subjects/spring-ai-java.json"
+        }
+      ]
+    },
     "npm": {
       "@anthropic-ai/sdk": [
         {
