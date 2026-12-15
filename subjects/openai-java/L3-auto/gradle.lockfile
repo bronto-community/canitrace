@@ -1,0 +1,52 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+# To regenerate this file, run: ./gradlew :dependencies --write-locks
+com.fasterxml.jackson.core:jackson-annotations:2.21=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.fasterxml.jackson.core:jackson-core:2.21.8=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.fasterxml.jackson.core:jackson-databind:2.21.8=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.21.8=runtimeClasspath,testRuntimeClasspath
+com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.21.8=runtimeClasspath,testRuntimeClasspath
+com.fasterxml.jackson.module:jackson-module-kotlin:2.21.8=runtimeClasspath,testRuntimeClasspath
+com.fasterxml.jackson:jackson-bom:2.21.8=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.fasterxml:classmate:1.7.0=runtimeClasspath,testRuntimeClasspath
+com.github.victools:jsonschema-generator:4.38.0=runtimeClasspath,testRuntimeClasspath
+com.github.victools:jsonschema-module-jackson:4.38.0=runtimeClasspath,testRuntimeClasspath
+com.github.victools:jsonschema-module-swagger-2:4.38.0=runtimeClasspath,testRuntimeClasspath
+com.google.errorprone:error_prone_annotations:2.33.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.openai:openai-java-bom:5.2.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.openai:openai-java-client-okhttp:5.2.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.openai:openai-java-core:5.2.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.openai:openai-java-http-okhttp:5.2.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.openai:openai-java-runtime:5.2.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.openai:openai-java:5.2.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+com.squareup.okhttp3:okhttp-jvm:5.5.1=runtimeClasspath,testRuntimeClasspath
+com.squareup.okhttp3:okhttp:4.12.1=compileClasspath,testCompileClasspath
+com.squareup.okhttp3:okhttp:5.5.1=runtimeClasspath,testRuntimeClasspath
+com.squareup.okio:okio-jvm:3.18.1=runtimeClasspath,testRuntimeClasspath
+com.squareup.okio:okio-jvm:3.6.0=compileClasspath,testCompileClasspath
+com.squareup.okio:okio:3.18.1=runtimeClasspath,testRuntimeClasspath
+io.opentelemetry.javaagent:opentelemetry-javaagent:2.34.0=agent
+io.opentelemetry:opentelemetry-api:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-bom:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-common:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-context:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-exporter-common:1.68.0=runtimeClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-exporter-otlp-common:1.68.0=runtimeClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-exporter-otlp:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-exporter-sender-okhttp:1.68.0=runtimeClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-sdk-common:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-sdk-extension-autoconfigure-spi:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-sdk-logs:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-sdk-metrics:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-sdk-trace:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+io.opentelemetry:opentelemetry-sdk:1.68.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-reflect:2.4.21=runtimeClasspath,testRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21=compileClasspath,testCompileClasspath
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10=compileClasspath,testCompileClasspath
+org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10=compileClasspath,testCompileClasspath
+org.jetbrains.kotlin:kotlin-stdlib:2.4.21=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.jetbrains:annotations:13.0=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.slf4j:slf4j-api:2.0.16=runtimeClasspath,testRuntimeClasspath
+empty=annotationProcessor,testAnnotationProcessor

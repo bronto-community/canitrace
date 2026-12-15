@@ -7,6 +7,28 @@
   },
   "packages": {
     "maven": {
+      "com.openai:openai-java": [
+        {
+          "subject": "openai-java",
+          "title": "OpenAI Java SDK",
+          "family": {
+            "id": "openai",
+            "title": "OpenAI SDK",
+            "kind": "sdk"
+          },
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "5.2.0",
+          "range": "[5.2.0,6)",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "percent": 100,
+          "out_of_box": 0,
+          "pre_release": false,
+          "href": "subjects/openai-java.json"
+        }
+      ],
       "org.springframework.ai:spring-ai-starter-model-openai": [
         {
           "subject": "spring-ai-java",
@@ -27,6 +49,28 @@
           "out_of_box": 75,
           "pre_release": false,
           "href": "subjects/spring-ai-java.json"
+        }
+      ],
+      "software.amazon.awssdk:bedrockruntime": [
+        {
+          "subject": "bedrock-java",
+          "title": "Amazon Bedrock via the AWS SDK for Java 2.x",
+          "family": {
+            "id": "amazon-bedrock",
+            "title": "Amazon Bedrock",
+            "kind": "sdk"
+          },
+          "api": "aws.bedrock.converse",
+          "hint": null,
+          "measured_version": "2.60.4",
+          "range": "[2.60.4,3)",
+          "basis": "same-major",
+          "recommended": "L3",
+          "runs": "in-process",
+          "percent": 88,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/bedrock-java.json"
         }
       ]
     },

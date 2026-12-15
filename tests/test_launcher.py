@@ -98,7 +98,20 @@ def test_java_reads_its_bootstrap_from_the_working_directory() -> None:
     assert launcher.bootstrap_env("java", ["application.properties"]) == []
 
 
-def test_only_python_needs_its_bootstrap_named_in_the_environment() -> None:
+def test_java_compiles_a_set_up_class_bootstrap() -> None:
+    """A plain Java application's set-up is a class compiled into it, in the package telemetry
+    (ADR-0032's 2026-12-14 amendment): any name ending in .java, start names no file, and the
+    driver loads the class by the name the environment gives, as Python's imports its module."""
+    start = "java -jar {entrypoint}"
+    assert launcher.start_problems("java", start, "Telemetry.java") == []
+    assert launcher.start_problems("java", "java -jar ./Telemetry.java {entrypoint}", "X.java")
+    assert launcher.start_problems("node", "node --import ./x.java {entrypoint}", "x.java")
+    assert launcher.bootstrap_env("java", ["Telemetry.java"]) == [
+        (launcher.BOOTSTRAP_ENV, "Telemetry")
+    ]
+
+
+def test_python_and_a_java_set_up_class_need_their_bootstrap_named() -> None:
     assert launcher.bootstrap_env("python", ["telemetry.py"]) == [
         (launcher.BOOTSTRAP_ENV, "telemetry")
     ]

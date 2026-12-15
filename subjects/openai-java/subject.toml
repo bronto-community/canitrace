@@ -1,0 +1,145 @@
+# The official OpenAI Java SDK in a plain Java application (ADR-0013, ADR-0032 and its 2026-12-14
+# amendment), calling the Chat Completions API against the OpenAI Chat Completions mock
+# (ADR-0011), with the same calls as openai-python.
+#
+# Each layer is a Gradle build: <layer>/build.gradle.kts declares the OpenTelemetry BOM (which
+# pins every version it manages), the SDK, the application's OpenTelemetry pipeline and the
+# layer's packages; <layer>/gradle.lockfile is Gradle's dependency lock and
+# <layer>/gradle/verification-metadata.xml the SHA-256 of every locked artifact, which the image
+# build checks (strict dependency verification). Regenerate them from the repository root, L0
+# first:
+#
+#   uv run python -m tools.refresh_locks --subject openai-java
+#
+# L1 adds nothing, so its files equal L0's. Update the versions below, which a test keeps equal
+# to the locks.
+#
+# The application's pipeline (runtime.pipeline = "sdk"), in every layer and no layer's packages,
+# is bedrock-java's: the OpenTelemetry Java SDK with its autoconfigure module and OTLP exporters,
+# io.opentelemetry:opentelemetry-sdk-extension-autoconfigure and opentelemetry-exporter-otlp
+# 1.68.0 (2026-11-06), versions from io.opentelemetry:opentelemetry-bom 1.68.0. 1.69.0
+# (2026-12-11) is newer, but the newest instrumentation release (opentelemetry-java-instrumentation
+# 2.34.0) is built against 1.68 and imports opentelemetry-bom 1.68.0 in its BOM; with SDK 1.69.0
+# its AWS SDK instrumentation fails when a client is built (AbstractMethodError, ConfigProvider's
+# getInstrumentationConfig: 1.69.0 moved DeclarativeConfigProperties into the stable API, tried
+# on 2026-12-14). A layer cannot change L0's pins, so every layer uses 1.68.0.
+# Its set-up class (subjects/_shared/java/Telemetry.java) builds the SDK with
+# AutoConfiguredOpenTelemetrySdk, as the SDK's documentation shows, which reads OTEL_* variables
+# and sets the global OpenTelemetry; it defaults the OTLP protocol to http/protobuf, which the
+# module's own default (grpc) is not (ADR-0032's 2026-12-14 amendment).
+#   https://opentelemetry.io/docs/languages/java/configuration/#zero-code-sdk-autoconfigure
+#
+# Layers, researched 2026-12-14 (ADR-0013: chosen by dated research, never from memory):
+# - native: com.openai:openai-java 5.2.0 (2026-12-12; 5.0.0 of 2026-12-06 was a breaking major:
+#   required getters return Optional, see its v5 migration guide) has no OpenTelemetry or
+#   Micrometer code: no such dependency (Jackson, Kotlin, OkHttp) and no reference in its jars.
+#   Its "telemetry" option, disableTelemetry or -Dopenai.disableTelemetry, only drops the
+#   x-stainless-* platform headers. Its only diagnostic output is its logger: OPENAI_LOG=info or
+#   debug (the logLevel client option), which prints every request and response to stderr with
+#   the credentials redacted (com.openai.core.http.LoggingHttpClient). Hence L0 and L1
+#   (OPENAI_LOG=debug, as openai-python and openai-node).
+#   https://central.sonatype.com/artifact/com.openai/openai-java/5.2.0
+#   https://github.com/openai/openai-java/releases/tag/v5.2.0 and its README ("Logging"),
+#   and the 5.2.0 sources jars (openai-java-runtime: LogLevel.kt, ClientOptions.kt).
+# - vendor first-class: none. OpenAI publishes no OpenTelemetry package for the Java SDK (Maven
+#   Central, group com.openai, 2026-12-14).
+# - OpenTelemetry community: the library instrumentation
+#   io.opentelemetry.instrumentation:opentelemetry-openai-java-1.1 2.34.0-alpha (2026-11-18, from
+#   opentelemetry-java-instrumentation v2.34.0, its newest release). Its README: "Library
+#   Instrumentation for OpenAI Java SDK version 1.1.0 and higher"; it wraps an OpenAIClient the
+#   application builds (OpenAITelemetry.builder(openTelemetry).build().wrap(client)). The same
+#   module in the Java agent declares openai-java [1.1.0,3) in v2.34.0 ([1.1.0,) only on main,
+#   unreleased). The library checks no version, and it breaks openai-java 5: wrapped around a
+#   5.2.0 client as its README shows (tried on 2026-12-14), every chat call fails before its
+#   request with java.lang.NoSuchMethodError
+#   'com.openai.models.ChatModel com.openai.models.chat.completions.ChatCompletionCreateParams.model()'
+#   (ChatAttributesGetter.getRequestModel; 5.0.0 made the generated getters return Optional), so
+#   the application gets an error instead of an answer. The harness cannot yet record a layer
+#   whose instrumentation breaks the application (a run that exits non-zero is unfit to score),
+#   and measuring it against openai-java 4 would not be the current SDK, so there is no L3 for
+#   now; recording it, with an instrumentation-breaks-app caveat next to the deferred
+#   instrumentation-declined one, is left to a later ADR (ADR-0032's 2026-12-14 amendment).
+#   https://github.com/open-telemetry/opentelemetry-java-instrumentation/tree/v2.34.0/instrumentation/openai/openai-java-1.1
+#   https://central.sonatype.com/artifact/io.opentelemetry.instrumentation/opentelemetry-openai-java-1.1/2.34.0-alpha
+#   https://github.com/openai/openai-java/blob/v5.0.0/docs/v5-migration/README.md
+# - Third-party (L4, not measured): none for openai-java on Maven Central (Arize's OpenInference
+#   publishes Java instrumentations for Spring AI, LangChain4j and Google ADK only, 2026-12-14).
+#
+# L3-auto, researched 2026-12-14 (ADR-0019, ADR-0032): the OpenTelemetry Java agent,
+# io.opentelemetry.javaagent:opentelemetry-javaagent 2.34.0 (2026-11-18, still the newest),
+# attached with -javaagent as its documentation shows, configured by OTEL_* variables only. Its
+# openai-java module declares [1.1.0,3), below the SDK's 5.2.0; its OkHttp module sees the request
+# of the SDK's OkHttp transport. GenAI content capture is off by default. L3-auto is L0's
+# application with the agent and without L0's set-up class: the agent sets the SDK up, as the
+# bundles do for Python and Node.js.
+#   https://opentelemetry.io/docs/zero-code/java/agent/
+#   https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/tag/v2.34.0
+#
+# OBI, researched 2026-12-14 (ADR-0021, ADR-0032): OpenTelemetry eBPF Instrumentation v1.0.0 as a
+# privileged sidecar next to the unchanged L0 image, instrumenting the java executable, its Java
+# agent injection off (ADR-0032). It recognises OpenAI by the openai-* response headers, which
+# the mock sends. The image is pinned in src/canitrace/runner/images.Dockerfile; packages below
+# must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+
+schema = "canitrace.subject/1"
+id = "openai-java"
+title = "OpenAI Java SDK"
+family = { id = "openai", title = "OpenAI SDK", kind = "sdk" }
+language = "java"
+package = { ecosystem = "maven", name = "com.openai:openai-java", version = "5.2.0" }
+runtime = { name = "java", image = "java", pipeline = "sdk" }
+lock_format = "gradle-lockfile"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+The SDK with default settings, in a plain Java application. It has no OpenTelemetry support of \
+its own. Its set-up class still starts the OpenTelemetry SDK with OTLP export, so anything the \
+SDK emitted through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/gradle.lockfile"
+start = "java -jar {entrypoint}"
+bootstrap = "../_shared/java/Telemetry.java"
+
+[layers.L1]
+description = """\
+The SDK with its own telemetry option at maximum: debug logging (OPENAI_LOG=debug) of every \
+request and response to stderr. It emits no OpenTelemetry signal. Its set-up class starts the \
+OpenTelemetry SDK as in L0."""
+packages = []
+config = { OPENAI_LOG = "debug" }
+lock = "L1/gradle.lockfile"
+start = "java -jar {entrypoint}"
+bootstrap = "../_shared/java/Telemetry.java"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry Java agent exactly as shipped, attached with -javaagent to L0's application \
+without its set-up class, exporting OTLP. The agent's openai-java module declares versions \
+below this SDK's."""
+packages = [
+  { ecosystem = "maven", name = "io.opentelemetry.javaagent:opentelemetry-javaagent", version = "2.34.0" },
+]
+lock = "L3-auto/gradle.lockfile"
+start = "java -javaagent:opentelemetry-javaagent.jar -jar {entrypoint}"
+
+# The service name is the driver's. Nothing else is set: OTLP/HTTP with protobuf is the agent's
+# default protocol, and everything else is the agent's defaults.
+[layers.L3-auto.config]
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+The SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the java process from outside with eBPF, with HTTP \
+payload extraction on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/gradle.lockfile"
+start = "java -jar {entrypoint}"
+bootstrap = "../_shared/java/Telemetry.java"

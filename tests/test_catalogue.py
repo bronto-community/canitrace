@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,8 +12,10 @@ import pytest
 from canitrace.catalogue import (
     CATALOGUE_DIR,
     NPM_MANIFEST,
+    RUNTIMES,
     CatalogueError,
     Content,
+    _runtime_problems,  # pyright: ignore[reportPrivateUsage]
     gradle_lock_pins,
     gradle_lock_problems,
     load_subject,
@@ -21,6 +24,7 @@ from canitrace.catalogue import (
     npm_lock_pins,
     npm_lock_problems,
     obi_package,
+    pipeline,
     requirement_pins,
     subject_ids,
 )
@@ -52,10 +56,12 @@ def test_catalogue_lists_its_subjects() -> None:
         "anthropic-node",
         "anthropic-python",
         "azure-openai-python",
+        "bedrock-java",
         "bedrock-node",
         "bedrock-python",
         "gemini-python",
         "langchain-python",
+        "openai-java",
         "openai-node",
         "openai-python",
         "pydantic-ai-python",
@@ -170,6 +176,55 @@ def test_spring_ai_java_entry() -> None:
     ]
     assert agent.start == "java -javaagent:opentelemetry-javaagent.jar -jar {entrypoint}"
     assert agent.config == {"OTEL_SERVICE_NAME": "canitrace-driver"}
+
+
+def test_java_sdk_subjects_run_on_the_plain_java_pipeline() -> None:
+    """openai-java and bedrock-java are the SDKs in a plain Java application whose pipeline is the
+    OpenTelemetry SDK's autoconfigure module (ADR-0032's 2026-12-14 amendment): the shared set-up
+    class in every layer but L3-auto, no Spring setting. openai-java has no L3: the
+    instrumentation library breaks openai-java 5."""
+    telemetry = CATALOGUE_DIR / "_shared" / "java" / "Telemetry.java"
+    for subject_id, package in (
+        ("openai-java", "com.openai:openai-java"),
+        ("bedrock-java", "software.amazon.awssdk:bedrockruntime"),
+    ):
+        subject = load_subject(subject_id)
+        assert subject.package.name == package
+        assert (subject.runtime_name, subject.lock_format) == ("java", "gradle-lockfile")
+        assert subject.pipeline_name == "sdk"
+        assert pipeline(subject).packages == (
+            "io.opentelemetry:opentelemetry-exporter-otlp",
+            "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure",
+        )
+        assert subject.scenarios == load_subject(subject_id.replace("-java", "-python")).scenarios
+        for layer in subject.layers.values():
+            assert not any(k.startswith("MANAGEMENT_") for k in layer.config), layer.id
+            expected = None if layer.id == "L3-auto" else telemetry.resolve()
+            assert layer.bootstrap == expected, layer.id
+            build = layer.lock.parent.joinpath("build.gradle.kts").read_text(encoding="utf-8")
+            assert "springframework" not in build, layer.id
+        assert subject.layers["L3-auto"].start == (
+            "java -javaagent:opentelemetry-javaagent.jar -jar {entrypoint}"
+        )
+    assert load_subject("spring-ai-java").pipeline_name == "spring-boot"
+    openai = load_subject("openai-java")
+    assert sorted(openai.layers) == ["L0", "L1", "L3-auto", "OBI"]
+    assert openai.layers["L1"].config["OPENAI_LOG"] == "debug"
+    for name in ("build.gradle.kts", "gradle.lockfile", "gradle/verification-metadata.xml"):
+        l0, l1 = (openai.layers[k].lock.parent.joinpath(name).read_bytes() for k in ("L0", "L1"))
+        assert l0 == l1
+    bedrock = load_subject("bedrock-java")
+    assert sorted(bedrock.layers) == ["L0", "L3", "L3-auto", "OBI"]
+    assert bedrock.api == load_subject("bedrock-python").api
+
+
+def test_a_subject_names_one_of_its_runtimes_pipelines(tmp_path: Path) -> None:
+    """runtime.pipeline is optional and must name a pipeline of the runtime."""
+    assert RUNTIMES["python"].pipelines.keys() == {"sdk"}
+    assert list(RUNTIMES["java"].pipelines) == ["spring-boot", "sdk"]
+    assert load_subject("openai-python").pipeline_name == "sdk"
+    subject = replace(load_subject("openai-java"), pipeline_name="quarkus")
+    assert any("pipeline 'quarkus'" in p for p in _runtime_problems(subject))
 
 
 def test_gradle_locks_pin_the_runtime_version_and_need_verification(tmp_path: Path) -> None:
@@ -819,10 +874,12 @@ def test_every_layer_starts_as_its_kind_does(subject_id: str) -> None:
     """Zero-code layers start under their launcher with no bootstrap; every other in-process
     layer loads a bootstrap file that sets up the application's OpenTelemetry SDK. On Java the
     agent attaches to L0's application, whose pipeline a dependency starts (ADR-0032), so its
-    L3-auto keeps L0's bootstrap."""
+    L3-auto keeps L0's bootstrap; on the plain-Java pipeline a set-up class starts it, and the
+    agent's L3-auto has none, as on Node.js (ADR-0032's 2026-12-14 amendment)."""
     subject = load_subject(subject_id)
     for layer in subject.layers.values():
-        zero_code = (layer.id == "L3-auto" and subject.runtime_name != "java") or (
+        keeps = subject.runtime_name == "java" and subject.pipeline_name == "spring-boot"
+        zero_code = (layer.id == "L3-auto" and not keeps) or (
             subject.runtime_name == "python" and layer.id == "L3"
         )
         assert (layer.bootstrap is None) == zero_code, layer.id

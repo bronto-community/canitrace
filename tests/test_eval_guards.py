@@ -252,6 +252,27 @@ def test_spring_reads_application_properties_from_resources_or_the_start_directo
     assert not guards.diff_guard([dead], bounds).passed
 
 
+def test_a_java_set_up_class_goes_in_the_package_telemetry_and_main_loads_it() -> None:
+    sdk = recipe(bootstrap={"needed": True, "file": "Telemetry.java", "language": "java"})
+    entry = "src/main/java/digest/Application.java"
+    paths = guards.bootstrap_paths(entry, [sdk])
+    assert paths == {"src/main/java/telemetry/Telemetry.java"}
+    bounds = Bounds(frozenset(), entry, "Dockerfile", None, paths)
+    main = "package digest;\n\npublic class Application {\n    public static void main() {\n"
+    loaded = change(
+        entry,
+        main + "        run();\n",
+        main + '        Class.forName("telemetry.Telemetry");\n        run();\n',
+    )
+    added = change("src/main/java/telemetry/Telemetry.java", None, "package telemetry;\n")
+    imported = change(entry, "package digest;\n", "package digest;\n\nimport java.util.Map;\n")
+    assert guards.diff_guard([loaded, added, imported], bounds).passed
+    other = change(entry, main, main + '        Class.forName("other.Setup");\n')
+    assert "not an import" in guards.diff_guard([other], bounds).problems[0]
+    elsewhere = change("src/main/java/digest/Telemetry.java", None, "package digest;\n")
+    assert not guards.diff_guard([elsewhere], bounds).passed
+
+
 def test_package_json_may_change_only_dependencies_and_scripts() -> None:
     bounds = Bounds(frozenset(), "index.mjs", "Dockerfile", "package.json")
     before = json.dumps({"name": "a", "dependencies": {}, "scripts": {"start": "node index.mjs"}})

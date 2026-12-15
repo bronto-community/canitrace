@@ -66,6 +66,18 @@ _GRADLE_NS = "{https://schema.gradle.org/dependency-verification}"
 
 
 @dataclass(frozen=True)
+class Pipeline:
+    """An application's OpenTelemetry pipeline on a runtime (ADR-0027, ADR-0032)."""
+
+    packages: tuple[str, ...]
+    """The packages every layer's set-up file (or launcher) exports with, the same in every
+    layer. A recipe installs them."""
+    setup: str | None = None
+    """What sets the pipeline up from the environment when a layer has no set-up file and its
+    start command adds nothing (Spring Boot's starter); None when only a set-up file does."""
+
+
+@dataclass(frozen=True)
 class Runtime:
     """What a subject runtime needs from the harness (ADR-0026)."""
 
@@ -74,9 +86,9 @@ class Runtime:
     lock_format: str
     build_arg: str
     """The build argument that passes the pinned runtime image to the subject's Dockerfile."""
-    pipeline: tuple[str, ...]
-    """The application's OpenTelemetry pipeline: the packages every layer's set-up file (or
-    launcher) exports with, the same in every layer. A recipe installs them (ADR-0027)."""
+    pipelines: Mapping[str, Pipeline]
+    """The application pipelines a subject of the runtime may use, by the name its
+    ``runtime.pipeline`` gives; the first is the default."""
     build_images: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
     """Further pinned images the Dockerfile builds with, by build argument: image key."""
 
@@ -86,30 +98,55 @@ RUNTIMES: Mapping[str, Runtime] = {
         ecosystem="pypi",
         lock_format="requirements-txt",
         build_arg="PYTHON_IMAGE",
-        pipeline=("opentelemetry-exporter-otlp-proto-http", "opentelemetry-sdk"),
+        pipelines={
+            "sdk": Pipeline(("opentelemetry-exporter-otlp-proto-http", "opentelemetry-sdk")),
+        },
     ),
     "node": Runtime(
         ecosystem="npm",
         lock_format="npm-package-lock",
         build_arg="NODE_IMAGE",
-        pipeline=(
-            "@opentelemetry/api",
-            "@opentelemetry/exporter-logs-otlp-proto",
-            "@opentelemetry/exporter-metrics-otlp-proto",
-            "@opentelemetry/exporter-trace-otlp-proto",
-            "@opentelemetry/sdk-logs",
-            "@opentelemetry/sdk-metrics",
-            "@opentelemetry/sdk-node",
-        ),
+        pipelines={
+            "sdk": Pipeline(
+                (
+                    "@opentelemetry/api",
+                    "@opentelemetry/exporter-logs-otlp-proto",
+                    "@opentelemetry/exporter-metrics-otlp-proto",
+                    "@opentelemetry/exporter-trace-otlp-proto",
+                    "@opentelemetry/sdk-logs",
+                    "@opentelemetry/sdk-metrics",
+                    "@opentelemetry/sdk-node",
+                )
+            ),
+        },
     ),
+    # A framework subject runs in Spring Boot, whose starter is its pipeline; a plain SDK subject
+    # runs in a plain Java application with the OpenTelemetry SDK's autoconfigure module, which a
+    # set-up class initializes (ADR-0032 and its 2026-12-14 amendment).
     "java": Runtime(
         ecosystem="maven",
         lock_format="gradle-lockfile",
         build_arg="JAVA_IMAGE",
         build_images={"GRADLE_IMAGE": "gradle"},
-        pipeline=("org.springframework.boot:spring-boot-starter-opentelemetry",),
+        pipelines={
+            "spring-boot": Pipeline(
+                ("org.springframework.boot:spring-boot-starter-opentelemetry",),
+                setup="Spring Boot's OpenTelemetry starter",
+            ),
+            "sdk": Pipeline(
+                (
+                    "io.opentelemetry:opentelemetry-exporter-otlp",
+                    "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure",
+                )
+            ),
+        },
     ),
 }
+
+
+def pipeline(subject: "Subject") -> Pipeline:
+    """The subject's application pipeline: its runtime's, as ``runtime.pipeline`` names it."""
+    return RUNTIMES[subject.runtime_name].pipelines[subject.pipeline_name]
 
 
 class CatalogueError(ValueError):
@@ -169,6 +206,8 @@ class Subject:
     runtime_name: str
     runtime_image: str
     """The key of the runtime's pinned image in ``runner/images.Dockerfile``."""
+    pipeline_name: str
+    """The runtime's application pipeline the subject runs with (``runtime.pipeline``)."""
     lock_format: str
     scenarios: tuple[str, ...]
     layers: Mapping[str, Layer]
@@ -371,11 +410,23 @@ def _lookup_problems(subject: Subject) -> list[str]:
     return problems
 
 
+def _pipeline_name(runtime: Mapping[str, str]) -> str:
+    """The pipeline ``runtime.pipeline`` names, else the runtime's first (unknown: empty)."""
+    known = RUNTIMES.get(runtime["name"])
+    default = next(iter(known.pipelines)) if known is not None else ""
+    return runtime.get("pipeline", default)
+
+
 def _runtime_problems(subject: Subject) -> list[str]:
-    """A known runtime, its lock format, and packages from its ecosystem."""
+    """A known runtime and pipeline, its lock format, and packages from its ecosystem."""
     runtime = RUNTIMES.get(subject.runtime_name)
     if runtime is None:
         return [f"runtime {subject.runtime_name!r} is not supported; known: {sorted(RUNTIMES)}"]
+    if subject.pipeline_name not in runtime.pipelines:
+        return [
+            f"pipeline {subject.pipeline_name!r} is not one of runtime "
+            f"{subject.runtime_name!r}'s: {sorted(runtime.pipelines)}"
+        ]
     if subject.lock_format != runtime.lock_format:
         return [
             f"lock format {subject.lock_format!r} is not supported for runtime "
@@ -535,6 +586,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         package=_package(document["package"]),
         runtime_name=document["runtime"]["name"],
         runtime_image=document["runtime"]["image"],
+        pipeline_name=_pipeline_name(document["runtime"]),
         lock_format=document["lock_format"],
         scenarios=tuple(document["scenarios"]),
         layers=layers,
