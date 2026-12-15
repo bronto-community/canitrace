@@ -50,7 +50,9 @@ Small, plain applications without telemetry, kept in `evals/repos/<id>/`, each w
   - a framework over a provider SDK (langchain-python with `langchain-openai`), where the lock
     contains both the framework and the provider SDK;
   - an application that already sets up the OpenTelemetry SDK for something else (a manual span
-    around its own work, exported over OTLP), where the recipe has to be merged, not added.
+    around its own work, traces and metrics exported over OTLP), where the recipe has to be
+    merged, not added: the layer's packages and settings go onto its own SDK, turned on in its
+    own set-up file, with no second SDK set-up and no second exporter (`instrument.md` step 5).
 
 `eval.toml` declares the subjects the repository uses (and, for the two-SDK repository, the
 setting that selects each), the scenarios, how the application's model setting is filled from the

@@ -121,6 +121,16 @@ class CatalogueError(ValueError):
 
 
 @dataclass(frozen=True)
+class Content:
+    """Whether a layer records prompts and replies, when its set-up file's code decides it and
+    no variable in ``config`` says (ADR-0029, amendment of 2026-12-14)."""
+
+    captured: bool
+    setting: str
+    """The code in effect, for example ``InstrumentationSettings(include_content=True)``."""
+
+
+@dataclass(frozen=True)
 class Family:
     """What the site's card names (ADR-0027): the SDK or framework, whatever its runtime."""
 
@@ -145,6 +155,8 @@ class Layer:
     """The telemetry set-up file a user adds, if the layer has one (ADR-0029)."""
     files: tuple[SetupFile, ...]
     """``bootstrap`` as the run manifest records it: repository path and SHA-256."""
+    content: Content | None = None
+    """Message content recording decided in the set-up file, if declared."""
 
 
 @dataclass(frozen=True)
@@ -511,7 +523,10 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
             start=raw["start"],
             bootstrap=bootstrap,
             files=files,
+            content=Content(**raw["content"]) if "content" in raw else None,
         )
+        if "content" in raw and bootstrap is None:
+            problems.append(f"{layer_id}: content is declared, but there is no set-up file")
     subject = Subject(
         id=document["id"],
         title=document["title"],

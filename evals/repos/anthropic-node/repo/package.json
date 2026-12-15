@@ -1,0 +1,14 @@
+{
+  "name": "anthropic-node-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Writes a one-sentence status update with the Anthropic API.",
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0"
+  }
+}

@@ -31,6 +31,9 @@ required-version = ">=0.13"
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+# The eval's test repositories are stand-ins for other people's applications (ADR-0030), written
+# the way such applications are, not to this repository's rules.
+extend-exclude = ["evals/repos/*/repo"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PT", "PTH", "TID"]

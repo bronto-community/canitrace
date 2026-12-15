@@ -10,6 +10,16 @@ The ``obi`` sidecar of layer OBI (ADR-0021) is the one exception: it runs as roo
 capabilities eBPF instrumentation needs, in the subject's PID namespace. ``privileges`` lists
 exactly what it gets on top of the hardening, and ``violations`` refuses anything more, and
 refuses all of it for every other role.
+
+The eval (ADR-0030) adds three roles for its phase A, a second profile checked by the same
+``violations``: ``agent``, the coding agent's container, ``proxy``, its egress proxy, and
+``scan``, a one-shot container that checks an attempt's files for the agent key. They keep every
+hardening flag. What they get on top is listed in ``EVAL_MOUNTS`` and refused for every other
+role: the agent a writable workspace and a home directory it may execute from, the proxy and the
+scan read-only harness code and the key file. Only the proxy is connected to a second network,
+the egress network (``egress_network_violations``); the agent reaches nothing but the run's
+internal network, where the proxy, the mock and the collector are. The measurement profile
+(``mock``, ``collector``, ``subject``, ``obi``) does not change.
 """
 
 from collections.abc import Mapping, Sequence
@@ -18,7 +28,8 @@ from types import MappingProxyType
 
 from canitrace.runner import obi
 
-ROLES = ("mock", "collector", "subject", "obi")
+ROLES = ("mock", "collector", "subject", "obi", "agent", "proxy", "scan")
+EVAL_ROLES = ("agent", "proxy", "scan")
 USER = "65532:65532"
 """Non-root user and group for every container but ``obi``. Not in any image's passwd file."""
 
@@ -40,8 +51,30 @@ LIMITS: Mapping[str, Limits] = MappingProxyType(
         "collector": Limits(memory="512m", cpus="1", pids=128, tmp_size="16m"),
         "subject": Limits(memory="1g", cpus="2", pids=256, tmp_size="64m"),
         "obi": Limits(memory="1g", cpus="2", pids=256, tmp_size="64m"),
+        "agent": Limits(memory="6g", cpus="2", pids=1024, tmp_size="512m"),
+        "proxy": Limits(memory="512m", cpus="1", pids=256, tmp_size="16m"),
+        "scan": Limits(memory="512m", cpus="1", pids=64, tmp_size="16m"),
     }
 )
+
+WORKSPACE = "/workspace"
+"""The agent's copy of the test repository, the one writable bind mount outside /evidence/."""
+AGENT_HOME = "/home/agent"
+AGENT_HOME_TMPFS = f"--tmpfs={AGENT_HOME}:rw,exec,nosuid,nodev,size=4g,mode=1777"
+"""The agent's home: its tool's state and the toolchain's caches (uv, npm, Gradle, whose native
+libraries must be executable). Gone with the container."""
+READONLY_PREFIXES: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "agent": ("/etc/canitrace/",),
+        "proxy": ("/opt/canitrace/", "/run/canitrace/"),
+        "scan": ("/opt/canitrace/", "/run/canitrace/", "/scan/"),
+    }
+)
+"""Where each eval role may have read-only bind mounts: the site's CA certificate for the
+agent; harness code, the key file (``/run/canitrace/``) and, for the scan, the files to scan."""
+KEY_ENV = "ANTHROPIC_API_KEY"
+"""The one variable the proxy and the scan may take from the caller's environment without a
+value on the command line (``--env=NAME``), so the key never appears in an argv."""
 
 LOG_MAX_SIZE = "32m"
 """Console output kept per container. Bounds what a noisy subject can write to the host disk."""
@@ -93,6 +126,8 @@ def subject_name(network: str) -> str:
 def privileges(role: str, network: str) -> list[str]:
     """What a container of ``role`` gets beyond the hardening: nothing, except for ``obi``,
     the capabilities eBPF instrumentation needs and the subject's PID namespace."""
+    if role == "agent":
+        return [AGENT_HOME_TMPFS]
     if role != "obi":
         return []
     return [
@@ -136,6 +171,19 @@ def _options(argv: Sequence[str]) -> tuple[list[str], list[str]]:
     return rest, []
 
 
+def _eval_mount_problems(fields: Mapping[str, str], value: str, role: str) -> list[str]:
+    dst = fields.get("dst", "")
+    if "readonly" in fields:
+        if dst.startswith(READONLY_PREFIXES[role]):
+            return []
+        return [f"{role} gets read-only mounts only under {READONLY_PREFIXES[role]}: {value}"]
+    if dst.startswith(WRITABLE_PREFIX) and role != "scan":
+        return []
+    if role == "agent" and dst == WORKSPACE:
+        return []
+    return [f"writable mounts for {role} only under {WRITABLE_PREFIX}: --mount={value}"]
+
+
 def _mount_problems(value: str, role: str) -> list[str]:
     if role == "subject":
         return [f"the subject gets no mounts: --mount={value}"]
@@ -148,7 +196,9 @@ def _mount_problems(value: str, role: str) -> list[str]:
     problems: list[str] = []
     if fields.get("type") != "bind":
         problems.append(f"mounts must be bind mounts: --mount={value}")
-    if "readonly" not in fields and not fields.get("dst", "").startswith(WRITABLE_PREFIX):
+    if role in EVAL_ROLES:
+        problems.extend(_eval_mount_problems(fields, f"--mount={value}", role))
+    elif "readonly" not in fields and not fields.get("dst", "").startswith(WRITABLE_PREFIX):
         problems.append(f"writable mounts only under {WRITABLE_PREFIX}: --mount={value}")
     if set(fields) - {"type", "src", "dst", "readonly"}:
         problems.append(f"unexpected mount options: --mount={value}")
@@ -197,8 +247,12 @@ def violations(argv: Sequence[str], role: str, network: str) -> list[str]:
         elif name == "user":
             problems.extend(_user_problems(value, role))
         elif name == "env" and (not has_value or "=" not in value):
-            problems.append(f"environment variables need an explicit value: {option}")
-    for name in sorted(set(names) - _REPEATABLE):
+            if not (role in ("proxy", "scan") and value == KEY_ENV):
+                problems.append(f"environment variables need an explicit value: {option}")
+        elif name == "tmpfs" and option not in (*hardening(role, network), *granted):
+            problems.append(f"option {option} is not allowed for {role}")
+    repeatable = _REPEATABLE | ({"tmpfs"} if role == "agent" else frozenset[str]())
+    for name in sorted(set(names) - repeatable):
         if names.count(name) > 1:
             problems.append(f"--{name} given more than once")
     for option in sorted(set(options)):
@@ -225,3 +279,31 @@ def network_violations(argv: Sequence[str], run_label: str) -> list[str]:
         if option not in allowed and not option.startswith("--label="):
             problems.append(f"network option {option} is not allowed")
     return problems
+
+
+def egress_network_violations(argv: Sequence[str], run_label: str) -> list[str]:
+    """Every way the eval's egress network breaks the policy: it is the one network that is not
+    internal, so it carries the run's label and an ``eval-egress`` role label, and nothing but
+    the proxy is ever connected to it (``connect_violations``)."""
+    if tuple(argv[:3]) != ("docker", "network", "create"):
+        return ["not a docker network create command"]
+    problems: list[str] = []
+    for required in (
+        "--driver=bridge",
+        f"--label={run_label}",
+        "--label=canitrace.role=eval-egress",
+    ):
+        if required not in argv:
+            problems.append(f"missing {required}")
+    for option in argv[3:-1]:
+        if option != "--driver=bridge" and not option.startswith("--label="):
+            problems.append(f"network option {option} is not allowed")
+    return problems
+
+
+def connect_violations(argv: Sequence[str], egress: str, proxy: str) -> list[str]:
+    """``docker network connect`` is allowed for one thing: the proxy joining the egress
+    network, without aliases or addresses."""
+    if list(argv) != ["docker", "network", "connect", egress, proxy]:
+        return [f"only the proxy may join the egress network: {' '.join(argv)}"]
+    return []

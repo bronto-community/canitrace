@@ -574,8 +574,8 @@
           }
         ],
         "content": {
-          "captured": null,
-          "setting": null,
+          "captured": true,
+          "setting": "InstrumentationSettings(include_content=True)",
           "scored": false
         }
       },

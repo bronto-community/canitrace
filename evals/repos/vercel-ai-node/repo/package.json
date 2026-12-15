@@ -1,0 +1,15 @@
+{
+  "name": "vercel-ai-node-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Writes a one-sentence welcome note with the AI SDK.",
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "4.0.133",
+    "ai": "7.1.4"
+  }
+}

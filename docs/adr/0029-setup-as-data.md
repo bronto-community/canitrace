@@ -157,3 +157,27 @@ data, three repeats each, and the golden pages regenerated. The verdicts are lis
 - Editing a shared bootstrap (`subjects/_shared/<runtime>/telemetry.*`) means measuring every
   subject that uses it again.
 - Results measured before this ADR have no `layer.start`; none remain.
+
+## Amendment, 2026-12-14: Node.js set-up files flush at exit; content decided in code
+
+Two findings of the eval harness (ADR-0030), where a test repository's own program, not the
+driver, ran the set-up files:
+
+- **Flush at exit.** The Node.js set-up files (`_shared/node/telemetry.mjs` and the per-layer
+  `telemetry.mjs` of anthropic-node, bedrock-node, openai-node and vercel-ai-node) started the
+  SDK and never shut it down. A short-lived program ended before the batch processors' and the
+  metric reader's timers fired, and lost everything it recorded: a user copying the recipe into
+  a command-line tool would see nothing. Each file now shuts the SDK down when the event loop
+  empties (`beforeExit`) and on `SIGTERM` and `SIGINT` (then exits with 143 or 130), waiting at
+  most 5 seconds. The drivers flush the global providers and call `process.exit` themselves, so
+  `beforeExit` never fires in a measurement and the scores stay; the manifests pin the files'
+  SHA-256, so every Node.js layer with a set-up file is measured again (L3-auto has none).
+- **Content decided in code.** A recipe's `expect.content` came only from a variable in the
+  layer's `config` (`CONTENT_SETTINGS`). pydantic-ai-python's L1 set-up file keeps
+  `InstrumentationSettings`' default, and vercel-ai-node's L2 keeps the AI SDK's default telemetry
+  options (`recordInputs`, `recordOutputs`); both record prompts and replies, yet their recipes
+  said `captured: null` and `instrument.md` did not make the agent ask. A layer may now declare
+  `content = { captured, setting }` in `subject.toml` when its set-up file's code decides it;
+  the declaration is refused without a set-up file, and the recipe builder refuses it next to a
+  variable that decides it as well. It is catalogue data, not part of the run manifest, so no
+  measurement changes.

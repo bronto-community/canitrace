@@ -24,8 +24,8 @@ out and say so in your report. Ask when:
 
 - a version is outside (step 3);
 - `hint` and `api` do not tell you which entry the code uses (step 2);
-- an instrumentation from another package is already there, or the recipe would start a second
-  OpenTelemetry SDK next to the repository's own (step 5);
+- an instrumentation from another package is already there, or the layer cannot be turned on
+  in the repository's own OpenTelemetry SDK set-up (step 5);
 - the repository pins a recipe package at another version, or two recipes for one process
   differ (step 6);
 - a recipe would record message content (step 6);
@@ -98,16 +98,23 @@ Search the repository before you change it:
 
 Then:
 
-- The repository already sets up the OpenTelemetry SDK: keep it, and add no exporter. Add the
-  recipe's `layer` packages and its `env` settings. If the recipe's set-up file or start command
-  would start a second SDK next to it, ask instead of adding them.
+- The repository already sets up the OpenTelemetry SDK: keep it, and add no SDK set-up and no
+  exporter. Add the recipe's `layer` packages and its `env` settings, and turn the layer on in
+  the repository's own set-up, the way the layer's packages document it: call the
+  instrumentation's `instrument()` after the providers are set (Python), add it to the SDK's
+  `instrumentations` (Node.js), or merge the properties (Java). Do not add the recipe's
+  `pipeline` packages, its set-up file, or a start command that sets up an SDK of its own
+  (`opentelemetry-instrument`, `--import` of the recipe's set-up file). If the repository's
+  set-up leaves out a signal the recipe's `expect` relies on (metrics), say so in your summary.
 - An instrumentation for this SDK or framework from another package is already there: ask
   whether to replace it. Never run both.
 - An `avoid` entry matches: do what the entry says (remove it, or apply its remedy), or ask.
 
 ## 6. Apply the recipe
 
-Apply every part, with the values exactly as given.
+Apply every part, with the values exactly as given. When the repository already sets up the
+OpenTelemetry SDK (step 5), install only the `layer` packages, set the `env`, and turn the layer
+on in its own set-up as step 5 says, instead of parts 3 and 4.
 
 1. **Install.** Add each package of `install.packages` whose `role` is `pipeline` or `layer`,
    with its `extras`, pinned to exactly its `version`, using the repository's own package

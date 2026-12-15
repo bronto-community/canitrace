@@ -2,7 +2,7 @@
 
 > How much OpenTelemetry GenAI telemetry AI SDKs and frameworks emit, out of the box and with each setup measured, and how to set up the best one. Every number comes from running the SDK against a scripted mock model in a sealed sandbox and scoring what it exported against a versioned rubric. The recipes (packages, environment, set-up file, start command) are generated from what ran; none is written by hand.
 
-Rubric 1, measured 2026-12-11 to 2026-12-11. To instrument a repository, follow [instrument.md](instrument.md).
+Rubric 1, measured 2026-12-11 to 2026-12-14. To instrument a repository, follow [instrument.md](instrument.md).
 
 ## Instructions
 

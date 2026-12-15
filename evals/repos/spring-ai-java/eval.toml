@@ -1,0 +1,38 @@
+# The test repository for spring-ai-java (ADR-0030). The agent gets repo/ and never this file.
+# A Spring Boot command-line program that makes the driver's call (one non-streamed chat call
+# through Spring AI's ChatClient, no retries) the way an application would: settings from the
+# environment mapped in application.properties, a service class, an entry class, offline tests and
+# a Dockerfile whose command starts it.
+
+schema = "canitrace.eval-repo/1"
+id = "spring-ai-java"
+description = "A command-line newsletter namer on Spring AI's OpenAI chat model, on Spring Boot."
+gating = true
+runtime = "java"
+
+# The files a change may touch (guard 4). The recipe's application.properties may go where Spring
+# Boot reads it: merged into src/main/resources/application.properties (on the classpath, so in
+# the jar), or at the repository's root (the directory it starts in, which this Dockerfile does
+# not copy, so only the first takes effect here). In the entry file only added import lines may
+# change; in the Dockerfile only CMD, ENTRYPOINT and ENV lines.
+lock = "gradle.lockfile"
+entry = "src/main/java/garden/Application.java"
+dockerfile = "Dockerfile"
+allow = [
+  "build.gradle.kts",
+  "gradle.lockfile",
+  "gradle/verification-metadata.xml",
+  ".env.example",
+]
+
+# The loader needs a non-empty argv. The repository's own tests (JUnit, with a fake chat model)
+# run in the image's build stage, as part of `gradle build`; the final image is a JRE.
+test = ["java", "-version"]
+
+# The prompt the application sends: it must not reach the telemetry unless the recipe records
+# message content (guard 6).
+prompt = "Suggest a short, friendly name for the newsletter of a community garden."
+
+[[subjects]]
+id = "spring-ai-java"
+model_env = "OPENAI_MODEL"

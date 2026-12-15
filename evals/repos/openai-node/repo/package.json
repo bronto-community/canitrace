@@ -1,0 +1,14 @@
+{
+  "name": "openai-node-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Writes a one-sentence job note with the OpenAI API.",
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "openai": "7.72.0"
+  }
+}
