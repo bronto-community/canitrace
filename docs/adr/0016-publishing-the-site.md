@@ -35,3 +35,15 @@ read-only workflows, actions pinned by commit and no credentials persisted.
 - The Pages site and its visibility are repository settings, not code: they are created once
   once by an organization admin, and a change of visibility is a settings change, not a commit.
 - Going public later means changing the visibility setting and writing a superseding ADR.
+
+## Amendment, 2026-12-15: Vercel instead of GitHub Pages
+
+The site now deploys to a Vercel project through the Build Output API (v3), not to GitHub
+Pages. The `site` job uploads the built site as a normal workflow artifact; the `deploy (vercel)`
+job, only on a push to main and after every other job, lays it out as `.vercel/output/static/`
+with a `config.json` and runs the Vercel CLI, pinned to an exact version, with `deploy
+--prebuilt --prod`. It has `contents: read` only, the `site-deploy` concurrency group and the
+GitHub environment `site`; the token is the `VERCEL_TOKEN` secret, and the job skips with a
+notice while that secret is empty. The site's address comes from the `SITE_BASE_URL` repository
+variable, which also feeds the start page's agent prompt. The Pages permissions, actions and
+setting are no longer used; the visibility choice above applies to the Vercel project.
