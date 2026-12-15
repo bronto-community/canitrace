@@ -39,7 +39,7 @@
   ],
   "measured": {
     "from": "2026-12-11",
-    "to": "2026-12-11"
+    "to": "2026-12-14"
   },
   "score": {
     "axis": "capability",
@@ -95,8 +95,8 @@
         "percent": 84
       },
       "measured": {
-        "from": "2026-12-11",
-        "to": "2026-12-11"
+        "from": "2026-12-14",
+        "to": "2026-12-14"
       },
       "install": {
         "ecosystem": "npm",
@@ -189,10 +189,10 @@
         "file": "telemetry.mjs",
         "place": "Next to your entry point. The start command loads it.",
         "language": "javascript",
-        "content": "// OpenTelemetry for this application, with the OpenTelemetry AWS SDK instrumentation: traces,\n// metrics and logs, exported over OTLP/HTTP.\n//\n// Load it before your application, with OpenTelemetry's loader hook, which ES modules need:\n// node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./telemetry.mjs\n// <your entry point>. The exporters\n// read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from\n// OTEL_SERVICE_NAME.\n\nimport { OTLPLogExporter } from \"@opentelemetry/exporter-logs-otlp-proto\";\nimport { OTLPMetricExporter } from \"@opentelemetry/exporter-metrics-otlp-proto\";\nimport { OTLPTraceExporter } from \"@opentelemetry/exporter-trace-otlp-proto\";\nimport { BatchLogRecordProcessor } from \"@opentelemetry/sdk-logs\";\nimport { PeriodicExportingMetricReader } from \"@opentelemetry/sdk-metrics\";\nimport { NodeSDK } from \"@opentelemetry/sdk-node\";\nimport { AwsInstrumentation } from \"@opentelemetry/instrumentation-aws-sdk\";\n\nconst sdk = new NodeSDK({\n  traceExporter: new OTLPTraceExporter(),\n  metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],\n  logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],\n  instrumentations: [new AwsInstrumentation()],\n});\nsdk.start();\n",
+        "content": "// OpenTelemetry for this application, with the OpenTelemetry AWS SDK instrumentation: traces,\n// metrics and logs, exported over OTLP/HTTP.\n//\n// Load it before your application, with OpenTelemetry's loader hook, which ES modules need:\n// node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./telemetry.mjs\n// <your entry point>. The exporters\n// read where to send from OTEL_EXPORTER_OTLP_ENDPOINT, and the service name comes from\n// OTEL_SERVICE_NAME.\n\nimport { OTLPLogExporter } from \"@opentelemetry/exporter-logs-otlp-proto\";\nimport { OTLPMetricExporter } from \"@opentelemetry/exporter-metrics-otlp-proto\";\nimport { OTLPTraceExporter } from \"@opentelemetry/exporter-trace-otlp-proto\";\nimport { BatchLogRecordProcessor } from \"@opentelemetry/sdk-logs\";\nimport { PeriodicExportingMetricReader } from \"@opentelemetry/sdk-metrics\";\nimport { NodeSDK } from \"@opentelemetry/sdk-node\";\nimport { AwsInstrumentation } from \"@opentelemetry/instrumentation-aws-sdk\";\n\nconst sdk = new NodeSDK({\n  traceExporter: new OTLPTraceExporter(),\n  metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],\n  logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],\n  instrumentations: [new AwsInstrumentation()],\n});\nsdk.start();\n\n// A short-lived program would end before the exporters' timers fire and lose what it recorded:\n// export it when the event loop empties, or on SIGTERM or SIGINT, waiting at most 5 seconds.\nlet stopping;\nfunction shutdown() {\n  stopping ??= new Promise((resolve) => {\n    const timer = setTimeout(resolve, 5000);\n    sdk\n      .shutdown()\n      .catch(() => {})\n      .finally(() => {\n        clearTimeout(timer);\n        resolve();\n      });\n  });\n  return stopping;\n}\nprocess.once(\"beforeExit\", shutdown);\nfor (const [signal, code] of [[\"SIGTERM\", 143], [\"SIGINT\", 130]]) {\n  process.once(signal, () => shutdown().then(() => process.exit(code)));\n}\n",
         "source": {
           "path": "subjects/bedrock-node/L3/telemetry.mjs",
-          "sha256": "a38e2ec136565cfdab427e4cd4660895a2a17dcc0336a8277df780c3699f62ad"
+          "sha256": "a10d3866cb571326249942465fdccfd49ac5edd781f3a52fe0f183035670e711"
         }
       },
       "start": {
@@ -311,55 +311,55 @@
       "evidence": [
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "57dfbf7e3a4c8ea4b191d0162957a9678888c38be97b399b045b9d242541993f",
+          "result_sha256": "9307d8a32c212832b8b1b4d237fca2c3cf848c719f0c24d14a2cf830f76978c8",
           "bundles": [
             {
-              "digest": "21b869269d6609ccbced305e55e848368362d928f65e30d82f0f40b616200a36",
-              "release": "evidence-2026-12-11"
+              "digest": "40fc7eb4d019a08b407c54e758a765fa16a13c60cf2a052e650f04b3e3730eeb",
+              "release": "evidence-2026-12-14"
             },
             {
-              "digest": "8727d12169ccf0be8c2de471eba7fc4102e8bf57cd143303818283db3e6cf67e",
-              "release": "evidence-2026-12-11"
+              "digest": "a5fa11dec70d38a6750b29d1d0c04660b011858bfb78db437abfba749a89e38c",
+              "release": "evidence-2026-12-14"
             },
             {
-              "digest": "b49da5c63f4ca6f37cc723c8bbece76cdaedec84554e7461ef356f248ce200b6",
-              "release": "evidence-2026-12-11"
+              "digest": "f53f02ca60f9ce96206910e6436e6aa7b3247516f3014a10f7eb944fc306376f",
+              "release": "evidence-2026-12-14"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "69f2df3c2fa8c12987819b1cff92963c0dcf866911b2e1a014766859d0f7d152",
+          "result_sha256": "d78b8eaf9f0a9a0f0aa04e440f700206a1710d564c590d22e90239b73c9fa398",
           "bundles": [
             {
-              "digest": "074aae3de323a603bb45c22cc93e4ae79a4ce2ee031e258a95f3aac065a9132f",
-              "release": "evidence-2026-12-11"
+              "digest": "516b1709c54155ccc55bf8defd13fce8f3f1955f3fc31e0f9a1ad29d86fea766",
+              "release": "evidence-2026-12-14"
             },
             {
-              "digest": "2fb0f1677029c5d4d43070775431e91c5bce4a735436a0611cde3dbbd65dea66",
-              "release": "evidence-2026-12-11"
+              "digest": "a35eee3f7fa679e171c146949bd179a49740c0effa6273dcdd3351fbf1d4c793",
+              "release": "evidence-2026-12-14"
             },
             {
-              "digest": "1d6ca1ca20521bf98f224669277245b7fad0a69e8fb0c56a4a812eec8ca64898",
-              "release": "evidence-2026-12-11"
+              "digest": "6666534c058f7b7baaf7d4a52b760c1de1897216418167b795f5ba235b03bd27",
+              "release": "evidence-2026-12-14"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "3e39297154ddaad2ac6b831048905bd2c47f3f951f85bf633befbe91ab326d22",
+          "result_sha256": "10b2c4e6eae8dbc526737d1386cb569ac7945ddf3c00090f51b0281f4848068c",
           "bundles": [
             {
-              "digest": "fc177c2806108ff3f7144a8eebd324b900a43cca713a33abe273b774849711af",
-              "release": "evidence-2026-12-11"
+              "digest": "e978fb0a1d862135815ca6400ffa3459595ba1ac57b9cc4b4246cf3f932652d3",
+              "release": "evidence-2026-12-14"
             },
             {
-              "digest": "68bd9436951bbd066765e3ffe78435a4993965967dc09b26258ff694ec6a046c",
-              "release": "evidence-2026-12-11"
+              "digest": "856a11f1ce9e28da05b9f05fcc5e2fbad83b60aba162dde69aabf489c0a4130d",
+              "release": "evidence-2026-12-14"
             },
             {
-              "digest": "788a1c524e31dfcf89a0d31e5ec12ad17114b198d312b82ab32d3dcbfcb5f8dd",
-              "release": "evidence-2026-12-11"
+              "digest": "4f9272c2b900a7ed75797c3ec6261e6ece3fa21a6cf35fdcd4a13115d8cebba0",
+              "release": "evidence-2026-12-14"
             }
           ]
         }
