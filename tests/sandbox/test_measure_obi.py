@@ -24,7 +24,7 @@ SUBJECTS = [s for s in subject_ids() if obi.LAYER in load_subject(s).layers]
 CASES = [(subject, scenario) for subject in SUBJECTS for scenario in SCENARIOS]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 
-UNORDERED_EXPORTS = {"spring-ai-java"}
+UNORDERED_EXPORTS = {"bedrock-java", "openai-java", "spring-ai-java"}
 """Subjects whose own pipeline exports its spans in an order that varies from run to run: their
 spans are compared as a set (ADR-0032)."""
 OBI_VOLATILE = re.compile(r"\[network\.peer\.address\]\.stringValue$")

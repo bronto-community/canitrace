@@ -225,6 +225,20 @@ def test_a_set_up_file_that_mentions_the_harness_is_refused(tmp_path: Path) -> N
         bootstrap(subject, replace(layer, bootstrap=changed))
 
 
+def test_a_java_set_up_class_goes_with_the_sources() -> None:
+    """A plain Java application's set-up is a class compiled with its sources and loaded first
+    (ADR-0032's 2026-12-14 amendment); a Spring Boot layer without a set-up file is the starter's
+    to set up, and an agent's layer the Java agent's."""
+    for subject_id in ("openai-java", "bedrock-java"):
+        subject = load_subject(subject_id)
+        made = bootstrap(subject, subject.layer("L0"))
+        assert made["needed"]
+        assert made["file"] == "Telemetry.java"
+        assert 'Class.forName("telemetry.Telemetry")' in made["place"]
+        assert "AutoConfiguredOpenTelemetrySdk.builder()" in made["content"]
+        assert "Java agent" in bootstrap(subject, subject.layer("L3-auto"))["reason"]
+
+
 def test_no_recipe_from_runs_that_did_not_record_the_setup(recorded_results: Path) -> None:
     subject = load_subject("openai-python")
     manifests = _manifests(recorded_results, "openai-python", "L3")

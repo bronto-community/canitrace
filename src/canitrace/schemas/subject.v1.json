@@ -24,13 +24,17 @@
     "language": { "$ref": "#/$defs/slug" },
     "package": { "$ref": "#/$defs/package" },
     "runtime": {
-      "description": "The runtime the subject image is built on: its name and the key of its pinned image in runner/images.Dockerfile.",
+      "description": "The runtime the subject image is built on: its name, the key of its pinned image in runner/images.Dockerfile and, optionally, its application pipeline.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "image"],
       "properties": {
         "name": { "$ref": "#/$defs/slug" },
-        "image": { "$ref": "#/$defs/slug" }
+        "image": { "$ref": "#/$defs/slug" },
+        "pipeline": {
+          "description": "The runtime's application pipeline the subject runs with, when the runtime has more than one: on java, spring-boot (the default, Spring Boot's OpenTelemetry starter) or sdk (the OpenTelemetry SDK's autoconfigure module). Checked in code (ADR-0032).",
+          "$ref": "#/$defs/slug"
+        }
       }
     },
     "lock_format": {

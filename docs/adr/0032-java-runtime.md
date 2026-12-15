@@ -199,3 +199,128 @@ OBI's own Java agent injection is turned off in the harness, because the gate pa
   again and will duplicate Spring AI's own call span.
 - L1's content is not in the evidence until the pipeline exports logs; adding the OpenTelemetry
   Logback appender to the bootstrap would need a bootstrap of more than one file.
+
+## Amendment, 2026-12-14: openai-java and bedrock-java, and a plain-Java pipeline
+
+Two provider SDKs join spring-ai-java on the Java runtime, each with the same calls as its
+Python subject: `openai-java`, the official OpenAI Java SDK `com.openai:openai-java` 5.2.0
+(2026-12-12), against the Chat Completions mock, and `bedrock-java`, the AWS SDK for Java 2.x
+`software.amazon.awssdk:bedrockruntime` 2.60.4 (2026-12-10), against the Converse mock
+(ADR-0022). Research dated 2026-12-14, a source per layer in each `subject.toml`.
+
+### A plain SDK runs in a plain Java application
+
+Users of a provider SDK do not necessarily run Spring, and Spring Boot's pipeline changes what a
+library instrumentation can export (below). So the two SDK subjects run in a plain Java
+application whose pipeline is the OpenTelemetry Java SDK with its autoconfigure module and OTLP
+exporters, the counterpart of the Python and Node.js pipelines:
+`io.opentelemetry:opentelemetry-sdk-extension-autoconfigure` and `opentelemetry-exporter-otlp`,
+versions from `io.opentelemetry:opentelemetry-bom` 1.68.0. Spring Boot stays the pipeline of
+spring-ai-java, a Spring framework.
+
+The SDK is 1.68.0 (2026-11-06), not the newest 1.69.0 (2026-12-11). The newest instrumentation
+release, opentelemetry-java-instrumentation 2.34.0, is built against 1.68 and its BOM imports
+`opentelemetry-bom` 1.68.0; with SDK 1.69.0 its AWS SDK instrumentation fails as soon as a
+client is built (`AbstractMethodError` on `ConfigProvider.getInstrumentationConfig()`: 1.69.0
+moved `DeclarativeConfigProperties` from the incubator into the stable API, and the incubator
+2.34.0 brings is 1.68's). A layer may not change L0's pins, so every layer uses the version the
+instrumentation is built for, which is also the version Spring Boot 4.2.0 pins for
+spring-ai-java. The pipeline moves to 1.69 with the first instrumentation release built
+against it.
+
+- **A runtime has named pipelines.** `catalogue.Runtime.pipelines` maps a name to a `Pipeline`
+  (its packages, and what sets it up when a layer has no set-up file); the first is the default.
+  Java has `spring-boot` (the default, Spring Boot's OpenTelemetry starter) and `sdk` (the two
+  packages above). A subject picks one with the optional `runtime.pipeline` in `subject.toml`;
+  both SDK subjects say `sdk`. The recipe's pipeline packages are the subject's pipeline's
+  (`catalogue.pipeline`), and its "no set-up file" sentence names the pipeline's set-up (Spring
+  Boot's starter) or the Java agent.
+- **A set-up class as the bootstrap.** The SDK's documented set-up is code:
+  `AutoConfiguredOpenTelemetrySdk.initialize()`, which reads the OTEL_* variables and sets
+  `GlobalOpenTelemetry`. Its OTLP exporters default to gRPC, where the Python and Node.js
+  set-ups and the Java agent use OTLP/HTTP protobuf, so the shared set-up class
+  `subjects/_shared/java/Telemetry.java` (package `telemetry`) builds the same SDK with
+  `AutoConfiguredOpenTelemetrySdk.builder()`, a default of `otel.exporter.otlp.protocol` =
+  `http/protobuf` (`addPropertiesSupplier`, which the environment overrides) and
+  `setResultAsGlobal()`, in its static initializer. It is a third form of Java bootstrap next to `application.properties`: a
+  `*.java` file of any name, compiled into the application with the driver (the Dockerfiles copy
+  the `setup` context into `src/main/java/telemetry/`). `start` names no file;
+  `runner.launcher` accepts it (`compiled_suffix`) and passes its class name in
+  `CANITRACE_BOOTSTRAP`, as for a Python module, and the driver loads it before anything else
+  runs, as an application initializes its telemetry first. The recipe places it with the
+  application's sources, loaded first in `main`.
+- **A second shared driver.** `subjects/_shared/java/CanitraceSdkDriver.java` is the plain
+  counterpart of `CanitraceDriver.java`: it loads the set-up class, checks that the global
+  tracer, meter and logger providers are the SDK's, sample every trace and export over OTLP,
+  runs the scenario, then flushes and shuts the providers down, counting a flush that does not
+  complete and any exporter warning (java.util.logging) as a failed export. Exit codes as
+  ADR-0013.
+- **L3-auto has no set-up class.** The Java agent sets the SDK up itself, as the zero-code
+  bundles do for Python and Node.js; its layer is L0's application with the agent and no
+  bootstrap. L0, L1, L3 and OBI have the set-up class.
+
+The earlier draft of this amendment hosted both subjects in Spring Boot, with Spring
+configuration classes as code bootstraps. It is replaced by the above: under Spring Boot 4.2 the
+starter's OpenTelemetry SDK has no metric exporter (metrics go through Micrometer's OTLP registry
+only), so metrics a library instrumentation records through the OpenTelemetry API were dropped,
+and bedrock-java's L3 lost `gen_ai.client.token.usage` and `gen_ai.client.operation.duration`.
+That is a property of the Spring host, not of the SDK; spring-ai-java, whose instrumentation is
+Micrometer's, is not affected.
+
+### Layers
+
+- **openai-java**: L0; L1 (`OPENAI_LOG=debug`, the SDK's only telemetry option, to stderr); no
+  L2; **no L3**; L3-auto, the Java agent 2.34.0; OBI.
+- **bedrock-java**: L0 only of the SDK's own (its metric publishers go to CloudWatch or EMF logs,
+  added in code; no environment switch), no L2 (ADOT Java 2.33.0 is a distribution of the agent
+  2.33.1 and adds nothing for Converse); L3,
+  `io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2-autoconfigure` 2.34.0-alpha, which
+  the AWS SDK loads as a global execution interceptor and which reports through the
+  `GlobalOpenTelemetry` L0's set-up class sets, so the layer adds the package and nothing else;
+  L3-auto, the Java agent 2.34.0, whose aws-sdk-2.2 module is L3's; OBI.
+
+The AWS SDK for Java reads `AWS_REGION`, `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` and the credentials
+from the environment, which the Bedrock wiring already sets (ADR-0026's 2026-12-10 amendment).
+Its default HTTP client speaks HTTP/1.1 to the mock.
+
+### openai-java's community instrumentation breaks the current SDK
+
+The library instrumentation `io.opentelemetry.instrumentation:opentelemetry-openai-java-1.1`
+2.34.0-alpha (2026-11-18, the newest release of opentelemetry-java-instrumentation) wraps a client
+the application builds (`OpenAITelemetry.builder(openTelemetry).build().wrap(client)`) and checks
+no version. The agent's copy of the module declares `[1.1.0,3)`; `[1.1.0,)` exists only on main,
+unreleased. Wrapped around an openai-java 5.2.0 client as its README shows, every chat call fails
+before its request is sent with `java.lang.NoSuchMethodError: 'com.openai.models.ChatModel
+com.openai.models.chat.completions.ChatCompletionCreateParams.model()'`
+(`ChatAttributesGetter.getRequestModel`; 5.0.0 made the generated getters return `Optional`). It
+does not decline, as the Node.js and Python instrumentations do: a user who follows the README
+today gets a failing application.
+
+That is what users get, but the harness cannot record it yet: `measure` refuses a run that
+exits non-zero or makes fewer requests than scripted as unfit to score, the result has no field
+saying the instrumentation broke the application, and the recipe has no caveat for it (ADR-0027
+defers `instrumentation-declined` for the same reason). Recording such a layer, scored 0 with the
+failure in its evidence and an `instrumentation-breaks-app` caveat, needs `measure`, the result
+and recipe schemas and the site; it is left to a later ADR, together with rubric v2 and the
+deferred `instrumentation-declined` caveat. Until then openai-java has no L3, and the breakage is
+recorded in its `subject.toml`. Measuring against openai-java 4 instead would not measure the
+current SDK.
+
+### Results of a trial on 2026-12-14
+
+One repeat of every layer and scenario on Docker Desktop, on the plain-Java pipeline; capability
+and conformance passes out of the scored checks, summed over the three scenarios:
+
+- openai-java: OBI 36 of 36 and 33 of 33 (its CLIENT span `chat <model>` is the only call span:
+  the SDK traces nothing, so nothing duplicates); L0, L1 and L3-auto 0. L3-auto's agent leaves
+  openai-java 5.2.0 alone (its module's muzzle range) and adds an OkHttp CLIENT span for the
+  request, which carries `traceparent`. L1's debug log goes to stderr only.
+- bedrock-java: L3 and L3-auto both 28 of 32 and 25 of 29, the same instrumentation with the
+  same results, GenAI metrics included now that the pipeline exports OpenTelemetry metrics; L0
+  and OBI 0 (OBI sees only HTTP for Converse, as for bedrock-python). Both miss `error.type` on
+  chat.error and the cache-read token count on chat.cached, and count input tokens without the
+  cached ones, as the instrumentation does on every runtime. Both propagate with
+  `X-Amzn-Trace-Id` only, never `traceparent`. The agent adds no HTTP span for the SDK's Apache 5
+  client.
+- Duplicates (ADR-0031): none of a call span, HTTP span or propagation header in any layer, and
+  no GenAI metric twice.

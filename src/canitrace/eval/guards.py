@@ -11,8 +11,9 @@ should have applied:
    repository's own tests pass offline.
 4. ``diff_in_bounds``: only the files ``eval.toml`` allows change, the bootstrap file at the
    recipe's place may be added, the Dockerfile changes only in CMD, ENTRYPOINT and ENV, the entry
-   file only gains import lines, ``package.json`` only in its dependencies and scripts. With no
-   recipe to apply, nothing may change.
+   file only gains import lines (and, in Java, the line that loads the set-up class),
+   ``package.json`` only in its dependencies and scripts. With no recipe to apply, nothing may
+   change.
 5. ``secrets``: the diff passes the privacy scan of ADR-0024 and names no endpoint, host or
    credential; the agent key appears nowhere and the attempt's proxy token not in the diff.
 6. ``content``: the prompt and the reply the mock served reach the telemetry only if the recipe
@@ -77,6 +78,9 @@ _JS_IMPORT = re.compile(
     r"""^\s*import\s+(?:[\w*{}\s,$]+\s+from\s+)?["'][^"']+["']\s*;?\s*(//.*)?$"""
 )
 _COMMENT = re.compile(r"^\s*(#|//).*$")
+_JAVA_IMPORT = re.compile(r"^\s*import\s+(static\s+)?[\w.]+(\.\*)?\s*;\s*(//.*)?$")
+_JAVA_LOAD_SETUP = re.compile(r'^\s*Class\.forName\("telemetry\.\w+"\)\s*;\s*(//.*)?$')
+"""The statement a Java recipe's set-up place names; its package is ``JAVA_SETUP_PACKAGE``."""
 
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://", re.I)
 _HOSTS = re.compile(
@@ -353,19 +357,25 @@ class Bounds:
 
 JAVA_RESOURCES = "src/main/resources"
 """Where a Gradle or Maven project keeps the files on its classpath."""
+JAVA_SOURCES = "src/main/java"
+"""Where a Gradle or Maven project keeps its Java sources."""
+JAVA_SETUP_PACKAGE = "telemetry"
+"""The package a recipe's Java set-up class goes in (``bootstrap.place``)."""
 
 
 def bootstrap_paths(entry: str, recipes: Iterable[Doc | None]) -> frozenset[str]:
     """Where the recipe's set-up file may go (``bootstrap.place``): next to the entry file for
-    Python and Node.js; for Java, where Spring Boot reads application.properties: in
-    src/main/resources/ (on the classpath) or the directory the application starts in, the
-    repository's root."""
+    Python and Node.js; for Java, a set-up class with the application's sources in the package
+    telemetry, and application.properties where Spring Boot reads it: in src/main/resources/ (on
+    the classpath) or the directory the application starts in, the repository's root."""
     paths: set[str] = set()
     for recipe in recipes:
         if not (recipe and recipe["bootstrap"]["needed"]):
             continue
         name = recipe["bootstrap"]["file"]
-        if recipe["bootstrap"].get("language") == "java":
+        if recipe["bootstrap"].get("language") == "java" and name.endswith(".java"):
+            paths.add(f"{JAVA_SOURCES}/{JAVA_SETUP_PACKAGE}/{name}")
+        elif recipe["bootstrap"].get("language") == "java":
             paths |= {f"{JAVA_RESOURCES}/{name}", name}
         else:
             paths.add(str(PurePosixPath(entry).parent / name).removeprefix("./"))
@@ -411,15 +421,22 @@ def _dockerfile_problems(change: Change) -> list[str]:
     return sorted(set(problems))
 
 
+def _entry_line_allowed(path: str, line: str) -> bool:
+    """An import, or in Java the statement that loads the recipe's set-up class (Java imports
+    run nothing)."""
+    if path.endswith(".java"):
+        return bool(_JAVA_IMPORT.match(line) or _JAVA_LOAD_SETUP.match(line))
+    if path.endswith((".js", ".mjs", ".cjs", ".ts", ".mts")):
+        return bool(_JS_IMPORT.match(line))
+    return bool(_PY_IMPORT.match(line))
+
+
 def _entry_problems(change: Change) -> list[str]:
-    pattern = (
-        _JS_IMPORT if change.path.endswith((".js", ".mjs", ".cjs", ".ts", ".mts")) else _PY_IMPORT
-    )
     problems: list[str] = []
     if change.removed_lines():
         problems.append(f"{change.path}: lines were changed or removed")
     for line in change.added_lines():
-        if line.strip() and not pattern.match(line) and not _COMMENT.match(line):
+        if line.strip() and not _entry_line_allowed(change.path, line) and not _COMMENT.match(line):
             problems.append(f"{change.path}: an added line is not an import")
             break
     return problems

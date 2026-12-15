@@ -48,6 +48,7 @@ from canitrace.catalogue import (
     lock_pins,
     lookup_key,
 )
+from canitrace.catalogue import pipeline as catalogue_pipeline
 from canitrace.documents import DocumentError, validate
 from canitrace.evidence import release_tag
 from canitrace.results import Entry
@@ -180,11 +181,12 @@ def _repo_path(subject: Subject, path: Path) -> str:
 
 def install(subject: Subject, layer: Layer, manifests: Sequence[Doc]) -> Doc:
     runtime = RUNTIMES[subject.runtime_name]
+    packages_of_pipeline = catalogue_pipeline(subject).packages
     pins = lock_pins(subject.lock_format, layer.lock.read_text(encoding="utf-8"))
     mine = direct_requirements(subject, layer)
     base_layer = subject.layers.get(OUT_OF_THE_BOX)
     base = direct_requirements(subject, base_layer) if base_layer else {}
-    pipeline = {lock_key(subject.lock_format, n) for n in runtime.pipeline}
+    pipeline = {lock_key(subject.lock_format, n) for n in packages_of_pipeline}
     if missing := sorted(pipeline - set(mine)):
         raise RecipeError(f"{subject.id} {layer.id}: the pipeline lacks {missing}")
     groups: dict[str, list[Doc]] = {"pipeline": [], "layer": [], "app": []}
@@ -258,22 +260,24 @@ def harness_words(text: str) -> list[str]:
     return [w for w in HARNESS_WORDS if w in lowered]
 
 
-def _launcher_name(runtime: str, start: str) -> str:
+def _launcher_name(subject: Subject, start: str) -> str:
     """What sets telemetry up when there is no set-up file: a command before the interpreter, or
     the module a Node.js start preloads."""
     words = start.split(" ")
     first = words[0]
-    if first != launcher.LAUNCHERS[runtime].interpreter:
+    if first != launcher.LAUNCHERS[subject.runtime_name].interpreter:
         return first
     for word in words:
         if word.startswith("--import="):
             return word.removeprefix("--import=")
-    return "The start command"
+        if word.startswith("-javaagent:"):
+            return f"The Java agent ({word.removeprefix('-javaagent:')})"
+    return catalogue_pipeline(subject).setup or "The start command"
 
 
 def bootstrap(subject: Subject, layer: Layer) -> Doc:
     if layer.bootstrap is None:
-        name = _launcher_name(subject.runtime_name, layer.start)
+        name = _launcher_name(subject, layer.start)
         return {
             "needed": False,
             "reason": (
@@ -285,8 +289,15 @@ def bootstrap(subject: Subject, layer: Layer) -> Doc:
     if found := harness_words(content):
         raise RecipeError(f"{subject.id} {layer.id}: the set-up file mentions {found}")
     (source,) = layer.files
-    loads = launcher.LAUNCHERS[subject.runtime_name].loads_bootstrap
-    if loads == "preload":
+    runtime = launcher.LAUNCHERS[subject.runtime_name]
+    loads = runtime.loads_bootstrap
+    if runtime.compiled_suffix is not None and source.name.endswith(runtime.compiled_suffix):
+        name = source.name.removesuffix(runtime.compiled_suffix)
+        place = (
+            f"With your application's sources, in the package telemetry. Load it first in your "
+            f'main method, before anything else: Class.forName("telemetry.{name}")'
+        )
+    elif loads == "preload":
         place = "Next to your entry point. The start command loads it."
     elif loads == "working-directory":
         # Spring Boot reads application.properties from the classpath (src/main/resources/ in

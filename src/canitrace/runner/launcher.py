@@ -17,6 +17,10 @@ A bootstrap file is loaded the way its runtime loads one:
   shared driver module imports it before anything else runs (``subjects/_shared/python``).
 - Java (Spring Boot) reads it from the working directory by its fixed name,
   ``application.properties``, where the image puts it; ``start`` does not name it (ADR-0032).
+  A plain Java application (the OpenTelemetry SDK's autoconfigure pipeline) has a set-up class
+  instead (``*.java``), compiled into the application in the package ``telemetry``, which the
+  shared driver loads by name before anything else runs, as Python's imports its module;
+  ``start`` does not name it either (ADR-0032's 2026-12-14 amendment).
 
 Pure: nothing here touches Docker or the file system.
 """
@@ -54,6 +58,10 @@ class Launcher:
     entry point imports it first, as a module named after the file. ``working-directory``: the
     application reads it from its working directory by its fixed name, ``bootstrap_name``."""
     bootstrap_name: str | None = None
+    compiled_suffix: str | None = None
+    """A bootstrap with this suffix is source code compiled into the application (a Java set-up
+    class in the package ``telemetry``), which ``start`` does not name and the driver loads by
+    the name ``BOOTSTRAP_ENV`` gives, as for ``import``; it may have any name."""
     plain_flags: tuple[str, ...] = ()
     """Flags an application without telemetry starts with, before the entry point (``-jar``)."""
 
@@ -92,6 +100,7 @@ LAUNCHERS = {
         bootstrap_suffix=".properties",
         loads_bootstrap="working-directory",
         bootstrap_name="application.properties",
+        compiled_suffix=".java",
         plain_flags=("-jar",),
     ),
 }
@@ -117,7 +126,10 @@ def start_problems(runtime: str, start: str, bootstrap: str | None) -> list[str]
         return [f"no launcher for runtime {runtime!r}"]
     problems = _shape_problems(launcher, start)
     local = sorted(t for t in start.split(" ") if t.startswith("./"))
-    if bootstrap is not None and not bootstrap.endswith(launcher.bootstrap_suffix):
+    compiled = bootstrap is not None and (
+        launcher.compiled_suffix is not None and bootstrap.endswith(launcher.compiled_suffix)
+    )
+    if bootstrap is not None and not compiled and not bootstrap.endswith(launcher.bootstrap_suffix):
         problems.append(f"a {runtime} bootstrap file ends with {launcher.bootstrap_suffix}")
     if launcher.loads_bootstrap == "preload":
         expected = [] if bootstrap is None else [f"./{bootstrap}"]
@@ -128,7 +140,7 @@ def start_problems(runtime: str, start: str, bootstrap: str | None) -> list[str]
     elif launcher.loads_bootstrap == "working-directory":
         if local:
             problems.append(f"start names local files {local}; {runtime} reads its bootstrap")
-        if bootstrap is not None and bootstrap != launcher.bootstrap_name:
+        if bootstrap is not None and not compiled and bootstrap != launcher.bootstrap_name:
             problems.append(f"a {runtime} bootstrap file is named {launcher.bootstrap_name}")
     else:
         if local:
@@ -157,8 +169,13 @@ def command(runtime: str, start: str) -> tuple[str, ...]:
 def bootstrap_env(runtime: str, bootstraps: Sequence[str]) -> list[tuple[str, str]]:
     """What the subject needs in its environment to load its bootstrap files (file names)."""
     launcher = LAUNCHERS[runtime]
-    if launcher.loads_bootstrap != "import" or not bootstraps:
+    if not bootstraps:
         return []
     if len(bootstraps) != 1:
         raise ValueError(f"a layer has at most one bootstrap file: {list(bootstraps)}")
-    return [(BOOTSTRAP_ENV, bootstraps[0].removesuffix(launcher.bootstrap_suffix))]
+    (name,) = bootstraps
+    if launcher.compiled_suffix is not None and name.endswith(launcher.compiled_suffix):
+        return [(BOOTSTRAP_ENV, name.removesuffix(launcher.compiled_suffix))]
+    if launcher.loads_bootstrap != "import":
+        return []
+    return [(BOOTSTRAP_ENV, name.removesuffix(launcher.bootstrap_suffix))]

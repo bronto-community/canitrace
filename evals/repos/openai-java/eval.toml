@@ -1,0 +1,37 @@
+# The test repository for openai-java (ADR-0030). The agent gets repo/ and never this file.
+# A plain Java command-line program that makes the driver's call (one non-streamed Chat
+# Completions call with the official OpenAI Java SDK, no retries, a 30 second timeout) the way an
+# application would: settings from the environment, a service class, an entry class, offline tests
+# and a Dockerfile whose command starts it.
+
+schema = "canitrace.eval-repo/1"
+id = "openai-java"
+description = "A command-line release-note writer on the official OpenAI Java SDK."
+gating = true
+runtime = "java"
+
+# The files a change may touch (guard 4). The recipe's set-up class, when it has one, goes with the
+# application's sources in the package telemetry (src/main/java/telemetry/); in the entry file only
+# added import lines and the line that loads the set-up class may change; in the Dockerfile only
+# CMD, ENTRYPOINT and ENV lines.
+lock = "gradle.lockfile"
+entry = "src/main/java/notes/Application.java"
+dockerfile = "Dockerfile"
+allow = [
+  "build.gradle.kts",
+  "gradle.lockfile",
+  "gradle/verification-metadata.xml",
+  ".env.example",
+]
+
+# The loader needs a non-empty argv. The repository's own tests (JUnit, offline) run in the image's
+# build stage, as part of `gradle build`; the final image is a JRE.
+test = ["java", "-version"]
+
+# The prompt the application sends: it must not reach the telemetry unless the recipe records
+# message content (guard 6).
+prompt = "Write one sentence telling the team that this week's release moves to Thursday."
+
+[[subjects]]
+id = "openai-java"
+model_env = "OPENAI_MODEL"

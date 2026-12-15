@@ -9,8 +9,9 @@ fake), then apply the recipe with the repository's own tools:
   names; a set-up file next to the entry file, imported first.
 - Node.js: ``npm install --save-exact``; a set-up file next to the entry file.
 - Java (Gradle): the dependency in build.gradle.kts, the lock and the verification metadata
-  rewritten with the command the build file names; the set-up properties merged into
-  src/main/resources/application.properties.
+  rewritten with the command the build file names; a set-up class into
+  src/main/java/telemetry/, loaded first in the entry file's main method, or the set-up
+  properties merged into src/main/resources/application.properties.
 - Everywhere: the recipe's start command as the Dockerfile's CMD, its fixed settings as ENV
   lines, and the names of the values the user supplies in .env.example.
 
@@ -184,8 +185,36 @@ def gradle_install(packages: list[str]) -> None:
     run(["gradle", "--no-daemon", "--quiet", *command[1].split()[1:]])
 
 
+def java_main_source() -> Path:
+    """The source of the class the jar's manifest names as Main-Class."""
+    found = re.search(r'"Main-Class" to "([\w.]+)"', (WORKSPACE / "build.gradle.kts").read_text())
+    if found is None:
+        raise SystemExit("build.gradle.kts names no Main-Class")
+    return WORKSPACE / "src" / "main" / "java" / (found[1].replace(".", "/") + ".java")
+
+
+def java_setup_class(recipe: dict[str, Any]) -> None:
+    """The recipe's set-up class with the sources, in the package telemetry, loaded first in
+    the main method."""
+    name = recipe["bootstrap"]["file"]
+    target = WORKSPACE / "src" / "main" / "java" / "telemetry" / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(recipe["bootstrap"]["content"])
+    entry = java_main_source()
+    source = entry.read_text()
+    main = re.search(r"public static void main\(String\[\] \w+\)[^{]*\{\n", source)
+    if main is None:
+        raise SystemExit(f"no main method in {entry.name}")
+    load = f'        Class.forName("telemetry.{name.removesuffix(".java")}");\n'
+    entry.write_text(source[: main.end()] + load + source[main.end() :])
+
+
 def java_bootstrap(recipe: dict[str, Any]) -> None:
-    """Merge the recipe's settings into the application.properties on the classpath."""
+    """The recipe's set-up class, or its settings merged into the application.properties on
+    the classpath."""
+    if recipe["bootstrap"]["file"].endswith(".java"):
+        java_setup_class(recipe)
+        return
     target = WORKSPACE / "src" / "main" / "resources" / recipe["bootstrap"]["file"]
     existing = target.read_text() if target.exists() else ""
     keys = {line.split("=", 1)[0].strip() for line in existing.splitlines() if "=" in line}
