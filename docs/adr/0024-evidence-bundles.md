@@ -99,3 +99,12 @@ the flaky gate before publication.
   go-public review covers the releases.
 - Downloading every bundle costs one API request per bundle, which is why pull requests only
   list assets and the weekly canary verifies them all.
+
+## Amendment, 2026-12-15: Vercel instead of GitHub Pages
+
+The site now deploys to a Vercel project through the Build Output API, with the `deploy
+(vercel)` job described in ADR-0016; its address comes from the `SITE_BASE_URL` repository
+variable. The deploy still runs only after the evidence job passed, so the rule that no page
+links to unstored evidence holds. The consequence about "Private Pages" links now reads: links
+to private release assets work only for signed-in readers with access to the repository,
+whatever hosts the site.
