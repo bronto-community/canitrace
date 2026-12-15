@@ -89,9 +89,13 @@ def _errors(definition: str | Doc, body: Any) -> list[str]:
 
 
 def _undescribed(value: object, schema: Doc) -> list[str]:
-    """Keys of ``value`` that its schema (following references and allOf) does not describe."""
-    while "$ref" in schema or "allOf" in schema:
-        if "$ref" in schema:
+    """Keys of ``value`` that its schema (following references, allOf and the anyOf branch the
+    value validates against) does not describe."""
+    while "$ref" in schema or "allOf" in schema or "anyOf" in schema:
+        if "anyOf" in schema:
+            branches = cast(list[Doc], schema["anyOf"])
+            schema = next((b for b in branches if not _errors(b, value)), branches[0])
+        elif "$ref" in schema:
             schema = cast(Doc, SCHEMA["$defs"][schema["$ref"].removeprefix("#/$defs/")])
         else:
             merged: Doc = {}

@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from typing import Any, cast
 from urllib.parse import unquote
 
+from canitrace.mock import script
 from canitrace.mock.openai_chat import MAX_BODY_BYTES, Reply, Request
 
 Doc = dict[str, Any]
@@ -70,6 +71,49 @@ def _text_tokens(count: int) -> list[Doc]:
     return [{"modality": "TEXT", "tokenCount": count}]
 
 
+def _parts(truth: Doc) -> list[Doc]:
+    """The candidate's parts: one text part, or for a tool turn one ``functionCall`` part per
+    tool call and no text (ADR-0033). The id is sent when the scenario has one (FunctionCall.id
+    is optional in the reference; a recording settles whether the real API sends it). As with
+    the text part, the first part carries the thought signature: in generateContent, signatures
+    can sit inside functionCall parts (Gemini thinking guide, 2026-12-15)."""
+    tool_calls = script.dicts(truth.get("tool_calls"))
+    if not tool_calls:
+        return [{"text": CONTENT, "thoughtSignature": THOUGHT_SIGNATURE}]
+    parts: list[Doc] = []
+    for c in tool_calls:
+        call: Doc = {"name": c["name"], "args": c["arguments"]}
+        if "id" in c:
+            call["id"] = c["id"]
+        parts.append({"functionCall": call})
+    parts[0]["thoughtSignature"] = THOUGHT_SIGNATURE
+    return parts
+
+
+def declared_tools(body: Doc) -> list[str]:
+    """The names of the functions a request declares in ``tools[].functionDeclarations``."""
+    declarations = [
+        d
+        for t in script.dicts(body.get("tools"))
+        for d in script.dicts(t.get("functionDeclarations"))
+    ]
+    names = [script.text(d.get("name")) for d in declarations]
+    return [name for name in names if name is not None]
+
+
+def tool_results(body: Doc) -> list[script.Result]:
+    """The ``functionResponse`` parts of a request's contents, by id and function name."""
+    responses = [
+        part.get("functionResponse")
+        for content in script.dicts(body.get("contents"))
+        for part in script.dicts(content.get("parts"))
+    ]
+    return [
+        script.Result(script.text(r.get("id")), script.text(r.get("name")))
+        for r in script.dicts(responses)
+    ]
+
+
 def _success(truth: Doc) -> bytes:
     """A GenerateContentResponse. The Gemini API's ``promptTokenCount`` already includes the
     tokens served from the cache ("the total effective prompt size"), which
@@ -92,7 +136,7 @@ def _success(truth: Doc) -> bytes:
             "candidates": [
                 {
                     "content": {
-                        "parts": [{"text": CONTENT, "thoughtSignature": THOUGHT_SIGNATURE}],
+                        "parts": _parts(truth),
                         "role": "model",
                     },
                     "finishReason": truth["finish_reasons"][0],
@@ -146,8 +190,10 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
             f"Request body larger than {MAX_BODY_BYTES} bytes (canitrace mock: body_too_large)"
         )
         return 400, "body_too_large", message
-    contents = (parsed or {}).get("contents")
-    over = (request.call or request.seq) > truth["calls"]
+    body = parsed or {}
+    contents = body.get("contents")
+    call = request.call or request.seq
+    over = call > truth["calls"]
     checks: list[tuple[bool, int, str, str]] = [
         (over, 400, "too_many_requests", "More requests."),
         (parsed is None, 400, "invalid_json", "The body is not a JSON object."),
@@ -155,21 +201,27 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
         (not isinstance(contents, list) or not contents, 400, "missing_contents", "No contents."),
         (operation != "generateContent", 400, "stream_unsupported", "No streaming."),
     ]
+    tools = script.tool_violation(truth, call, declared_tools(body), tool_results(body), True)
+    if tools is not None:
+        checks.append((True, 400, *tools))
     for broken, status, violation, text in checks:
         if broken:
             return status, violation, f"{text} (canitrace mock: {violation})"
     return None
 
 
-def _request_facts(request: Request, parsed: Doc | None) -> Doc:
+def _request_facts(truth: Doc, request: Request, parsed: Doc | None) -> Doc:
     route = _route(request.path) if request.method == METHOD else None
-    contents = (parsed or {}).get("contents")
+    body = parsed or {}
+    contents = body.get("contents")
+    call = request.call or request.seq
     return {
         "sha256": None if request.body is None else hashlib.sha256(request.body).hexdigest(),
         "model": None if route is None else _clip(route[0]),
         "message_count": len(cast(list[object], contents)) if isinstance(contents, list) else None,
         "stream": None if route is None else route[1] == "streamGenerateContent",
         **_header_facts(request.headers),
+        **script.tool_facts(truth, call, declared_tools(body), tool_results(body), True),
     }
 
 
@@ -189,14 +241,15 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
     elif truth.get("error"):
         status, violation, body = 429, None, _error(429, EXHAUSTED)
     else:
-        status, violation, body = 200, None, _success(truth)
+        reply_truth = script.reply_truth(truth, request.call or request.seq)
+        status, violation, body = 200, None, _success(reply_truth)
         tier = (("x-gemini-service-tier", SERVICE_TIER),)
     headers = (("content-type", CONTENT_TYPE), *tier)
     entry: Doc = {
         "seq": request.seq,
         "method": _clip(request.method),
         "path": _clip(request.path),
-        "request": _request_facts(request, parsed),
+        "request": _request_facts(truth, request, parsed),
         "response": {"status": status, "sha256": hashlib.sha256(body).hexdigest()},
         "expected": violation is None,
         "violation": violation,

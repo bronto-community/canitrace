@@ -218,6 +218,8 @@ class Subject:
     not_applicable: Mapping[str, str]
     """Declared not applicable: check id to the reviewed reason."""
     directory: Path
+    skipped: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    """Scenarios the subject does not run: scenario id to the reviewed reason (ADR-0033)."""
     api: str = DEFAULT_API
     """The provider API its driver calls, which the mock speaks (ADR-0018)."""
     lookup_hint: str | None = None
@@ -551,6 +553,10 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
     unknown = sorted(set(document["scenarios"]) - set(latest))
     if unknown:
         problems.append(f"{subject_id}: unknown scenarios {unknown}")
+    skipped = {s["scenario"]: s["reason"] for s in document.get("skipped", [])}
+    unknown_skipped = sorted(set(skipped) - set(latest))
+    if unknown_skipped:
+        problems.append(f"{subject_id}: unknown skipped scenarios {unknown_skipped}")
     api = document.get("api", DEFAULT_API)
     unspoken = sorted(
         s
@@ -598,6 +604,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         layers=layers,
         not_applicable={n["check"]: n["reason"] for n in document["not_applicable"]},
         directory=directory,
+        skipped=skipped,
         api=api,
         lookup_hint=document.get("lookup", {}).get("hint"),
         lookup_also=tuple(document.get("lookup", {}).get("also", ())),

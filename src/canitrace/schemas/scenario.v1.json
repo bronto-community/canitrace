@@ -20,36 +20,52 @@
       "additionalProperties": false,
       "required": ["calls", "operation", "provider", "request_model"],
       "properties": {
-        "calls": { "type": "integer", "minimum": 1 },
+        "calls": {
+          "description": "The number of model calls; with turns, the number of turns (checked in code).",
+          "type": "integer",
+          "minimum": 1
+        },
         "operation": { "$ref": "#/$defs/name" },
         "provider": { "$ref": "#/$defs/name" },
         "request_model": { "$ref": "#/$defs/name" },
         "response_model": { "$ref": "#/$defs/name" },
         "response_id": { "$ref": "#/$defs/name" },
         "finish_reasons": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } },
-        "input_tokens": { "type": "integer", "minimum": 0 },
-        "output_tokens": { "type": "integer", "minimum": 0 },
+        "input_tokens": {
+          "description": "The call's input tokens; with turns, the total over the turns (checked in code, ADR-0033).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "description": "The call's output tokens; with turns, the total over the turns (checked in code, ADR-0033).",
+          "type": "integer",
+          "minimum": 0
+        },
         "cache_read_input_tokens": { "type": "integer", "minimum": 0 },
         "error": { "const": true },
         "unreported": {
-          "description": "Truth keys this API does not report at all, so no telemetry can carry them; a subject speaking it declares the checks that need them not applicable (ADR-0022). Sorted, unique, and absent from the truth (checked in code).",
+          "description": "Truth keys this API does not report at all, so no telemetry can carry them; a subject speaking it declares the checks that need them not applicable (ADR-0022). Sorted, unique, and absent from the truth (checked in code). tool_call_id: the API sends no id with a tool call, so no tool call of the turns has one (checked in code, ADR-0033).",
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "enum": ["response_id", "response_model"] }
+          "items": { "enum": ["response_id", "response_model", "tool_call_id"] }
         },
-        "equivalents": {
-          "description": "Other values that are as true as the value of a truth key, for example a provider's finish reason in the conventions' normalised form (ADR-0018).",
-          "type": "object",
-          "additionalProperties": false,
-          "minProperties": 1,
-          "properties": {
-            "finish_reasons": {
-              "type": "array",
-              "minItems": 1,
-              "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } }
-            }
-          }
+        "equivalents": { "$ref": "#/$defs/equivalents" },
+        "tools": {
+          "description": "The tools the application declares, by name. Every request must declare each of them (ADR-0033). Unique (checked in code).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/tool_name" }
+        },
+        "agent_name": {
+          "description": "The name the application gives its agent (ADR-0033).",
+          "$ref": "#/$defs/name"
+        },
+        "turns": {
+          "description": "One entry per model call, in order: that call's reply (ADR-0033). With turns, the per-call keys response_id, finish_reasons, equivalents, cache_read_input_tokens and error are not given at the top level (checked in code).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/turn" }
         }
       }
     }
@@ -57,6 +73,53 @@
   "$defs": {
     "api": { "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.chat_completions"] },
     "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
-    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" }
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" },
+    "tool_name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$" },
+    "equivalents": {
+      "description": "Other values that are as true as the value of a truth key, for example a provider's finish reason in the conventions' normalised form (ADR-0018).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "finish_reasons": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } }
+        }
+      }
+    },
+    "turn": {
+      "description": "The reply to one model call (ADR-0033). Bedrock's turns have no response_id (ADR-0022).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["finish_reasons", "input_tokens", "output_tokens"],
+      "properties": {
+        "response_id": { "$ref": "#/$defs/name" },
+        "finish_reasons": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/name" } },
+        "equivalents": { "$ref": "#/$defs/equivalents" },
+        "input_tokens": { "type": "integer", "minimum": 0 },
+        "output_tokens": { "type": "integer", "minimum": 0 },
+        "tool_calls": {
+          "description": "The tool calls of the reply, in order. id: the id the mock sends, unique in the scenario; absent only when the API sends none (checked in code). arguments: an object, which each API carries in its own way (a JSON string for OpenAI).",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "arguments"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,64}$" },
+              "name": { "$ref": "#/$defs/tool_name" },
+              "arguments": {
+                "type": "object",
+                "maxProperties": 8,
+                "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+                "additionalProperties": { "type": ["string", "integer", "boolean"] }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

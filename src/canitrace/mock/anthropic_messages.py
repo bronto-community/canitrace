@@ -10,6 +10,7 @@ import json
 from collections.abc import Sequence
 from typing import Any, cast
 
+from canitrace.mock import script
 from canitrace.mock.openai_chat import MAX_BODY_BYTES, Reply, Request
 
 Doc = dict[str, Any]
@@ -56,6 +57,56 @@ def _error(request: Request, kind: str, message: str) -> bytes:
     )
 
 
+def _content(truth: Doc) -> list[Doc]:
+    """The reply's content blocks: one text block, or for a tool turn one ``tool_use`` block per
+    tool call and no text, as the API reference's tool use example shows them (ADR-0033)."""
+    tool_calls = script.dicts(truth.get("tool_calls"))
+    if not tool_calls:
+        return [{"type": "text", "text": CONTENT}]
+    return [
+        {"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["arguments"]}
+        for c in tool_calls
+    ]
+
+
+def declared_tools(body: Doc) -> list[str]:
+    """The names of the tools a request declares."""
+    names = [script.text(t.get("name")) for t in script.dicts(body.get("tools"))]
+    return [name for name in names if name is not None]
+
+
+def tool_results(body: Doc) -> list[script.Result]:
+    """The ``tool_result`` blocks of a request's user messages, by ``tool_use_id``."""
+    return [
+        script.Result(script.text(block.get("tool_use_id")))
+        for m in script.dicts(body.get("messages"))
+        if m.get("role") == "user"
+        for block in script.dicts(m.get("content"))
+        if block.get("type") == "tool_result"
+    ]
+
+
+def continues_thread(truth: Doc, call: int, body: Doc) -> bool:
+    """Whether a request continues a beta thread from the previous turn's reply.
+
+    ``thread: {"type": "continue", "previous_message_id": ...}`` resumes server-held state, "so
+    only the new turn's messages are sent" (``anthropic`` 2.18.0, ``BetaMessageThreadParam``);
+    the SDK's tool runner sends it by default after ``{"type": "create"}``, and leaves out the
+    tools and earlier messages. The mock holds no state: a continuation that names the previous
+    turn's response id stands for it, and must carry that turn's tool results."""
+    thread = body.get("thread")
+    if not isinstance(thread, dict) or cast(Doc, thread).get("type") != "continue":
+        return False
+    previous = cast(Doc, thread).get("previous_message_id")
+    return script.continues_previous_turn(truth, call, previous)
+
+
+def _thread_type(body: Doc) -> str | None:
+    thread = body.get("thread")
+    kind = cast(Doc, thread).get("type") if isinstance(thread, dict) else None
+    return _clip(kind) if isinstance(kind, str) else None
+
+
 def _success(truth: Doc) -> bytes:
     """A Message. Anthropic reports input tokens without the cached ones, which the scenario's
     ``input_tokens`` (the conventions' count) includes, so the cached tokens are taken out.
@@ -71,7 +122,7 @@ def _success(truth: Doc) -> bytes:
             "type": "message",
             "role": "assistant",
             "model": truth["response_model"],
-            "content": [{"type": "text", "text": CONTENT}],
+            "content": _content(truth),
             "stop_reason": truth["finish_reasons"][0],
             "stop_sequence": None,
             "stop_details": None,
@@ -149,6 +200,13 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
         ),
         (body.get("stream") not in (None, False), "stream_unsupported", "No streaming."),
     ]
+    call = request.call or request.seq
+    continued = continues_thread(truth, call, body)
+    tools = script.tool_violation(
+        truth, call, declared_tools(body), tool_results(body), False, continued=continued
+    )
+    if tools is not None:
+        checks.append((True, *tools))
     for broken, violation, text in checks:
         if broken:
             message = f"{text} (canitrace mock: {violation})"
@@ -156,15 +214,18 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
     return None
 
 
-def _request_facts(request: Request, parsed: Doc | None) -> Doc:
+def _request_facts(truth: Doc, request: Request, parsed: Doc | None) -> Doc:
     body = parsed or {}
     model, messages, stream = body.get("model"), body.get("messages"), body.get("stream")
+    call = request.call or request.seq
     return {
         "sha256": None if request.body is None else hashlib.sha256(request.body).hexdigest(),
         "model": _clip(model) if isinstance(model, str) else None,
         "message_count": len(cast(list[object], messages)) if isinstance(messages, list) else None,
         "stream": stream if isinstance(stream, bool) else None,
         **_header_facts(request.headers),
+        **script.tool_facts(truth, call, declared_tools(body), tool_results(body), False),
+        **({"thread": _thread_type(body)} if "tools" in truth else {}),
     }
 
 
@@ -184,7 +245,8 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
         message = "Number of request tokens has exceeded your rate limit (canitrace mock)."
         body = _error(request, "rate_limit_error", message)
     else:
-        status, violation, body = 200, None, _success(truth)
+        reply_truth = script.reply_truth(truth, request.call or request.seq)
+        status, violation, body = 200, None, _success(reply_truth)
     headers = (
         *(RATE_LIMIT_HEADERS if status == 200 else ()),
         ("content-type", "application/json"),
@@ -194,7 +256,7 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
         "seq": request.seq,
         "method": _clip(request.method),
         "path": _clip(request.path),
-        "request": _request_facts(request, parsed),
+        "request": _request_facts(truth, request, parsed),
         "response": {"status": status, "sha256": hashlib.sha256(body).hexdigest()},
         "expected": violation is None,
         "violation": violation,

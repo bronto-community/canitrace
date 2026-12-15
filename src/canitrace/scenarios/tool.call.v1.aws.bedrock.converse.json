@@ -1,0 +1,34 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "tool.call",
+  "version": 1,
+  "api": "aws.bedrock.converse",
+  "description": "One tool round trip, not streamed: the model asks for the tool get_weather once, the application runs it, and the model answers with its result.",
+  "truth": {
+    "calls": 2,
+    "operation": "chat",
+    "provider": "aws.bedrock",
+    "request_model": "amazon.nova-micro-v1:0",
+    "input_tokens": 155,
+    "output_tokens": 26,
+    "tools": ["get_weather"],
+    "turns": [
+      {
+        "finish_reasons": ["tool_use"],
+        "equivalents": { "finish_reasons": [["tool_call"]] },
+        "input_tokens": 61,
+        "output_tokens": 17,
+        "tool_calls": [
+          { "id": "tooluse_canitrace_1", "name": "get_weather", "arguments": { "city": "Paris" } }
+        ]
+      },
+      {
+        "finish_reasons": ["end_turn"],
+        "equivalents": { "finish_reasons": [["stop"]] },
+        "input_tokens": 94,
+        "output_tokens": 9
+      }
+    ],
+    "unreported": ["response_id", "response_model"]
+  }
+}
