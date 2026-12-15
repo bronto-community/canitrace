@@ -23,6 +23,7 @@
           "basis": "same-major",
           "recommended": "L2",
           "runs": "in-process",
+          "in_process": "L2",
           "percent": 75,
           "out_of_box": null,
           "pre_release": true,

@@ -362,6 +362,7 @@
         "content": {
           "captured": null,
           "setting": null,
+          "off": null,
           "scored": false
         }
       },
@@ -658,6 +659,7 @@
         "content": {
           "captured": null,
           "setting": null,
+          "off": null,
           "scored": false
         }
       },

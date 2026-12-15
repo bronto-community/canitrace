@@ -805,10 +805,23 @@ def test_a_bootstrap_may_be_shared_by_the_runtimes_subjects(tmp_path: Path) -> N
 
 
 def test_a_layer_may_declare_the_content_its_setup_file_records(tmp_path: Path) -> None:
-    content = {"captured": True, "setting": "Settings(include_content=True)"}
+    content = {
+        "captured": True,
+        "setting": "Settings(include_content=True)",
+        "off": "Settings(include_content=False)",
+    }
     write_subject(tmp_path, _with_l0(content=content))
     declared = load_subject("example-sdk", tmp_path).layer("L0").content
-    assert declared == Content(captured=True, setting="Settings(include_content=True)")
+    assert declared == Content(
+        captured=True,
+        setting="Settings(include_content=True)",
+        off="Settings(include_content=False)",
+    )
+
+
+def test_captured_content_declares_its_off_setting(tmp_path: Path) -> None:
+    document = _with_l0(content={"captured": True, "setting": "Settings(include_content=True)"})
+    _expect(tmp_path, "'off' is a required property", document=document)
 
 
 def test_content_is_declared_only_for_a_setup_file(tmp_path: Path) -> None:

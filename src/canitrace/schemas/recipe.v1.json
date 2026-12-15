@@ -349,12 +349,15 @@
             "content": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["captured", "setting", "scored"],
+              "required": ["captured", "setting", "off", "scored"],
               "properties": {
                 "captured": { "description": "From the configuration; null when no setting says.", "oneOf": [{ "type": "boolean" }, { "type": "null" }] },
                 "setting": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+                "off": { "description": "When captured: the setting that turns recording off, which an agent applies in place of setting (ADR-0029, amendment of 2026-12-15); null otherwise.", "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
                 "scored": { "description": "Whether the rubric scores message content. False for rubric 1.", "type": "boolean" }
-              }
+              },
+              "if": { "properties": { "captured": { "const": true } } },
+              "then": { "properties": { "off": { "type": "string" } } }
             }
           }
         },

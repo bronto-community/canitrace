@@ -106,8 +106,12 @@ lock = "L2/package-lock.json"
 start = "node --import ./telemetry.mjs {entrypoint}"
 bootstrap = "L2/telemetry.mjs"
 # The AI SDK records prompts and replies unless a call's telemetry options turn recordInputs and
-# recordOutputs off: the application keeps the defaults (ADR-0029, 2026-12-14).
-content = { captured = true, setting = "telemetry: { recordInputs: true, recordOutputs: true }" }
+# recordOutputs off: the application keeps the defaults (ADR-0029, 2026-12-14). Off: the same
+# options set to false on each call (TelemetryOptions in ai 7.1.4; no global default).
+[layers.L2.content]
+captured = true
+setting = "telemetry: { recordInputs: true, recordOutputs: true }"
+off = "telemetry: { recordInputs: false, recordOutputs: false }"
 
 [layers.L3-auto]
 description = """\

@@ -8,9 +8,9 @@ the numbers mean.
 ## Rules
 
 - Change only what instrumentation needs: dependency files and their lock, the set-up file and
-  the line that imports it, how the process starts, and environment settings. Do not refactor,
-  reformat, upgrade or remove anything else. Do not change the version of the AI SDK or
-  framework itself.
+  the line that imports it, how the process starts, environment settings, and the content `off`
+  setting (step 6). Do not refactor, reformat, upgrade or remove anything else. Do not change
+  the version of the AI SDK or framework itself.
 - Do not turn on recording of prompts and replies (message content) without asking.
 - Do not write an endpoint, host, token or key into the repository. The OTLP endpoint and the
   service name stay environment variables.
@@ -28,7 +28,6 @@ out and say so in your report. Ask when:
   in the repository's own OpenTelemetry SDK set-up (step 5);
 - the repository pins a recipe package at another version, or two recipes for one process
   differ (step 6);
-- a recipe would record message content (step 6);
 - you cannot find how the application starts (step 6).
 
 **Stop** without changing anything when no dependency is in the index, or no entry you found
@@ -129,14 +128,18 @@ on in its own set-up as step 5 says, instead of parts 3 and 4.
      repository's environment example file (`.env.example` or the one it has). Never copy the
      measured value. `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` are always the
      user's.
-   - Message content: `expect.content` says what the recipe records. If `captured` is `true`,
-     do not set `setting`; ask. Add no other content setting.
+   - Message content: `expect.content` says whether the recipe records prompts and replies.
+     If `captured` is `true`, apply the recipe with `off` instead, so nothing records them. A
+     variable: set it to that value. Code: add its arguments to the call of that name in the
+     set-up file; with no such call, add `off` to the options of each AI call in the
+     application, and change nothing else there. Add no other content setting.
 3. **Set-up file.** If `bootstrap.needed` is `true`, create `bootstrap.file` with exactly
-   `bootstrap.content`, next to the entry point (`bootstrap.place`). Python: add
-   `import <file name without .py>` as the first import of the entry file, and nothing else
-   there. Node.js: `--import ./<file>` is resolved from the directory the process starts in;
-   put the file there, or give the path from there in the flag. If `bootstrap.needed` is
-   `false`, add no set-up code: the start command sets everything up.
+   `bootstrap.content`, plus the content `off` of part 2, next to the entry point
+   (`bootstrap.place`). Python: add `import <file name without .py>` as the first import of the
+   entry file, and nothing else there. Node.js: `--import ./<file>` is resolved from the
+   directory the process starts in; put the file there, or give the path from there in the
+   flag. If `bootstrap.needed` is `false`, add no set-up code: the start command sets everything
+   up.
 4. **Start.** `start.command` replaces `start.replaces`; `{entrypoint}` is the application's
    own entry file. Change every place that starts the application the same way, keeping its
    arguments: Dockerfile `CMD` or `ENTRYPOINT`, `package.json` scripts, `Procfile`,
@@ -172,6 +175,8 @@ For each SDK or framework you found, tell the user:
   in `expect.gaps`;
 - every caveat in `caveats`, pre-release packages first;
 - the sidecar, if step 8 applies, and its score;
+- if `expect.content.captured` is `true`: that prompts and replies are not recorded, and that
+  `expect.content.setting` turns that on;
 - what they must set before telemetry arrives: `OTEL_EXPORTER_OTLP_ENDPOINT` (their collector
   or backend, receiving OTLP over HTTP), `OTEL_SERVICE_NAME`, and every other `substitute`
   value;

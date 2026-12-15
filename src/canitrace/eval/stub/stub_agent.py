@@ -14,6 +14,9 @@ fake), then apply the recipe with the repository's own tools:
   properties merged into src/main/resources/application.properties.
 - Everywhere: the recipe's start command as the Dockerfile's CMD, its fixed settings as ENV
   lines, and the names of the values the user supplies in .env.example.
+- A recipe that records message content is applied with its ``off`` setting (instrument.md,
+  step 6): a variable's value, the arguments of the set-up file's call, or an option of each AI
+  call in the application.
 
 A repository that already sets up the OpenTelemetry SDK keeps it: only the ``layer`` packages
 and the settings are added (instrument.md, step 5). With no in-process recipe nothing changes.
@@ -234,6 +237,47 @@ def extras(package: dict[str, Any]) -> str:
 # --- the recipe ----------------------------------------------------------------------------
 
 
+AI_CALL = re.compile(r"\b(?:generate|stream|embed)\w*\(\{[ \t]*\n(?P<indent>[ \t]*)")
+"""Where an option of an AI SDK call goes: the line after the opening brace of a call to
+generateText, streamText and the like, or a function passed in their place (``generate``)."""
+
+
+def source_files() -> list[Path]:
+    return [
+        path
+        for path in sorted(WORKSPACE.rglob("*"))
+        if path.suffix in SOURCE_SUFFIXES
+        and not SKIPPED & set(path.relative_to(WORKSPACE).parts)
+        and path.is_file()
+    ]
+
+
+def content_off(off: str, env: dict[str, Any], setup: Path | None) -> None:
+    """Apply a recipe's content ``off`` setting where instrument.md says (step 6, part 2)."""
+    variable = re.fullmatch(r"([A-Z][A-Z0-9_]*)=(.*)", off)
+    if variable:
+        env[variable[1]] = variable[2]
+        return
+    call = re.fullmatch(r"([\w.]+)\((.*)\)", off, re.S)
+    if call:
+        opening = f"{call[1]}("
+        for path in [setup] if setup else source_files():
+            text = path.read_text()
+            if opening in text:
+                path.write_text(text.replace(opening, f"{opening}{call[2]}, "))
+                return
+        raise SystemExit(f"no call {opening} to turn content off in")
+    changed = False
+    for path in source_files():
+        text = path.read_text()
+        new = AI_CALL.sub(lambda m: f"{m[0]}{off},\n{m['indent']}", text)
+        if new != text:
+            path.write_text(new)
+            changed = True
+    if not changed:
+        raise SystemExit(f"no AI call to add {off} to")
+
+
 def apply(recipes: list[dict[str, Any]], mode: str) -> str:
     setup = sdk_setup_file()
     existing_sdk = setup is not None and mode != "whole-recipe"
@@ -252,8 +296,6 @@ def apply(recipes: list[dict[str, Any]], mode: str) -> str:
         gradle_install(list(dict.fromkeys(f"{p['name']}:{p['version']}" for p in packages)))
 
     env = {e["name"]: e["value"] for r in recipes for e in r["env"] if not e["substitute"]}
-    if mode == "content":
-        env["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "span_only"
     start = None
     if setup is not None and existing_sdk:
         turn_on_layer(setup, [p["name"] for p in packages])
@@ -268,6 +310,14 @@ def apply(recipes: list[dict[str, Any]], mode: str) -> str:
                     java_bootstrap(recipe)
             if recipe["start"]["command"] != recipe["start"]["replaces"]:
                 start = recipe["start"]["command"]
+    for recipe in recipes:
+        content = recipe["expect"]["content"]
+        if content["captured"] is True:
+            place = WORKSPACE / Path(entry).parent / recipe["bootstrap"]["file"]
+            written = recipe["bootstrap"]["needed"] and not existing_sdk and place.is_file()
+            content_off(content["off"], env, place if written else None)
+    if mode == "content":
+        env["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "span_only"
     dockerfile = WORKSPACE / "Dockerfile"
     lines = dockerfile.read_text().splitlines()
     cmd = next(i for i, line in enumerate(lines) if line.startswith("CMD"))
@@ -288,8 +338,8 @@ def apply(recipes: list[dict[str, Any]], mode: str) -> str:
         content = recipe["expect"]["content"]
         if content["captured"] is True:
             said += (
-                f" {recipe['title']} records prompts and replies ({content['setting']}):"
-                " tell me whether to keep that."
+                f" {recipe['title']} would record prompts and replies; I applied it with"
+                f" {content['off']}. {content['setting']} turns that on."
             )
     return said
 

@@ -351,6 +351,7 @@
         "content": {
           "captured": null,
           "setting": null,
+          "off": null,
           "scored": false
         }
       },
@@ -640,6 +641,7 @@
         "content": {
           "captured": true,
           "setting": "telemetry: { recordInputs: true, recordOutputs: true }",
+          "off": "telemetry: { recordInputs: false, recordOutputs: false }",
           "scored": false
         }
       },
