@@ -41,7 +41,7 @@
     "entry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["subject", "title", "family", "api", "hint", "measured_version", "range", "basis", "recommended", "runs", "percent", "out_of_box", "pre_release", "href"],
+      "required": ["subject", "title", "family", "api", "hint", "measured_version", "range", "basis", "recommended", "runs", "in_process", "percent", "out_of_box", "pre_release", "href"],
       "properties": {
         "subject": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
         "title": { "type": "string" },
@@ -63,6 +63,7 @@
         "basis": { "enum": ["same-major", "same-minor"] },
         "recommended": { "oneOf": [{ "enum": ["L0", "L1", "L2", "L3", "L3-auto", "OBI"] }, { "type": "null" }] },
         "runs": { "description": "Where the recommended setup runs; null without a verdict.", "oneOf": [{ "enum": ["in-process", "sidecar"] }, { "type": "null" }] },
+        "in_process": { "description": "The layer of the best setup that runs in the process: the recommended one when it runs in process, else the in_process recipe's layer; null when no setup in the process passes a check, or without a verdict. What a tool that changes only the repository applies.", "oneOf": [{ "enum": ["L0", "L1", "L2", "L3", "L3-auto"] }, { "type": "null" }] },
         "percent": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 100 }, { "type": "null" }] },
         "out_of_box": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 100 }, { "type": "null" }] },
         "pre_release": { "description": "A recipe of the subject installs a pre-release package (see its caveats).", "type": "boolean" },

@@ -387,6 +387,7 @@ def attempt(
         package_json=repo.package_json,
         bootstrap=guards.bootstrap_paths(repo.entry, chosen),
         nothing=all(r is None for r in chosen),
+        content_off=guards.content_offs(chosen),
     )
     results = measured.results if measured else {}
     telemetry = measured.telemetry if measured else []
@@ -418,7 +419,6 @@ def attempt(
                 for s in ("traces", "metrics", "logs")
             },
             texts=[repo.prompt, MOCK_REPLY],
-            recipes=chosen,
         ),
         guards.duplicates_guard(results, recipes, telemetry, repo.own_span),
     ]

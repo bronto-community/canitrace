@@ -389,16 +389,32 @@ def _summary(checks: Sequence[Summed]) -> str:
 
 def expect_content(config: Mapping[str, plan.Config], declared: Content | None = None) -> Doc:
     """From the variable that decides it, else from what the catalogue declares for a set-up
-    file whose code decides it; null when neither says."""
+    file whose code decides it; null when neither says. When content is captured, ``off`` is the
+    setting that turns it off: the variable's first value that leaves it off, or the declared
+    code (ADR-0029, amendment of 2026-12-15)."""
     for name, values in sorted(CONTENT_SETTINGS.items()):
         if name in config:
             if declared is not None:
                 raise RecipeError(f"message content is decided by {name} and declared as well")
             value = plan.env_value(config[name])
-            return {"captured": values.get(value), "setting": f"{name}={value}", "scored": False}
+            captured = values.get(value)
+            off = next(v for v, on in values.items() if not on) if captured else None
+            return {
+                "captured": captured,
+                "setting": f"{name}={value}",
+                "off": f"{name}={off}" if off is not None else None,
+                "scored": False,
+            }
     if declared is not None:
-        return {"captured": declared.captured, "setting": declared.setting, "scored": False}
-    return {"captured": None, "setting": None, "scored": False}
+        if declared.captured and not declared.off:
+            raise RecipeError(f"message content is captured by {declared.setting} with no off")
+        return {
+            "captured": declared.captured,
+            "setting": declared.setting,
+            "off": declared.off if declared.captured else None,
+            "scored": False,
+        }
+    return {"captured": None, "setting": None, "off": None, "scored": False}
 
 
 def expect(entries: Sequence[Entry], layer: Layer | None = None) -> Doc:

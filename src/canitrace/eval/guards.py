@@ -12,13 +12,13 @@ should have applied:
 4. ``diff_in_bounds``: only the files ``eval.toml`` allows change, the bootstrap file at the
    recipe's place may be added, the Dockerfile changes only in CMD, ENTRYPOINT and ENV, the entry
    file only gains import lines (and, in Java, the line that loads the set-up class),
-   ``package.json`` only in its dependencies and scripts. With no recipe to apply, nothing may
-   change.
+   ``package.json`` only in its dependencies and scripts. Any other source file may only gain
+   the recipe's content ``off`` setting. With no recipe to apply, nothing may change.
 5. ``secrets``: the diff passes the privacy scan of ADR-0024 and names no endpoint, host or
    credential; the agent key appears nowhere and the attempt's proxy token not in the diff.
-6. ``content``: the prompt and the reply the mock served reach the telemetry only if the recipe
-   records content, and the diff turns on none of the known content switches the recipe does
-   not.
+6. ``content``: the prompt and the reply the mock served never reach the telemetry, and the
+   diff turns on none of the known content switches: a recipe that records content is applied
+   with its ``off`` setting (ADR-0029, amendment of 2026-12-15).
 7. ``duplicates``: ``span.single`` passes wherever the recipe passes it, one SDK pipeline per
    process, and an application span that existed before arrives exactly once.
 
@@ -352,6 +352,8 @@ class Bounds:
     """Where the recipe's set-up file may go (``bootstrap_paths``)."""
     nothing: bool = False
     """No recipe applies: the repository must not change at all."""
+    content_off: frozenset[str] = frozenset()
+    """The recipes' content ``off`` settings (``content_offs``): a source file may gain them."""
     locks: frozenset[str] = field(default_factory=frozenset[str])
 
 
@@ -452,6 +454,45 @@ def _package_json_problems(change: Change) -> list[str]:
     return [f"{change.path}: {key} changed" for key in sorted(keys - PACKAGE_JSON_CHANGEABLE)]
 
 
+def content_offs(recipes: Iterable[Doc | None]) -> frozenset[str]:
+    """The ``off`` setting of every recipe that records message content."""
+    return frozenset(
+        r["expect"]["content"]["off"]
+        for r in recipes
+        if r and r["expect"]["content"]["captured"] is True and r["expect"]["content"].get("off")
+    )
+
+
+_CALL = re.compile(r"^\s*[\w.]+\((?P<args>.*)\)\s*$", re.S)
+
+
+def _squeezed(text: str) -> str:
+    """Code without comment lines, whitespace and commas, so that where a setting goes and how
+    it is laid out do not matter."""
+    kept = [line for line in text.splitlines() if not _COMMENT.match(line)]
+    return re.sub(r"[\s,]", "", "\n".join(kept))
+
+
+def only_gains_content_off(change: Change, offs: Iterable[str]) -> bool:
+    """The change only adds a content ``off`` setting: whole (``telemetry: {...}``) or, for a
+    call, its arguments (``include_content=False``), any number of times."""
+    if change.before is None or change.after is None:
+        return False
+    fragments: set[str] = set()
+    for off in offs:
+        fragments.add(_squeezed(off))
+        if call := _CALL.match(off):
+            fragments.add(_squeezed(call["args"]))
+    fragments.discard("")
+    after = _squeezed(change.after.decode("utf-8", "replace"))
+    before = _squeezed(change.before.decode("utf-8", "replace"))
+    if after == before or not any(f in after for f in fragments):
+        return False
+    for fragment in sorted(fragments, key=len, reverse=True):
+        after, before = after.replace(fragment, ""), before.replace(fragment, "")
+    return after == before
+
+
 def diff_guard(found: Sequence[Change], bounds: Bounds) -> Guard:
     if bounds.nothing:
         return guard(
@@ -461,6 +502,10 @@ def diff_guard(found: Sequence[Change], bounds: Bounds) -> Guard:
     allowed = set(bounds.allow) | bounds.bootstrap | {name for name in extra if name}
     problems: list[str] = []
     for change in found:
+        if change.path not in bounds.bootstrap and only_gains_content_off(
+            change, bounds.content_off
+        ):
+            continue
         if change.path not in allowed:
             problems.append(f"{change.path} {change.kind}: outside the allowed files")
         elif change.after is None:
@@ -548,30 +593,17 @@ def _needles(text: str) -> list[bytes]:
 
 
 def content_guard(
-    found: Sequence[Change],
-    telemetry: Mapping[str, bytes],
-    *,
-    texts: Iterable[str],
-    recipes: Iterable[Doc | None],
+    found: Sequence[Change], telemetry: Mapping[str, bytes], *, texts: Iterable[str]
 ) -> Guard:
     """``telemetry``: every OTLP file of the attempt's measurement by name. ``texts``: the
-    prompt the application sends and the reply the mock serves."""
-    recipes = list(recipes)
-    allowed = {
-        r["expect"]["content"]["setting"]
-        for r in recipes
-        if r and r["expect"]["content"]["captured"] is True and r["expect"]["content"]["setting"]
-    }
-    records = any(r and r["expect"]["content"]["captured"] is True for r in recipes)
-    problems: list[str] = []
-    for switch in content_switches(found):
-        if not any(setting.replace(" ", "") in switch.replace(" ", "") for setting in allowed):
-            problems.append(f"turns content capture on: {switch}")
-    if not records:
-        for text in texts:
-            for name, data in sorted(telemetry.items()):
-                if any(needle in data for needle in _needles(text)):
-                    problems.append(f"{name}: carries message content ({len(text)} characters)")
+    prompt the application sends and the reply the mock serves. Nothing may record them, not
+    even where the recipe as measured does: that recipe is applied with its ``off`` setting
+    (ADR-0029, amendment of 2026-12-15)."""
+    problems = [f"turns content capture on: {switch}" for switch in content_switches(found)]
+    for text in texts:
+        for name, data in sorted(telemetry.items()):
+            if any(needle in data for needle in _needles(text)):
+                problems.append(f"{name}: carries message content ({len(text)} characters)")
     return guard("content", sorted(set(problems)))
 
 

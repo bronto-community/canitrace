@@ -181,3 +181,21 @@ driver, ran the set-up files:
   the declaration is refused without a set-up file, and the recipe builder refuses it next to a
   variable that decides it as well. It is catalogue data, not part of the run manifest, so no
   measurement changes.
+
+## Amendment, 2026-12-15: content off by default when a recipe applies
+
+In the eval (ADR-0030), pydantic-ai-python's agent changed nothing in five attempts: its recipe
+records message content, `instrument.md` said to ask before turning that on and, unattended, to
+leave that part out, and the content could not be left out of the set-up file. A declared
+`content` with `captured = true` now also carries `off`, the same code that turns recording off
+(`InstrumentationSettings(include_content=False)`, checked in pydantic-ai-slim 2.79.0;
+`telemetry: { recordInputs: false, recordOutputs: false }`, per call, checked in ai 7.1.4, which
+has no global default). The schema and the loader refuse a captured declaration without it. The
+recipe's `expect.content.off` carries it, or for a variable that decides content, the
+variable's first value that leaves it off. `instrument.md` tells the agent to apply the recipe
+with `off` and to tell the user which `setting` turns content on; it no longer asks, since
+nothing records content by default, and still never turns content on without asking. The eval's
+guard 6 fails any attempt whose telemetry carries the prompt or the reply, and guard 4 lets a
+source file gain the `off` setting and nothing else. The measured layers are unchanged and not
+measured again: their scores do not depend on content (rubric 1), and the eval's phase B
+measures the repository as changed, with content off.

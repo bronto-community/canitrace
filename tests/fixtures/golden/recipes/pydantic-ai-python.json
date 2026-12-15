@@ -322,6 +322,7 @@
         "content": {
           "captured": null,
           "setting": null,
+          "off": null,
           "scored": false
         }
       },
@@ -576,6 +577,7 @@
         "content": {
           "captured": true,
           "setting": "InstrumentationSettings(include_content=True)",
+          "off": "InstrumentationSettings(include_content=False)",
           "scored": false
         }
       },

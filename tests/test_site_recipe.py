@@ -353,18 +353,36 @@ def test_content_comes_from_the_variable_that_decides_it() -> None:
     assert expect_content(config) == {
         "captured": True,
         "setting": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=span_only",
+        "off": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=no_content",
         "scored": False,
     }
+    anthropic = {"ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE": "content"}
+    assert expect_content(anthropic)["off"] == (
+        "ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE=metadata_only"
+    )
+    off = {"OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "no_content"}
+    assert expect_content(off)["off"] is None
 
 
 def test_content_decided_in_the_setup_file_comes_from_the_catalogue() -> None:
-    declared = Content(captured=True, setting="Settings(include_content=True)")
+    declared = Content(
+        captured=True,
+        setting="Settings(include_content=True)",
+        off="Settings(include_content=False)",
+    )
     assert expect_content({}, declared) == {
         "captured": True,
         "setting": "Settings(include_content=True)",
+        "off": "Settings(include_content=False)",
         "scored": False,
     }
     assert expect_content({})["captured"] is None
+    assert expect_content({})["off"] is None
+
+
+def test_captured_content_without_an_off_setting_is_refused() -> None:
+    with pytest.raises(RecipeError, match="no off"):
+        expect_content({}, Content(captured=True, setting="Settings(include_content=True)"))
 
 
 def test_content_decided_twice_is_refused() -> None:

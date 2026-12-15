@@ -165,6 +165,10 @@ class Content:
     captured: bool
     setting: str
     """The code in effect, for example ``InstrumentationSettings(include_content=True)``."""
+    off: str | None = None
+    """When ``captured``: the same code that turns recording off, for example
+    ``InstrumentationSettings(include_content=False)``. A coding agent applies the recipe with it
+    (ADR-0029, amendment of 2026-12-15)."""
 
 
 @dataclass(frozen=True)
@@ -578,6 +582,8 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         )
         if "content" in raw and bootstrap is None:
             problems.append(f"{layer_id}: content is declared, but there is no set-up file")
+        if "content" in raw and raw["content"]["captured"] and not raw["content"].get("off"):
+            problems.append(f"{layer_id}: content is captured, but no off setting is declared")
     subject = Subject(
         id=document["id"],
         title=document["title"],

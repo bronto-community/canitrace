@@ -99,8 +99,12 @@ lock = "L1/requirements.txt"
 start = "python {entrypoint}"
 bootstrap = "L1/telemetry.py"
 # InstrumentationSettings records prompts and replies unless include_content=False: the set-up
-# file keeps the default, so this layer records message content (ADR-0029, 2026-12-14).
-content = { captured = true, setting = "InstrumentationSettings(include_content=True)" }
+# file keeps the default, so this layer records message content (ADR-0029, 2026-12-14). Off:
+# include_content=False (pydantic_ai/models/instrumented.py in pydantic-ai-slim 2.79.0).
+[layers.L1.content]
+captured = true
+setting = "InstrumentationSettings(include_content=True)"
+off = "InstrumentationSettings(include_content=False)"
 
 [layers.L2]
 description = """\

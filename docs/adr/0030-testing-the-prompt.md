@@ -206,3 +206,11 @@ later needs its test repository and a passing eval before it is listed in `api/v
 4. No repository at an `assumed` version for now.
 5. Command-line applications for now; web services can follow if the results suggest the
    agents treat them differently.
+
+## Amendment, 2026-12-15: content off by default
+
+A recipe whose measured layer records message content is applied with its `off` setting
+(ADR-0029, amendment of 2026-12-15). Guard 6 now fails an attempt whose telemetry carries the
+prompt or the reply for every recipe, and any known content switch the diff turns on. Guard 4
+lets a source file outside the allowed files, the entry file included, gain the recipe's `off`
+setting and nothing else, since the AI SDK's switch is an option of each call.

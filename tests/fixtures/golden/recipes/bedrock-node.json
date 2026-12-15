@@ -304,6 +304,7 @@
         "content": {
           "captured": null,
           "setting": null,
+          "off": null,
           "scored": false
         }
       },

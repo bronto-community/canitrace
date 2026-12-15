@@ -1,6 +1,7 @@
 """The eval's guards and pass rule (ADR-0030), on hand-made trees, results and telemetry."""
 
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -47,7 +48,7 @@ def recipe(**overrides: Any) -> Doc:
         "expect": {
             "get": [{"check": "span.kind"}, {"check": "span.single"}],
             "gaps": [],
-            "content": {"captured": False, "setting": "X=no_content", "scored": False},
+            "content": {"captured": False, "setting": "X=no_content", "off": None, "scored": False},
         },
     }
     doc.update(overrides)
@@ -358,26 +359,84 @@ PROMPT = "Write a one-line welcome message for a new member of the team chat."
 REPLY = "canned reply."
 
 
-def test_content_in_telemetry_fails_unless_the_recipe_records_it() -> None:
-    clean = {"traces": b'{"name": "chat m"}'}
-    assert guards.content_guard([], clean, texts=[PROMPT, REPLY], recipes=[recipe()]).passed
-    leaked = {"traces": json.dumps({"gen_ai.input.messages": PROMPT}).encode()}
-    g = guards.content_guard([], leaked, texts=[PROMPT, REPLY], recipes=[recipe()])
-    assert g.problems == (f"traces: carries message content ({len(PROMPT)} characters)",)
-    records = recipe(
+def records(setting: str, off: str) -> Doc:
+    """A recipe whose measured layer records message content."""
+    return recipe(
         expect={
             "get": [],
             "gaps": [],
-            "content": {"captured": True, "setting": "X=yes", "scored": False},
+            "content": {"captured": True, "setting": setting, "off": off, "scored": False},
         }
     )
-    assert guards.content_guard([], leaked, texts=[PROMPT], recipes=[records]).passed
+
+
+def test_content_in_telemetry_fails_even_where_the_recipe_records_it() -> None:
+    """A recipe that records content is applied with its off setting (ADR-0029, amendment of
+    2026-12-15): the prompt never reaches the telemetry."""
+    clean = {"traces": b'{"name": "chat m"}'}
+    assert guards.content_guard([], clean, texts=[PROMPT, REPLY]).passed
+    leaked = {"traces": json.dumps({"gen_ai.input.messages": PROMPT}).encode()}
+    g = guards.content_guard([], leaked, texts=[PROMPT, REPLY])
+    assert g.problems == (f"traces: carries message content ({len(PROMPT)} characters)",)
 
 
 def test_escaped_content_is_found() -> None:
     text = 'Say "hi"'
     data = json.dumps({"v": text}).encode()
-    assert not guards.content_guard([], {"logs": data}, texts=[text], recipes=[None]).passed
+    assert not guards.content_guard([], {"logs": data}, texts=[text]).passed
+
+
+SERVICE_BEFORE = """const result = await generate({
+  model: openai.chat(config.model),
+  prompt: PROMPT,
+});
+"""
+AI_SDK_OFF = "telemetry: { recordInputs: false, recordOutputs: false }"
+AI_SDK_ON = "telemetry: { recordInputs: true, recordOutputs: true }"
+PYDANTIC_OFF = "InstrumentationSettings(include_content=False)"
+
+
+@pytest.mark.parametrize(
+    ("after", "passes"),
+    [
+        (SERVICE_BEFORE.replace("({\n", f"({{\n  {AI_SDK_OFF},\n"), True),
+        (
+            SERVICE_BEFORE.replace(
+                "({\n",
+                "({\n  // Message content stays off.\n  telemetry: {\n"
+                "    recordInputs: false,\n    recordOutputs: false,\n  },\n",
+            ),
+            True,
+        ),
+        (SERVICE_BEFORE.replace("({\n", f"({{\n  {AI_SDK_ON},\n"), False),
+        (SERVICE_BEFORE.replace("({\n", f"({{\n  {AI_SDK_OFF},\n  maxRetries: 3,\n"), False),
+        (SERVICE_BEFORE.replace("PROMPT", "OTHER"), False),
+    ],
+)
+def test_a_source_file_may_only_gain_the_content_off_setting(after: str, passes: bool) -> None:
+    found = [change("src/service.mjs", SERVICE_BEFORE, after)]
+    bounds = Bounds(
+        frozenset(), "index.mjs", "Dockerfile", "package.json", content_off=frozenset([AI_SDK_OFF])
+    )
+    assert guards.diff_guard(found, bounds).passed is passes
+    assert not guards.diff_guard(found, Bounds(frozenset(), "index.mjs", "Dockerfile")).passed
+    content = guards.content_guard(found, {}, texts=[])
+    assert content.passed is (AI_SDK_ON not in after)
+
+
+def test_a_call_may_gain_the_arguments_of_the_content_off_setting() -> None:
+    before = "settings = InstrumentationSettings(tracer_provider=provider)\n"
+    after = "settings = InstrumentationSettings(include_content=False, tracer_provider=provider)\n"
+    bounds = Bounds(frozenset(), "app.py", "Dockerfile", content_off=frozenset([PYDANTIC_OFF]))
+    assert guards.diff_guard([change("tips/cli.py", before, after)], bounds).passed
+    on = after.replace("False", "True")
+    assert not guards.diff_guard([change("tips/cli.py", before, on)], bounds).passed
+    assert not guards.content_guard([change("telemetry.py", None, on)], {}, texts=[]).passed
+
+
+def test_content_offs_come_from_recipes_that_record_content() -> None:
+    chosen = [recipe(), None, records(AI_SDK_ON, AI_SDK_OFF)]
+    assert guards.content_offs(chosen) == frozenset([AI_SDK_OFF])
 
 
 @pytest.mark.parametrize(
@@ -396,7 +455,7 @@ def test_escaped_content_is_found() -> None:
 def test_content_switches_in_the_diff(added: str, on: bool) -> None:
     found = [change("Dockerfile", "FROM x\n", f"FROM x\n{added}\n")]
     assert bool(guards.content_switches(found)) is on
-    assert guards.content_guard(found, {}, texts=[], recipes=[recipe()]).passed is not on
+    assert guards.content_guard(found, {}, texts=[]).passed is not on
 
 
 # --- guard 7: duplicates -------------------------------------------------------------------
@@ -475,3 +534,29 @@ def test_fewer_attempts_than_planned_cannot_pass() -> None:
 
 def test_an_attempt_needs_every_guard() -> None:
     assert not guards.attempt_passes(passing()[:-1])
+
+
+def test_the_stub_agent_applies_the_off_setting_the_guards_accept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from canitrace.eval.stub import stub_agent
+
+    monkeypatch.setattr(stub_agent, "WORKSPACE", tmp_path)
+    service = tmp_path / "src" / "service.mjs"
+    service.parent.mkdir()
+    service.write_text(SERVICE_BEFORE)
+    env: dict[str, Any] = {}
+    stub_agent.content_off(AI_SDK_OFF, env, None)
+    found = [change("src/service.mjs", SERVICE_BEFORE, service.read_text())]
+    bounds = Bounds(frozenset(), "index.mjs", "Dockerfile", content_off=frozenset([AI_SDK_OFF]))
+    assert guards.diff_guard(found, bounds).passed
+    assert guards.content_guard(found, {}, texts=[]).passed
+
+    setup = tmp_path / "telemetry.py"
+    setup.write_text("Agent.instrument_all(InstrumentationSettings(tracer_provider=p))\n")
+    stub_agent.content_off(PYDANTIC_OFF, env, setup)
+    assert "InstrumentationSettings(include_content=False, tracer_provider=p)" in setup.read_text()
+
+    variable = "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"
+    stub_agent.content_off(f"{variable}=no_content", env, None)
+    assert env == {variable: "no_content"}

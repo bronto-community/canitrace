@@ -125,14 +125,17 @@
           "pattern": "^[A-Za-z0-9@./_=:+-]+( [A-Za-z0-9@./_=:+-]+)* \\{entrypoint\\}$"
         },
         "content": {
-          "description": "Whether the layer records prompts and replies, when the set-up file's code decides it rather than a variable in config: captured, and the code in effect (ADR-0029, amendment of 2026-12-14).",
+          "description": "Whether the layer records prompts and replies, when the set-up file's code decides it rather than a variable in config: captured, the code in effect, and when captured the same code that turns it off, which a coding agent applies instead (ADR-0029, amendments of 2026-12-14 and 2026-12-15).",
           "type": "object",
           "additionalProperties": false,
           "required": ["captured", "setting"],
           "properties": {
             "captured": { "type": "boolean" },
-            "setting": { "type": "string", "minLength": 1, "maxLength": 200 }
-          }
+            "setting": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "off": { "type": "string", "minLength": 1, "maxLength": 200 }
+          },
+          "if": { "properties": { "captured": { "const": true } } },
+          "then": { "required": ["off"] }
         },
         "bootstrap": {
           "description": "The telemetry set-up file a user adds in this layer, if any: relative to the subject directory, or ../_shared/<runtime>/<file> for one every subject of the runtime shares. Plain application code, nothing of the harness (ADR-0029).",
