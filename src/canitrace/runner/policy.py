@@ -51,7 +51,7 @@ LIMITS: Mapping[str, Limits] = MappingProxyType(
         "collector": Limits(memory="512m", cpus="1", pids=128, tmp_size="16m"),
         "subject": Limits(memory="1g", cpus="2", pids=256, tmp_size="64m"),
         "obi": Limits(memory="1g", cpus="2", pids=256, tmp_size="64m"),
-        "agent": Limits(memory="6g", cpus="4", pids=1024, tmp_size="512m"),
+        "agent": Limits(memory="6g", cpus="2", pids=1024, tmp_size="512m"),
         "proxy": Limits(memory="512m", cpus="1", pids=256, tmp_size="16m"),
         "scan": Limits(memory="512m", cpus="1", pids=64, tmp_size="16m"),
     }
