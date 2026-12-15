@@ -1,0 +1,47 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "agent.loop",
+  "version": 1,
+  "api": "gcp.gemini.generate_content",
+  "description": "An agent, weather_agent, with the tools get_weather and get_time, not streamed: the model asks for get_weather, then for get_time, then answers.",
+  "truth": {
+    "calls": 3,
+    "operation": "generate_content",
+    "provider": "gcp.gemini",
+    "request_model": "gemini-3.5-flash-lite",
+    "response_model": "gemini-3.5-flash-lite",
+    "input_tokens": 350,
+    "output_tokens": 46,
+    "tools": ["get_time", "get_weather"],
+    "agent_name": "weather_agent",
+    "turns": [
+      {
+        "response_id": "canitrace-agent-1",
+        "finish_reasons": ["STOP"],
+        "equivalents": { "finish_reasons": [["stop"], ["tool_call"]] },
+        "input_tokens": 83,
+        "output_tokens": 18,
+        "tool_calls": [
+          { "id": "call_canitrace_1", "name": "get_weather", "arguments": { "city": "Paris" } }
+        ]
+      },
+      {
+        "response_id": "canitrace-agent-2",
+        "finish_reasons": ["STOP"],
+        "equivalents": { "finish_reasons": [["stop"], ["tool_call"]] },
+        "input_tokens": 117,
+        "output_tokens": 16,
+        "tool_calls": [
+          { "id": "call_canitrace_2", "name": "get_time", "arguments": { "city": "Paris" } }
+        ]
+      },
+      {
+        "response_id": "canitrace-agent-3",
+        "finish_reasons": ["STOP"],
+        "equivalents": { "finish_reasons": [["stop"]] },
+        "input_tokens": 150,
+        "output_tokens": 12
+      }
+    ]
+  }
+}

@@ -23,15 +23,25 @@ def test_packaged_rubric_loads() -> None:
 
 def test_every_packaged_scenario_loads() -> None:
     versions = scenario_versions()
-    assert versions == {"chat.basic": 1, "chat.cached": 1, "chat.error": 1}
+    assert versions == {
+        "agent.loop": 1,
+        "chat.basic": 1,
+        "chat.cached": 1,
+        "chat.error": 1,
+        "tool.call": 1,
+    }
     for scenario_id, version in versions.items():
         assert load_scenario(scenario_id, version)["id"] == scenario_id
+
+
+RUBRIC_2_SCENARIOS = frozenset({"agent.loop", "tool.call"})
+"""Scenarios of ADR-0033 that land before rubric v2 scores them; rubric v1 lists none of them."""
 
 
 def test_every_check_applies_to_some_scenario_and_every_scenario_has_checks() -> None:
     rubric = load_rubric("1")
     for scenario_id in scenario_versions():
-        assert checks_for(rubric, scenario_id)
+        assert bool(checks_for(rubric, scenario_id)) is (scenario_id not in RUBRIC_2_SCENARIOS)
 
 
 def test_cached_input_tokens_include_cache_reads() -> None:

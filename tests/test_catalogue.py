@@ -577,6 +577,59 @@ def test_scenarios_must_exist(tmp_path: Path) -> None:
     _expect(tmp_path, "unknown scenarios", document=subject_document(scenarios=["chat.nope"]))
 
 
+TOOLS_RUN_BY_THE_APP = "The SDK does not run tools; the application does."
+
+
+def test_skipped_scenarios_load_with_their_reasons(tmp_path: Path) -> None:
+    # ADR-0033: a scenario the subject does not run is declared with a reason, never inferred.
+    skipped = [{"scenario": "agent.loop", "reason": TOOLS_RUN_BY_THE_APP}]
+    write_subject(tmp_path, subject_document(skipped=skipped))
+    subject = load_subject("example-sdk", tmp_path)
+    assert subject.skipped == {"agent.loop": TOOLS_RUN_BY_THE_APP}
+    assert "agent.loop" not in subject.scenarios
+
+
+def test_skipped_is_optional_and_empty_by_default(tmp_path: Path) -> None:
+    write_subject(tmp_path)
+    assert load_subject("example-sdk", tmp_path).skipped == {}
+
+
+def test_skipped_scenarios_must_exist(tmp_path: Path) -> None:
+    skipped = [{"scenario": "agent.nope", "reason": TOOLS_RUN_BY_THE_APP}]
+    _expect(tmp_path, "unknown skipped scenarios", document=subject_document(skipped=skipped))
+
+
+def test_a_scenario_is_not_both_run_and_skipped(tmp_path: Path) -> None:
+    skipped = [{"scenario": "chat.basic", "reason": "No."}]
+    _expect(tmp_path, "both run and skipped", document=subject_document(skipped=skipped))
+
+
+@pytest.mark.parametrize(
+    ("skipped", "problem"),
+    [
+        (
+            [
+                {"scenario": "tool.call", "reason": "One."},
+                {"scenario": "agent.loop", "reason": "Two."},
+            ],
+            "skipped scenarios must be sorted",
+        ),
+        (
+            [
+                {"scenario": "agent.loop", "reason": "One."},
+                {"scenario": "agent.loop", "reason": "Two."},
+            ],
+            "skipped scenarios must be unique",
+        ),
+        ([{"scenario": "agent.loop"}], "'reason' is a required property"),
+        ([{"scenario": "agent.loop", "reason": ""}], "should be non-empty"),
+        ([], "should be non-empty"),
+    ],
+)
+def test_skipped_entries_are_checked(tmp_path: Path, skipped: list[Doc], problem: str) -> None:
+    _expect(tmp_path, re.escape(problem), document=subject_document(skipped=skipped))
+
+
 def test_scenarios_must_have_a_document_for_the_subjects_api(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

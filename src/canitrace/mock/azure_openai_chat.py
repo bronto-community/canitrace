@@ -18,7 +18,15 @@ import json
 from collections.abc import Sequence
 from typing import Any, cast
 
-from canitrace.mock.openai_chat import MAX_BODY_BYTES, Reply, Request
+from canitrace.mock import script
+from canitrace.mock.openai_chat import (
+    MAX_BODY_BYTES,
+    Reply,
+    Request,
+    assistant_message,
+    declared_tools,
+    tool_results,
+)
 
 Doc = dict[str, Any]
 
@@ -75,7 +83,6 @@ def _prompt_filters() -> Doc:
 
 def _success(truth: Doc) -> bytes:
     prompt, completion = truth["input_tokens"], truth["output_tokens"]
-    message: Doc = {"role": "assistant", "content": CONTENT, "refusal": None, "annotations": []}
     return _dumps(
         {
             "id": truth["response_id"],
@@ -85,7 +92,7 @@ def _success(truth: Doc) -> bytes:
             "choices": [
                 {
                     "index": 0,
-                    "message": message,
+                    "message": assistant_message(truth),
                     "logprobs": None,
                     "finish_reason": truth["finish_reasons"][0],
                     "content_filter_results": _filters(),
@@ -180,6 +187,12 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
             "stream",
         ),
     ]
+    call = request.call or request.seq
+    tools = script.tool_violation(truth, call, declared_tools(body), tool_results(body), False)
+    if tools is not None:
+        violation, text = tools
+        param = "tools" if violation == "tools_missing" else "messages"
+        checks.append((True, 400, violation, text, param))
     for broken, status, violation, text, param in checks:
         if broken:
             message = f"{text} (canitrace mock: {violation})"
@@ -187,15 +200,17 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
     return None
 
 
-def _request_facts(request: Request, parsed: Doc | None) -> Doc:
+def _request_facts(truth: Doc, request: Request, parsed: Doc | None) -> Doc:
     body = parsed or {}
     model, messages, stream = body.get("model"), body.get("messages"), body.get("stream")
+    call = request.call or request.seq
     return {
         "sha256": None if request.body is None else hashlib.sha256(request.body).hexdigest(),
         "model": _clip(model) if isinstance(model, str) else None,
         "message_count": len(cast(list[object], messages)) if isinstance(messages, list) else None,
         "stream": stream if isinstance(stream, bool) else None,
         **_header_facts(request.headers),
+        **script.tool_facts(truth, call, declared_tools(body), tool_results(body), False),
     }
 
 
@@ -213,13 +228,14 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
     elif truth.get("error"):
         status, violation, body = 429, None, _error("429", RATE_LIMITED)
     else:
-        status, violation, body = 200, None, _success(truth)
+        reply_truth = script.reply_truth(truth, request.call or request.seq)
+        status, violation, body = 200, None, _success(reply_truth)
     headers = (("content-type", CONTENT_TYPE), ("apim-request-id", request_id(request)))
     entry: Doc = {
         "seq": request.seq,
         "method": _clip(request.method),
         "path": _clip(request.path),
-        "request": _request_facts(request, parsed),
+        "request": _request_facts(truth, request, parsed),
         "response": {"status": status, "sha256": hashlib.sha256(body).hexdigest()},
         "expected": violation is None,
         "violation": violation,

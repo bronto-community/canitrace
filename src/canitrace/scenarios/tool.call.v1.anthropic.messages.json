@@ -1,0 +1,36 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "tool.call",
+  "version": 1,
+  "api": "anthropic.messages",
+  "description": "One tool round trip, not streamed: the model asks for the tool get_weather once, the application runs it, and the model answers with its result.",
+  "truth": {
+    "calls": 2,
+    "operation": "chat",
+    "provider": "anthropic",
+    "request_model": "mock-chat",
+    "response_model": "mock-chat-2026-12-01",
+    "input_tokens": 155,
+    "output_tokens": 26,
+    "tools": ["get_weather"],
+    "turns": [
+      {
+        "response_id": "msg_canitrace_tool_1",
+        "finish_reasons": ["tool_use"],
+        "equivalents": { "finish_reasons": [["tool_call"]] },
+        "input_tokens": 61,
+        "output_tokens": 17,
+        "tool_calls": [
+          { "id": "toolu_canitrace_1", "name": "get_weather", "arguments": { "city": "Paris" } }
+        ]
+      },
+      {
+        "response_id": "msg_canitrace_tool_2",
+        "finish_reasons": ["end_turn"],
+        "equivalents": { "finish_reasons": [["stop"]] },
+        "input_tokens": 94,
+        "output_tokens": 9
+      }
+    ]
+  }
+}
