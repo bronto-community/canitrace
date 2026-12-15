@@ -1,0 +1,170 @@
+# LangGraph in Python: a one-node graph whose node calls an OpenAI chat model through
+# langchain-openai (ADR-0013). Regenerate the locks from the repository root, L0 first, since the
+# other layers are constrained to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langgraph-python/L0/requirements.in -o subjects/langgraph-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langgraph-python/L1/requirements.in -o subjects/langgraph-python/L1/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langgraph-python/L3/requirements.in -o subjects/langgraph-python/L3/requirements.txt
+#
+# L3-auto's requirements.in is generated, not written (ADR-0019); regenerate it first, then its lock:
+#
+#   uv run python tools/bootstrap_requirements.py langgraph-python
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/langgraph-python/L3-auto/requirements.in -o subjects/langgraph-python/L3-auto/requirements.txt
+#
+# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
+# a test keeps equal to the locks.
+#
+# Layers, researched 2026-12-15 (ADR-0013: chosen by dated research, never from memory):
+# - native: langgraph 1.3.3 (with langgraph-prebuilt 1.1.3, langgraph-checkpoint 4.4.0 and
+#   langgraph-sdk 0.4.17 as its dependencies) and langchain-openai 1.8.10 (langchain-core 1.9.5,
+#   openai 3.69.1). The application builds a StateGraph START -> model -> END whose one node calls
+#   ChatOpenAI.invoke. The `langchain` package is not installed: LangGraph and langchain-openai
+#   need only langchain-core. LangGraph has no OpenTelemetry code of its own; its tracing is
+#   LangSmith's, built into langchain-core (langsmith 0.16.12, which langchain-core 1.9.5
+#   requires). Turned on with LANGSMITH_TRACING, it exports OpenTelemetry instead of sending runs
+#   to LangSmith (LANGSMITH_OTEL_ENABLED, LANGSMITH_OTEL_ONLY, the variables LangSmith's
+#   OpenTelemetry page documents for LangChain and LangGraph applications), to
+#   OTEL_EXPORTER_OTLP_ENDPOINT, through the application's global tracer provider. Its otel extra
+#   asks only for the OpenTelemetry SDK and OTLP/HTTP exporter every layer has, so it installs
+#   nothing: L1, not L2. No LangSmith key is needed in this mode.
+#   https://pypi.org/project/langgraph/1.3.3/  https://pypi.org/project/langchain-openai/1.8.10/
+#   https://pypi.org/project/langchain-core/1.9.5/  https://pypi.org/project/langsmith/0.16.12/
+#   https://docs.langchain.com/langsmith/trace-with-opentelemetry
+# - vendor first-class: nothing beyond LangSmith, which is native here (above).
+# - OpenTelemetry community: opentelemetry-instrumentation-genai-langchain 1.3b0 with
+#   opentelemetry-util-genai 1.3b0, from https://github.com/open-telemetry/opentelemetry-python-genai
+#   (instrumentation/opentelemetry-instrumentation-genai-langchain), the newest release
+#   (2026-10-23). It hooks langchain-core's callbacks, which LangGraph runs, and registers an
+#   opentelemetry_instrumentor entry point for opentelemetry-instrument. Its release declares
+#   `_instruments = ("langchain >= 0.3.22, < 2",)`: it requires the `langchain` package, which a
+#   LangGraph application does not install, so opentelemetry-instrument skips it (a
+#   DependencyConflict, logged at debug level). The fix, requiring langchain-core instead
+#   (pull request #1238), was merged on 2026-12-14 and is in no release yet. L3 measures the
+#   release as installed today (ADR-0023), without adding `langchain`. The workaround is to also
+#   install `langchain` (1.x), which satisfies the check.
+#   https://pypi.org/project/opentelemetry-instrumentation-genai-langchain/1.3b0/
+#   https://pypi.org/project/opentelemetry-util-genai/1.3b0/
+#   https://github.com/open-telemetry/opentelemetry-python-genai/pull/1238
+#
+# L3-auto, researched 2026-12-15 (ADR-0019): the OpenTelemetry project's zero-code bundle as its
+# documentation installs it (pip install opentelemetry-distro opentelemetry-exporter-otlp;
+# opentelemetry-bootstrap -a install), nothing added by hand, deprecated packages included.
+# opentelemetry-distro 0.67b1 is the release paired with L0's OpenTelemetry SDK.
+# opentelemetry-bootstrap finds openai (a dependency of langchain-openai) and lists the deprecated
+# opentelemetry-instrumentation-openai-v2; nothing for LangGraph or LangChain. The bundle is
+# measured as it behaves.
+#   https://opentelemetry.io/docs/zero-code/python/
+#   https://pypi.org/project/opentelemetry-distro/0.67b1/
+#
+# OBI, researched 2026-12-15 (ADR-0021): OpenTelemetry eBPF Instrumentation v1.0.0 (2026-10-30),
+# the same image as every other subject (v1.0.1, 2026-12-11, exists; moving the pin is a separate
+# change), run as a privileged sidecar next to the unchanged L0 image. It reads the HTTP bytes the
+# process sends and receives and, with payload extraction on, turns calls it recognises as OpenAI
+# (by the openai-* response headers) into GenAI spans and metrics.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.0
+#   https://hub.docker.com/r/otel/ebpf-instrument
+
+schema = "canitrace.subject/1"
+id = "langgraph-python"
+title = "LangGraph (Python)"
+family = { id = "langgraph", title = "LangGraph", kind = "framework" }
+language = "python"
+package = { ecosystem = "pypi", name = "langgraph", version = "1.3.3" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+scenarios = ["chat.basic", "chat.cached", "chat.error"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+A one-node LangGraph graph calling LangChain's ChatOpenAI, default settings: LangSmith tracing is \
+off. A set-up file still starts the OpenTelemetry SDK with OTLP export, as an application would, \
+so anything LangGraph emitted through the OpenTelemetry API would be captured."""
+packages = []
+config = {}
+lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
+
+[layers.L1]
+description = """\
+LangGraph's own tracing (LangSmith, built into langchain-core) turned on and exporting \
+OpenTelemetry only, through the application's tracer provider set up as in L0. Nothing is sent \
+to LangSmith and no LangSmith key is set."""
+packages = []
+config = { LANGSMITH_OTEL_ENABLED = "true", LANGSMITH_OTEL_ONLY = "true", LANGSMITH_TRACING = "true" }
+lock = "L1/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's LangChain instrumentation, run under \
+opentelemetry-instrument. Its release requires the langchain package, which a LangGraph \
+application lacks, so it declines to load. Workaround: also install langchain; a merged fix \
+(#1238) awaits a release."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-langchain", version = "1.3b0" },
+  { ecosystem = "pypi", name = "opentelemetry-util-genai", version = "1.3b0" },
+]
+lock = "L3/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
+
+# The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
+# one the driver gives in L0 and L1. Content capture is set to its default, to make it explicit.
+[layers.L3.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle exactly as shipped: L0 plus opentelemetry-distro, \
+the OTLP exporter and every instrumentation opentelemetry-bootstrap lists for it (none for \
+LangGraph; the deprecated openai-v2 for openai), run under opentelemetry-instrument, exporting \
+OTLP/HTTP."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.46.1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-exceptions", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-grpc", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-httpx", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-logging", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-openai-v2", version = "2.4b0" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-requests", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-sqlite3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-threading", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-tortoiseorm", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
+]
+lock = "L3-auto/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
+
+# The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
+# OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults.
+[layers.L3-auto.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+LangGraph as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
+HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+]
+config = {}
+lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"

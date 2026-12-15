@@ -61,6 +61,7 @@ def test_catalogue_lists_its_subjects() -> None:
         "bedrock-python",
         "gemini-python",
         "langchain-python",
+        "langgraph-python",
         "openai-java",
         "openai-node",
         "openai-python",
@@ -358,7 +359,12 @@ def test_subjects_declare_what_their_api_does_not_report(subject_id: str) -> Non
 
 
 def test_subjects_speak_openai_unless_they_say_otherwise() -> None:
-    for subject_id in ("langchain-python", "openai-python", "pydantic-ai-python"):
+    for subject_id in (
+        "langchain-python",
+        "langgraph-python",
+        "openai-python",
+        "pydantic-ai-python",
+    ):
         assert load_subject(subject_id).api == "openai.chat_completions"
 
 
@@ -387,6 +393,33 @@ def test_langchain_python_entry() -> None:
     l3 = subject.layers["L3"].config
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+def test_langgraph_python_entry() -> None:
+    subject = load_subject("langgraph-python")
+    assert subject.package == Package("pypi", "langgraph", subject.package.version)
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
+    assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
+    assert subject.layers["L0"].config == {}
+    # LangSmith's OpenTelemetry export, and only that: nothing goes to LangSmith.
+    assert subject.layers["L1"].config == {
+        "LANGSMITH_OTEL_ENABLED": "true",
+        "LANGSMITH_OTEL_ONLY": "true",
+        "LANGSMITH_TRACING": "true",
+    }
+    l0, l1, l3 = (subject.layers[layer].lock.read_text("utf-8") for layer in ("L0", "L1", "L3"))
+    assert l1.split("\n", 2)[2] == l0.split("\n", 2)[2]  # all but the command line
+    # L3 is measured as the instrumentation ships: the langchain package it declares is absent.
+    assert "\nlangchain==" not in l0 + l3
+    assert [p.name for p in subject.layers["L3"].packages] == [
+        "opentelemetry-distro",
+        "opentelemetry-instrumentation-genai-langchain",
+        "opentelemetry-util-genai",
+    ]
+    assert subject.layers["L3"].config["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == (
+        "no_content"
+    )
 
 
 def test_pydantic_ai_python_entry() -> None:

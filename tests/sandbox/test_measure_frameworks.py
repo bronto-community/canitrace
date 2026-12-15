@@ -1,7 +1,8 @@
 """The Python framework subjects measured for real: image, sandbox, repeats, scoring (ADR-0013).
 
 langchain-python (L0, L1 LangSmith's OpenTelemetry export, L3 the OpenTelemetry project's
-instrumentation) and pydantic-ai-python (L0, L1 its built-in instrumentation, L2 Logfire), every
+instrumentation), langgraph-python (the same layers; its L3 declines to load without the langchain
+package) and pydantic-ai-python (L0, L1 its built-in instrumentation, L2 Logfire), every
 scenario, two repeats each. As for openai-python, outcomes are compared with a golden table per
 subject (``tests/fixtures/golden/measure/<subject>.json``), never with evidence digests.
 
@@ -30,6 +31,7 @@ pytestmark = pytest.mark.docker
 REPEATS = 2
 LAYERS = {
     "langchain-python": ("L0", "L1", "L3", "L3-auto"),
+    "langgraph-python": ("L0", "L1", "L3", "L3-auto"),
     "pydantic-ai-python": ("L0", "L1", "L2", "L3-auto"),
 }
 CASES = [
@@ -42,20 +44,31 @@ SUBJECT_VOLATILE = {
     # LangSmith exports the run's output as content; it embeds LangChain's per-run message id
     # (lc_run--<uuid>).
     "langchain-python": re.compile(r"\.attributes\[gen_ai\.completion\]\.stringValue$"),
+    # The same, and LangGraph's per-run task id: in the checkpoint namespace LangSmith records
+    # (model:<id>) and in the error LangGraph raises ("During task with name 'model' and id ...").
+    "langgraph-python": re.compile(
+        r"\.attributes\[(gen_ai\.completion|langsmith\.metadata\.(langgraph_)?checkpoint_ns"
+        r"|exception\.message|exception\.stacktrace)\]\.stringValue$"
+    ),
     # Pydantic AI gives every run and conversation a new UUIDv7 id.
     "pydantic-ai-python": re.compile(
         r"\.attributes\[(gen_ai\.agent\.call\.id|gen_ai\.conversation\.id)\]\.stringValue$"
     ),
 }
-SCOPES = {
+SCOPES: dict[tuple[str, str], set[str]] = {
     ("langchain-python", "L1"): {"langsmith"},
     ("langchain-python", "L3"): {"opentelemetry.instrumentation.genai.langchain"},
+    ("langgraph-python", "L1"): {"langsmith"},
+    # The instrumentation's release requires the langchain package, which LangGraph does not
+    # install, so opentelemetry-instrument skips it and nothing is exported.
+    ("langgraph-python", "L3"): set(),
     ("pydantic-ai-python", "L1"): {"pydantic-ai"},
     ("pydantic-ai-python", "L2"): {"pydantic-ai"},
-    # The zero-code bundle (ADR-0019) has nothing for either framework, and its openai-v2 does
+    # The zero-code bundle (ADR-0019) has nothing for these frameworks, and its openai-v2 does
     # not load (langchain: it needs a module util-genai 1.x dropped; pydantic-ai: httpx, which
     # openai 3 replaced with httpx2), so only the httpx instrumentation's spans arrive.
     ("langchain-python", "L3-auto"): {"opentelemetry.instrumentation.httpx"},
+    ("langgraph-python", "L3-auto"): {"opentelemetry.instrumentation.httpx"},
     ("pydantic-ai-python", "L3-auto"): {"opentelemetry.instrumentation.httpx"},
 }
 """The instrumentation scopes each instrumented layer's spans come from, and no others."""
@@ -101,7 +114,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 
 @pytest.mark.parametrize("subject", LAYERS)
 def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
-    """Neither framework emits OpenTelemetry signals until telemetry is turned on."""
+    """No framework emits OpenTelemetry signals until telemetry is turned on."""
     for scenario in SCENARIOS:
         for sizes in otlp_sizes(measurements[subject]["L0", scenario]):
             assert set(sizes.values()) == {0}

@@ -1,0 +1,9 @@
+# langgraph-python, layer L0: LangGraph with LangChain's OpenAI chat model integration, plus the
+# application's OpenTelemetry SDK and OTLP/HTTP exporter (the same in every layer, so only the
+# layer's own packages differ). See ADR-0013.
+langgraph==1.3.3
+langchain-openai==1.8.10
+langchain-core==1.9.5
+openai==3.69.1
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
