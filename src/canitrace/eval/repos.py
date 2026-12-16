@@ -5,6 +5,9 @@ Each test repository is a directory holding ``eval.toml``, which the agent never
 loader checks ``eval.toml`` against the catalogue and the repository's own files:
 
 - every subject it names is in the catalogue, scenarios are among the subject's;
+- the scenarios are the ones the application implements: ``scenarios`` when it lists them,
+  otherwise the first subject's ``chat.*`` scenarios (the test repositories make chat calls;
+  the tool and agent scenarios of ADR-0033 need a repository that runs tools, listed explicitly);
 - the lock, the entry file, the Dockerfile and every allowed file it names are inside ``repo/``
   (a file the agent may create, such as an environment example, need not exist yet);
 - the lock pins each subject's package at exactly the measured version, so every lookup is
@@ -38,6 +41,15 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _ENV = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
 _FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(?P<ref>\S+)", re.M | re.I)
 _HARNESS_WORDS = re.compile(rb"canitrace", re.I)
+CHAT_PREFIX = "chat."
+
+
+def default_scenarios(driven: tuple[str, ...]) -> list[str]:
+    """The scenarios a repository runs when ``eval.toml`` lists none: the subject's chat
+    scenarios, the calls every test repository makes."""
+    return [s for s in driven if s.startswith(CHAT_PREFIX)]
+
+
 _KEYS = frozenset(
     {
         "schema",
@@ -222,7 +234,10 @@ def load_repo(repo_id: str, repos: Path = REPOS_DIR, catalogue: Path = CATALOGUE
     expect = doc.get("expect", "in_process")
     if expect not in EXPECT_SOURCES:
         raise EvalRepoError(f"{where}: expect must be one of {EXPECT_SOURCES}")
-    scenarios = _strings(doc.get("scenarios", list(subjects[0].subject.scenarios)), where)
+    driven = subjects[0].subject.scenarios
+    scenarios = _strings(doc.get("scenarios", default_scenarios(driven)), where)
+    if not scenarios:
+        raise EvalRepoError(f"{where}: no scenarios to run")
     for item in subjects:
         missing = sorted(set(scenarios) - set(item.subject.scenarios))
         if missing:
