@@ -62,8 +62,14 @@ package = { ecosystem = "pypi", name = "openai", version = "3.65.0" }
 lookup = { hint = "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint." }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
+
+[[skipped]]
+scenario = "agent.loop"
+reason = """\
+The SDK does not run tools for chat completions; the application does. Its one tool runner \
+(openai.lib.responses_tool_runner) drives the Responses API, which this subject does not call."""
 
 [layers.L0]
 description = """\

@@ -97,12 +97,99 @@ def _rubric_problems(document: dict[str, Any]) -> list[str]:
             unknown = set(_PLACEHOLDER.findall(probe["expect"])) - set(truth_keys)
             if unknown:
                 problems.append(f"check {check['id']}: unknown placeholders {sorted(unknown)}")
+        problems += _rubric_v2_check_problems(document, check)
+    if document["semconv"] in document.get("semconv_also", []):
+        problems.append("/semconv_also: the target is not another version")
+    return problems
+
+
+def _rubric_v2_check_problems(rubric: dict[str, Any], check: dict[str, Any]) -> list[str]:
+    """Rules for the rubric v2 fields of one check (ADR-0033)."""
+    problems: list[str] = []
+    probe = check["probe"]
+    span = check.get("span", "call")
+    if span != "call" and f"{span}_span" not in rubric:
+        problems.append(
+            f"check {check['id']}: reads {span} spans, but the rubric has no {span}_span"
+        )
+    span_probes = ("span_attribute", "span_kind", "span_name", "span_status", "span_count")
+    if span != "call" and probe["type"] not in (*span_probes, "metric_readings"):
+        problems.append(f"check {check['id']}: a {probe['type']} probe reads no {span} spans")
+    if probe["type"] == "span_count" and ("value" in probe["expect"]) != (span == "agent"):
+        problems.append(f"check {check['id']}: a fixed count is for root agent spans only")
+    if probe["type"] == "metric_readings":
+        versions = [r["semconv"] for r in probe["readings"]]
+        known = {rubric["semconv"], *rubric.get("semconv_also", [])}
+        if len(set(versions)) != len(versions):
+            problems.append(f"check {check['id']}: one reading per version")
+        if set(versions) - known:
+            problems.append(f"check {check['id']}: readings of unknown versions")
+    if probe["type"] == "duplicates" and "counters" in probe and probe["of"] != "metric":
+        problems.append(f"check {check['id']}: counters are for duplicate metrics only")
+    return problems
+
+
+TURN_KEYS = ("cache_read_input_tokens", "equivalents", "error", "finish_reasons", "response_id")
+"""Per-call truth keys that a scenario with turns gives per turn or not at all (ADR-0033)."""
+
+
+def _scenario_problems(document: dict[str, Any]) -> list[str]:
+    """The rules of ADR-0033 for a scenario with turns, tools or an agent."""
+    truth = document["truth"]
+    problems: list[str] = []
+    tools = cast(list[str], truth.get("tools", []))
+    if len(set(tools)) != len(tools):
+        problems.append("/truth/tools must be unique")
+    turns = cast(list[dict[str, Any]] | None, truth.get("turns"))
+    if turns is None:
+        if "tool_call_id" in truth.get("unreported", []):
+            problems.append("/truth/unreported: tool_call_id needs turns with tool calls")
+        return problems
+    if truth["calls"] != len(turns):
+        problems.append(f"/truth/calls: {truth['calls']}, but there are {len(turns)} turns")
+    for key in ("input_tokens", "output_tokens"):
+        total = sum(t[key] for t in turns)
+        if truth.get(key) != total:
+            problems.append(f"/truth/{key} must be the total over the turns, {total}")
+    given = sorted(k for k in TURN_KEYS if k in truth)
+    if given:
+        problems.append(f"/truth: {given} are given per turn, not for the whole scenario")
+    unreported = set(truth.get("unreported", []))
+    calls = [call for turn in turns for call in turn.get("tool_calls", [])]
+    for index, turn in enumerate(turns):
+        if ("response_id" in turn) == ("response_id" in unreported):
+            state = "unreported" if "response_id" in unreported else "reported"
+            problems.append(f"/truth/turns/{index}: response_id is {state}")
+    unknown = sorted({c["name"] for c in calls} - set(tools))
+    if unknown:
+        problems.append(f"/truth/tools does not declare {unknown}")
+    ids = [c["id"] for c in calls if "id" in c]
+    if len(set(ids)) != len(ids):
+        problems.append("/truth/turns: tool call ids must be unique")
+    if calls and ids and len(ids) != len(calls):
+        problems.append("/truth/turns: either every tool call has an id or none has")
+    if bool(calls and not ids) != ("tool_call_id" in unreported):
+        problems.append("/truth/unreported: tool_call_id exactly when no tool call has an id")
+    if turns[-1].get("tool_calls"):
+        problems.append("/truth/turns: the last turn answers, it calls no tool")
     return problems
 
 
 def _subject_problems(document: dict[str, Any]) -> list[str]:
     problems = _sorted_unique(document["scenarios"], "scenarios")
     problems += _sorted_unique([n["check"] for n in document["not_applicable"]], "not_applicable")
+    skipped = [s["scenario"] for s in document.get("skipped", [])]
+    problems += _sorted_unique(skipped, "skipped scenarios")
+    both = sorted(set(skipped) & set(document["scenarios"]))
+    if both:
+        problems.append(f"/skipped: {both} are both run and skipped")
+    if "agent_entrypoint" in document and "agent.loop" not in document["scenarios"]:
+        problems.append("/agent_entrypoint: the subject does not run agent.loop")
+    beta = [b["scenario"] for b in document.get("beta", [])]
+    problems += _sorted_unique(beta, "beta scenarios")
+    not_run = sorted(set(beta) - set(document["scenarios"]))
+    if not_run:
+        problems.append(f"/beta: {not_run} are not run")
     for layer_id, layer in sorted(document["layers"].items()):
         if layer_id in ("L0", "L1") and layer["packages"]:
             problems.append(f"/layers/{layer_id}/packages: native layers take no packages")
@@ -127,7 +214,9 @@ def _rule_problems(kind: str, document: dict[str, Any]) -> list[str]:
         return problems
     if kind == "rubric":
         return _rubric_problems(document)
-    if kind in ("scenario", "recipe", "eval"):
+    if kind == "scenario":
+        return _scenario_problems(document)
+    if kind in ("recipe", "eval"):
         return []
     if kind == "recipe-index":
         problems: list[str] = []

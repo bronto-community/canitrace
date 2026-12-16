@@ -72,7 +72,7 @@ language = "java"
 package = { ecosystem = "maven", name = "org.springframework.ai:spring-ai-starter-model-openai", version = "2.1.0" }
 runtime = { name = "java", image = "java" }
 lock_format = "gradle-lockfile"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
 
 [layers.L0]

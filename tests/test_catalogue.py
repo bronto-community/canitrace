@@ -31,6 +31,7 @@ from canitrace.catalogue import (
 )
 from canitrace.rubric import (
     checks_for,
+    known_checks,
     load_rubric,
     load_scenario,
     scenario_versions,
@@ -77,8 +78,7 @@ def test_every_subject_loads(subject_id: str) -> None:
     subject = load_subject(subject_id)
     assert subject.id == subject_id
     assert subject.directory == (CATALOGUE_DIR / subject_id).resolve()
-    rubric_checks = {c["id"] for c in load_rubric("1")["checks"]}
-    assert set(subject.not_applicable) <= rubric_checks
+    assert set(subject.not_applicable) <= known_checks()
 
 
 def test_a_family_has_one_title_and_kind() -> None:
@@ -95,7 +95,8 @@ def test_a_family_has_one_title_and_kind() -> None:
 def test_openai_python_entry() -> None:
     subject = load_subject("openai-python")
     assert subject.package == Package("pypi", "openai", subject.package.version)
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error", "tool.call")
+    assert list(subject.skipped) == ["agent.loop"]
     assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L1"].config == {"OPENAI_LOG": "debug"}
@@ -111,7 +112,8 @@ def test_azure_openai_python_entry() -> None:
     # The same SDK as openai-python, on Azure OpenAI's v1 API.
     assert subject.package == Package("pypi", "openai", subject.package.version)
     assert subject.api == "azure.ai.openai.chat_completions"
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error", "tool.call")
+    assert list(subject.skipped) == ["agent.loop"]
     # No L2: Microsoft publishes no instrumentation for chat completions on the OpenAI client.
     assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
@@ -129,7 +131,14 @@ def test_anthropic_python_entry() -> None:
     subject = load_subject("anthropic-python")
     assert subject.package == Package("pypi", "anthropic", subject.package.version)
     assert subject.api == "anthropic.messages"
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == (
+        "agent.loop",
+        "chat.basic",
+        "chat.cached",
+        "chat.error",
+        "tool.call",
+    )
+    assert subject.skipped == {}
     assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     # The SDK traces by default: L0 changes nothing, L1 turns on content and debug logging.
@@ -159,7 +168,14 @@ def test_spring_ai_java_entry() -> None:
     )
     assert subject.lock_format == "gradle-lockfile"
     assert (subject.family.id, subject.family.kind) == ("spring-ai", "framework")
-    assert subject.scenarios == load_subject("openai-python").scenarios
+    # The chat and tool scenarios of openai-python, and agent.loop through ChatClient's tool loop.
+    assert subject.scenarios == (
+        "agent.loop",
+        "chat.basic",
+        "chat.cached",
+        "chat.error",
+        "tool.call",
+    )
     assert sorted(subject.layers) == ["L0", "L1", "L3-auto", "OBI"]
     # Every layer runs L0's application with Spring Boot's pipeline and its set-up file.
     assert {layer.bootstrap for layer in subject.layers.values()} == {
@@ -198,7 +214,10 @@ def test_java_sdk_subjects_run_on_the_plain_java_pipeline() -> None:
             "io.opentelemetry:opentelemetry-exporter-otlp",
             "io.opentelemetry:opentelemetry-sdk-extension-autoconfigure",
         )
-        assert subject.scenarios == load_subject(subject_id.replace("-java", "-python")).scenarios
+        # The Python SDK's scenarios; openai-java also runs agent.loop through its tool runner.
+        python = load_subject(subject_id.replace("-java", "-python"))
+        assert set(python.scenarios) <= set(subject.scenarios)
+        assert {*subject.scenarios, *subject.skipped} == {*python.scenarios, *python.skipped}
         for layer in subject.layers.values():
             assert not any(k.startswith("MANAGEMENT_") for k in layer.config), layer.id
             expected = None if layer.id == "L3-auto" else telemetry.resolve()
@@ -302,7 +321,8 @@ def test_bedrock_python_entry() -> None:
     subject = load_subject("bedrock-python")
     assert subject.package == Package("pypi", "boto3", subject.package.version)
     assert subject.api == "aws.bedrock.converse"
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error", "tool.call")
+    assert list(subject.skipped) == ["agent.loop"]
     # boto3 has no telemetry options (no L1) and AWS no instrumentation package of its own (no L2).
     assert sorted(subject.layers) == ["L0", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == ()
@@ -323,7 +343,14 @@ def test_gemini_python_entry() -> None:
     subject = load_subject("gemini-python")
     assert subject.package == Package("pypi", "google-genai", subject.package.version)
     assert subject.api == "gcp.gemini.generate_content"
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == (
+        "agent.loop",
+        "chat.basic",
+        "chat.cached",
+        "chat.error",
+        "tool.call",
+    )
+    assert subject.skipped == {}
     # google-genai has no telemetry options (no L1) and Google no instrumentation package of its
     # own (no L2).
     assert sorted(subject.layers) == ["L0", "L3", "L3-auto", "OBI"]
@@ -372,7 +399,14 @@ def test_subjects_speak_openai_unless_they_say_otherwise() -> None:
 def test_langchain_python_entry() -> None:
     subject = load_subject("langchain-python")
     assert subject.package == Package("pypi", "langchain", subject.package.version)
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == (
+        "agent.loop",
+        "chat.basic",
+        "chat.cached",
+        "chat.error",
+        "tool.call",
+    )
+    assert subject.skipped == {}
     assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L0"].config == {}
@@ -438,7 +472,14 @@ def test_langgraph_python_entry() -> None:
 def test_pydantic_ai_python_entry() -> None:
     subject = load_subject("pydantic-ai-python")
     assert subject.package == Package("pypi", "pydantic-ai-slim", subject.package.version)
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == (
+        "agent.loop",
+        "chat.basic",
+        "chat.cached",
+        "chat.error",
+        "tool.call",
+    )
+    assert subject.skipped == {}
     assert sorted(subject.layers) == ["L0", "L1", "L2", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L0"].config == subject.layers["L1"].config == {}
@@ -621,6 +662,121 @@ def test_runtime_image_must_be_pinned(tmp_path: Path) -> None:
 
 def test_scenarios_must_exist(tmp_path: Path) -> None:
     _expect(tmp_path, "unknown scenarios", document=subject_document(scenarios=["chat.nope"]))
+
+
+TOOLS_RUN_BY_THE_APP = "The SDK does not run tools; the application does."
+
+
+def test_skipped_scenarios_load_with_their_reasons(tmp_path: Path) -> None:
+    # ADR-0033: a scenario the subject does not run is declared with a reason, never inferred.
+    skipped = [{"scenario": "agent.loop", "reason": TOOLS_RUN_BY_THE_APP}]
+    write_subject(tmp_path, subject_document(skipped=skipped))
+    subject = load_subject("example-sdk", tmp_path)
+    assert subject.skipped == {"agent.loop": TOOLS_RUN_BY_THE_APP}
+    assert "agent.loop" not in subject.scenarios
+
+
+def test_skipped_is_optional_and_empty_by_default(tmp_path: Path) -> None:
+    write_subject(tmp_path)
+    assert load_subject("example-sdk", tmp_path).skipped == {}
+
+
+def test_skipped_scenarios_must_exist(tmp_path: Path) -> None:
+    skipped = [{"scenario": "agent.nope", "reason": TOOLS_RUN_BY_THE_APP}]
+    _expect(tmp_path, "unknown skipped scenarios", document=subject_document(skipped=skipped))
+
+
+def test_a_scenario_is_not_both_run_and_skipped(tmp_path: Path) -> None:
+    skipped = [{"scenario": "chat.basic", "reason": "No."}]
+    _expect(tmp_path, "both run and skipped", document=subject_document(skipped=skipped))
+
+
+@pytest.mark.parametrize(
+    ("skipped", "problem"),
+    [
+        (
+            [
+                {"scenario": "tool.call", "reason": "One."},
+                {"scenario": "agent.loop", "reason": "Two."},
+            ],
+            "skipped scenarios must be sorted",
+        ),
+        (
+            [
+                {"scenario": "agent.loop", "reason": "One."},
+                {"scenario": "agent.loop", "reason": "Two."},
+            ],
+            "skipped scenarios must be unique",
+        ),
+        ([{"scenario": "agent.loop"}], "'reason' is a required property"),
+        ([{"scenario": "agent.loop", "reason": ""}], "should be non-empty"),
+        ([], "should be non-empty"),
+    ],
+)
+def test_skipped_entries_are_checked(tmp_path: Path, skipped: list[Doc], problem: str) -> None:
+    _expect(tmp_path, re.escape(problem), document=subject_document(skipped=skipped))
+
+
+AGENT_SCENARIOS = ["agent.loop", "chat.basic"]
+
+
+def test_agent_entrypoint_loads(tmp_path: Path) -> None:
+    # ADR-0033: a graph the application defines is a workflow, reported as invoke_workflow.
+    write_subject(
+        tmp_path, subject_document(scenarios=AGENT_SCENARIOS, agent_entrypoint="workflow")
+    )
+    assert load_subject("example-sdk", tmp_path).agent_entrypoint == "workflow"
+
+
+def test_agent_entrypoint_is_optional(tmp_path: Path) -> None:
+    write_subject(tmp_path)
+    assert load_subject("example-sdk", tmp_path).agent_entrypoint == "agent"
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"agent_entrypoint": "workflow"}, "the subject does not run agent.loop"),
+        ({"scenarios": AGENT_SCENARIOS, "agent_entrypoint": "graph"}, "is not one of"),
+    ],
+)
+def test_agent_entrypoint_is_checked(
+    tmp_path: Path, changes: dict[str, object], problem: str
+) -> None:
+    _expect(tmp_path, re.escape(problem), document=subject_document(**changes))
+
+
+RUNNER = "https://example.com/docs/tool-runner"
+
+
+@pytest.mark.parametrize(
+    ("beta", "problem"),
+    [
+        (
+            [{"scenario": "chat.cached", "api": "client.beta.run", "source": RUNNER}],
+            "['chat.cached'] are not run",
+        ),
+        (
+            [
+                {"scenario": "chat.basic", "api": "one", "source": RUNNER},
+                {"scenario": "chat.basic", "api": "two", "source": RUNNER},
+            ],
+            "beta scenarios must be unique",
+        ),
+        ([{"scenario": "chat.basic", "api": "client.beta.run"}], "'source' is a required property"),
+        ([], "should be non-empty"),
+    ],
+)
+def test_beta_entries_are_checked(tmp_path: Path, beta: list[Doc], problem: str) -> None:
+    # ADR-0033: a scenario whose driver uses a beta API is declared, so its results are marked
+    # pre-release.
+    _expect(tmp_path, re.escape(problem), document=subject_document(beta=beta))
+
+
+def test_a_beta_scenario_that_is_run_loads(tmp_path: Path) -> None:
+    beta = [{"scenario": "chat.basic", "api": "client.beta.run", "source": RUNNER}]
+    write_subject(tmp_path, subject_document(beta=beta))
+    assert load_subject("example-sdk", tmp_path).scenarios
 
 
 def test_scenarios_must_have_a_document_for_the_subjects_api(

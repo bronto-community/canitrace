@@ -1,6 +1,6 @@
 """Driver for gemini-python: runs one canitrace scenario against the mock (ADR-0013, ADR-0023).
 
-One non-streamed ``client.models.generate_content`` per scenario on a Gemini Developer API client
+One non-streamed ``client.models.generate_content`` per model call on a Gemini Developer API client
 from the Google GenAI SDK, with one attempt (``HttpRetryOptions(attempts=1)``; the SDK's default is
 also not to retry), so a 429 stays one request. The sandbox wiring comes from the environment, read
 by the SDK itself: GOOGLE_GEMINI_BASE_URL (the mock) and GEMINI_API_KEY (a dummy);
@@ -25,12 +25,19 @@ subjects/_shared/python).
 import sys
 
 from canitrace_driver import (
+    AGENT_PROMPT,
+    CITY_SCHEMA,
     PROMPT,
+    TOOL_PROMPT,
+    WEATHER_DESCRIPTION,
     SetupError,
     Telemetry,
+    get_time,
+    get_weather,
     main,
     pipeline,
     report,
+    run_tool,
     zero_code_bundle,
 )
 from google import genai
@@ -108,8 +115,97 @@ def chat_exhausted(name: str) -> int:
     return 1
 
 
+def finish(response: types.GenerateContentResponse) -> str | None:
+    candidate = (response.candidates or [None])[0]
+    reason = candidate.finish_reason if candidate is not None else None
+    return reason.value if reason is not None else None
+
+
+def tool_call(name: str) -> int:
+    """tool.call: one tool round trip, the application running the tool, as the SDK's function
+    calling guide shows it with a function declaration (which the SDK never runs itself): the
+    tools on every request, the model's content appended, then a ``function_response`` part per
+    call, with the call's id when the model sent one."""
+    weather = types.FunctionDeclaration(
+        name="get_weather",
+        description=WEATHER_DESCRIPTION,
+        parameters_json_schema=CITY_SCHEMA,
+    )
+    config = types.GenerateContentConfig(
+        max_output_tokens=MAX_TOKENS, tools=[types.Tool(function_declarations=[weather])]
+    )
+    contents: list[types.Content] = [
+        types.Content(role="user", parts=[types.Part.from_text(text=TOOL_PROMPT)])
+    ]
+    gemini = client()
+    try:
+        first = gemini.models.generate_content(model=name, contents=contents, config=config)
+        calls = first.function_calls or []
+        reply = (first.candidates or [types.Candidate()])[0].content
+        responses = [
+            types.Part.from_function_response(
+                name=call.name or "",
+                response={"result": run_tool(call.name or "", call.args or {})},
+                id=call.id,
+            )
+            for call in calls
+        ]
+        contents += [
+            reply or types.Content(role="model"),
+            types.Content(role="user", parts=responses),
+        ]
+        second = gemini.models.generate_content(model=name, contents=contents, config=config)
+    finally:
+        gemini.close()
+    reasons = [finish(first), finish(second)]
+    report(
+        outcome="completed",
+        ids=[first.response_id, second.response_id],
+        finish_reasons=reasons,
+        tool_results=len(responses),
+    )
+    return 0 if reasons == ["STOP", "STOP"] and len(responses) == 1 else 1
+
+
+def agent_loop(name: str) -> int:
+    """agent.loop: automatic function calling, the SDK's documented way to run Python functions
+    passed as tools (on unless ``AutomaticFunctionCallingConfig.disable``), in a chat, where the
+    SDK recommends it (google-genai 3.8.0 warns against it in ``models.generate_content``): the
+    SDK calls the model, runs the functions it asks for and calls it again until it answers.
+    The SDK has no agent, so no agent name is set anywhere."""
+    config = types.GenerateContentConfig(
+        max_output_tokens=MAX_TOKENS, tools=[get_weather, get_time]
+    )
+    gemini = client()
+    try:
+        chat = gemini.chats.create(model=name, config=config)
+        response = chat.send_message(AGENT_PROMPT)
+        history = chat.get_history()
+    finally:
+        gemini.close()
+    called = [
+        part.function_call.name
+        for content in history
+        for part in content.parts or []
+        if part.function_call is not None
+    ]
+    report(
+        outcome="completed",
+        id=response.response_id,
+        finish_reason=finish(response),
+        tools_called=called,
+    )
+    return 0 if called == ["get_weather", "get_time"] else 1
+
+
 LAYERS = {"L0": native, "L3": zero_code, "L3-auto": zero_code_bundle}
-SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_exhausted}
+SCENARIOS = {
+    "agent.loop": agent_loop,
+    "chat.basic": chat,
+    "chat.cached": chat,
+    "chat.error": chat_exhausted,
+    "tool.call": tool_call,
+}
 
 if __name__ == "__main__":
     sys.exit(main(LAYERS, SCENARIOS))

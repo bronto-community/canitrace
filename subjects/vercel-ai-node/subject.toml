@@ -79,7 +79,7 @@ language = "javascript"
 package = { ecosystem = "npm", name = "ai", version = "7.1.4" }
 runtime = { name = "node", image = "node" }
 lock_format = "npm-package-lock"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
 
 [layers.L0]

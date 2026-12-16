@@ -11,6 +11,12 @@ Anthropic's API reference, copied verbatim on 2026-12-08:
 - `message.json`: the "Response (200)" example of `POST /v1/messages`,
   <https://platform.claude.com/docs/en/api/messages/create>.
 - `error.json`: the error shape example, <https://platform.claude.com/docs/en/api/errors>.
+- `tool-use.json`: the "Example API response with a `tool_use` content block" of
+  <https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls>, copied
+  verbatim on 2026-12-15. It is an excerpt (no usage), so only its `tool_use` block is compared:
+  a tool turn's blocks must have exactly its keys and types (ADR-0033). The page lists the same
+  three fields besides `type` (`id`, `name`, `input`); `toolset_name` is only for computer and
+  browser use.
 
 The same pages document which fields may be null (`container`, `diagnostics`, `stop_details`,
 `stop_sequence`, `usage.server_tool_use`, among others). `tests/test_mock_fidelity_anthropic.py`

@@ -1,6 +1,6 @@
 """Driver for azure-openai-python: runs one canitrace scenario against the mock (ADR-0025).
 
-One non-streamed ``client.chat.completions.create`` per scenario on the OpenAI SDK's ``OpenAI``
+One non-streamed ``client.chat.completions.create`` per model call on the OpenAI SDK's ``OpenAI``
 client pointed at an Azure OpenAI resource's v1 endpoint, the way Microsoft's documentation and the
 SDK's README set it up for Azure: ``base_url`` is the resource endpoint plus ``/openai/v1/``,
 ``api_key`` the resource key, ``model`` the deployment name. Retries are off (``max_retries=0``), so
@@ -22,18 +22,23 @@ pipeline check, the exit codes and the flush at exit are shared with the other P
   is what is measured.
 """
 
+import json
 import os
 import sys
 from typing import Any
 
 import openai
 from canitrace_driver import (
+    CITY_SCHEMA,
     PROMPT,
+    TOOL_PROMPT,
+    WEATHER_DESCRIPTION,
     SetupError,
     Telemetry,
     main,
     pipeline,
     report,
+    run_tool,
     zero_code_bundle,
 )
 
@@ -88,8 +93,49 @@ def chat_rate_limited(deployment: str) -> int:
     return 1
 
 
+TOOLS: list[Any] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": WEATHER_DESCRIPTION,
+            "parameters": CITY_SCHEMA,
+        },
+    }
+]
+
+
+def tool_call(deployment: str) -> int:
+    """tool.call: one tool round trip, the application running the tool, as the SDK's function
+    calling guide shows it with chat completions: the tools on every request, the assistant
+    message with its tool calls appended, then one ``tool`` message per call."""
+    with client() as sdk:
+        messages: list[Any] = [{"role": "user", "content": TOOL_PROMPT}]
+        first = sdk.chat.completions.create(model=deployment, messages=messages, tools=TOOLS)
+        message = first.choices[0].message
+        calls = [c for c in message.tool_calls or [] if c.type == "function"]
+        messages.append(message)
+        for call in calls:
+            result = run_tool(call.function.name, json.loads(call.function.arguments))
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
+        second = sdk.chat.completions.create(model=deployment, messages=messages, tools=TOOLS)
+    finish_reasons = [first.choices[0].finish_reason, second.choices[0].finish_reason]
+    report(
+        outcome="completed",
+        ids=[first.id, second.id],
+        finish_reasons=finish_reasons,
+        tool_results=len(calls),
+    )
+    return 0 if finish_reasons == ["tool_calls", "stop"] and len(calls) == 1 else 1
+
+
 LAYERS = {"L0": pipeline, "L1": pipeline, "L3": zero_code, "L3-auto": zero_code_bundle}
-SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
+SCENARIOS = {
+    "chat.basic": chat,
+    "chat.cached": chat,
+    "chat.error": chat_rate_limited,
+    "tool.call": tool_call,
+}
 
 if __name__ == "__main__":
     sys.exit(main(LAYERS, SCENARIOS))

@@ -73,7 +73,13 @@ package = { ecosystem = "pypi", name = "boto3", version = "1.44.20" }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "aws.bedrock.converse"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["chat.basic", "chat.cached", "chat.error", "tool.call"]
+
+[[skipped]]
+scenario = "agent.loop"
+reason = """\
+The SDK does not run tools; the application does. boto3 sends Converse requests and \
+has no tool runner: the Converse API tool use guide runs the tools in application code."""
 
 [[not_applicable]]
 check = "call.response_id"

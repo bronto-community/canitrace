@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from typing import Any, cast
 from urllib.parse import unquote
 
+from canitrace.mock import script
 from canitrace.mock.openai_chat import MAX_BODY_BYTES, Reply, Request
 
 Doc = dict[str, Any]
@@ -61,6 +62,38 @@ def _error(kind: str, message: str) -> tuple[tuple[str, str], bytes]:
     return ("x-amzn-ErrorType", f"{kind}:{ERROR_NAMESPACE}"), _dumps({"message": message})
 
 
+def _content(truth: Doc) -> list[Doc]:
+    """The reply message's content blocks: one text block, or for a tool turn one ``toolUse``
+    block per tool call and no text (ADR-0033). ``toolUseId`` follows the service model's
+    pattern, ``[a-zA-Z0-9_.:-]+`` of 1 to 64 characters, which the scenario's ids keep."""
+    tool_calls = script.dicts(truth.get("tool_calls"))
+    if not tool_calls:
+        return [{"text": CONTENT}]
+    return [
+        {"toolUse": {"toolUseId": c["id"], "name": c["name"], "input": c["arguments"]}}
+        for c in tool_calls
+    ]
+
+
+def declared_tools(body: Doc) -> list[str]:
+    """The names of the tools a request declares in ``toolConfig.tools[].toolSpec``."""
+    configs = script.dicts([body.get("toolConfig")])
+    tools = [t for config in configs for t in script.dicts(config.get("tools"))]
+    specs = script.dicts([t.get("toolSpec") for t in tools])
+    names = [script.text(spec.get("name")) for spec in specs]
+    return [name for name in names if name is not None]
+
+
+def tool_results(body: Doc) -> list[script.Result]:
+    """The ``toolResult`` blocks of a request's messages, by ``toolUseId``."""
+    blocks = [
+        block.get("toolResult")
+        for m in script.dicts(body.get("messages"))
+        for block in script.dicts(m.get("content"))
+    ]
+    return [script.Result(script.text(result.get("toolUseId"))) for result in script.dicts(blocks)]
+
+
 def _success(truth: Doc) -> bytes:
     """A ConverseResponse. Bedrock reports ``inputTokens`` without the tokens read from or
     written to the cache ("inputTokens represents only the non-cached input tokens", prompt
@@ -88,7 +121,7 @@ def _success(truth: Doc) -> bytes:
     usage["totalTokens"] = truth["input_tokens"] + truth["output_tokens"]
     return _dumps(
         {
-            "output": {"message": {"role": "assistant", "content": [{"text": CONTENT}]}},
+            "output": {"message": {"role": "assistant", "content": _content(truth)}},
             "stopReason": truth["finish_reasons"][0],
             "usage": usage,
             "metrics": {"latencyMs": LATENCY_MS},
@@ -120,7 +153,12 @@ def _header_facts(headers: Sequence[tuple[str, str]]) -> Doc:
             user_agent = _clip(_user_agent(value))
         elif lower in KEPT_AMZ and lower not in amz:
             amz[lower] = _clip(value)
-    return {"header_names": names, "user_agent": user_agent, "amz_sdk": amz}
+    return {
+        "header_names": names,
+        "propagation_headers": script.propagation_counts(headers),
+        "user_agent": user_agent,
+        "amz_sdk": amz,
+    }
 
 
 def _parse(body: bytes) -> Doc | None:
@@ -150,7 +188,8 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
             f"Request body larger than {MAX_BODY_BYTES} bytes (canitrace mock: body_too_large)"
         )
         return 400, "body_too_large", "ValidationException", message
-    messages = (parsed or {}).get("messages")
+    body = parsed or {}
+    messages = body.get("messages")
     checks: list[tuple[bool, str, str]] = [
         ((request.call or request.seq) > truth["calls"], "too_many_requests", "More requests."),
         (parsed is None, "invalid_json", "The body is not a JSON object."),
@@ -158,21 +197,28 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
         (not isinstance(messages, list) or not messages, "missing_messages", "No messages."),
         (operation != "converse", "stream_unsupported", "No streaming."),
     ]
+    call = request.call or request.seq
+    tools = script.tool_violation(truth, call, declared_tools(body), tool_results(body), False)
+    if tools is not None:
+        checks.append((True, *tools))
     for broken, violation, text in checks:
         if broken:
             return 400, violation, "ValidationException", f"{text} (canitrace mock: {violation})"
     return None
 
 
-def _request_facts(request: Request, parsed: Doc | None) -> Doc:
+def _request_facts(truth: Doc, request: Request, parsed: Doc | None) -> Doc:
     route = _route(request.path) if request.method == METHOD else None
-    messages = (parsed or {}).get("messages")
+    body = parsed or {}
+    messages = body.get("messages")
+    call = request.call or request.seq
     return {
         "sha256": None if request.body is None else hashlib.sha256(request.body).hexdigest(),
         "model": None if route is None else _clip(route[0]),
         "message_count": len(cast(list[object], messages)) if isinstance(messages, list) else None,
         "stream": None if route is None else route[1] == "converse-stream",
         **_header_facts(request.headers),
+        **script.tool_facts(truth, call, declared_tools(body), tool_results(body), False),
     }
 
 
@@ -195,7 +241,8 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
         header, body = _error("ThrottlingException", THROTTLED)
         error_header = (header,)
     else:
-        status, violation, body = 200, None, _success(truth)
+        reply_truth = script.reply_truth(truth, request.call or request.seq)
+        status, violation, body = 200, None, _success(reply_truth)
     headers = (
         ("content-type", "application/json"),
         *error_header,
@@ -205,7 +252,7 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
         "seq": request.seq,
         "method": _clip(request.method),
         "path": _clip(request.path),
-        "request": _request_facts(request, parsed),
+        "request": _request_facts(truth, request, parsed),
         "response": {"status": status, "sha256": hashlib.sha256(body).hexdigest()},
         "expected": violation is None,
         "violation": violation,

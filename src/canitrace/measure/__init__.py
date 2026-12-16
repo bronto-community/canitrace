@@ -35,7 +35,7 @@ from typing import Any, cast
 
 from canitrace.catalogue import DOCKERFILE, RUNTIMES, Layer, Subject
 from canitrace.documents import canonical_json, digest
-from canitrace.rubric import checks_for, load_scenario, scenario_versions
+from canitrace.rubric import checks_for, known_checks, load_scenario, scenario_versions
 from canitrace.runner import evidence
 from canitrace.runner.execute import (
     BUILD_SECONDS,
@@ -307,12 +307,16 @@ def measure(
 ) -> Measurement:
     """Build, run ``repeats`` times, check, score and write the result. Raises MeasureError."""
     layer = subject.layer(layer_id)
+    if scenario_id in subject.skipped:
+        reason = subject.skipped[scenario_id]
+        raise MeasureError(f"{subject.id} skips scenario {scenario_id}: {reason}")
     if scenario_id not in subject.scenarios:
         raise MeasureError(f"{subject.id} does not drive scenario {scenario_id}")
     if repeats < 1:
         raise MeasureError("repeats must be at least 1")
     checks = [c["id"] for c in checks_for(rubric, scenario_id)]
-    unknown = sorted(set(subject.not_applicable) - {c["id"] for c in rubric["checks"]})
+    # A declaration may name a check of another rubric version; each rubric applies its own.
+    unknown = sorted(set(subject.not_applicable) - known_checks())
     if unknown:
         raise MeasureError(f"{subject.id} declares unknown checks not applicable: {unknown}")
     scenario = load_scenario(scenario_id, scenario_versions()[scenario_id], subject.api)
@@ -341,7 +345,7 @@ def measure(
     }
     result = score(
         [
-            Repeat.from_otlp(o.manifest, o.index, traces, metrics)
+            Repeat.from_otlp(o.manifest, o.index, traces, metrics, read_artifact(o, JOURNAL_FILE))
             for o, traces, metrics in zip(
                 outcomes, exports["traces"], exports["metrics"], strict=True
             )
@@ -350,6 +354,7 @@ def measure(
         scorer_version=scorer_version,
         scorer_commit=scorer_commit,
         not_applicable=subject.not_applicable_for(checks),
+        agent_entrypoint=subject.agent_entrypoint,
     )
     summary = _summary(outcomes, result, journals[0], exports)
     _write(directory / RESULT_FILE, result)

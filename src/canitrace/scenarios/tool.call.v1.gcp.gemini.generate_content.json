@@ -1,0 +1,36 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "tool.call",
+  "version": 1,
+  "api": "gcp.gemini.generate_content",
+  "description": "One tool round trip, not streamed: the model asks for the tool get_weather once, the application runs it, and the model answers with its result.",
+  "truth": {
+    "calls": 2,
+    "operation": "generate_content",
+    "provider": "gcp.gemini",
+    "request_model": "gemini-3.5-flash-lite",
+    "response_model": "gemini-3.5-flash-lite",
+    "input_tokens": 155,
+    "output_tokens": 26,
+    "tools": ["get_weather"],
+    "turns": [
+      {
+        "response_id": "canitrace-tool-1",
+        "finish_reasons": ["STOP"],
+        "equivalents": { "finish_reasons": [["stop"], ["tool_call"]] },
+        "input_tokens": 61,
+        "output_tokens": 17,
+        "tool_calls": [
+          { "id": "call_canitrace_1", "name": "get_weather", "arguments": { "city": "Paris" } }
+        ]
+      },
+      {
+        "response_id": "canitrace-tool-2",
+        "finish_reasons": ["STOP"],
+        "equivalents": { "finish_reasons": [["stop"]] },
+        "input_tokens": 94,
+        "output_tokens": 9
+      }
+    ]
+  }
+}
