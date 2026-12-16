@@ -229,6 +229,35 @@ def test_declared_not_applicable_reaches_the_scorer(tmp_path: Path) -> None:
     go(tmp_path / "basic", conformant(), subject=subject)
 
 
+def test_a_check_of_another_rubric_may_be_declared(tmp_path: Path) -> None:
+    # A subject declares rubric v2's checks before rubric v2 scores it; rubric 1 ignores them.
+    subject = replace(SUBJECT, not_applicable={"agent.name": "the SDK has no agent"})
+    found = outcomes(go(tmp_path, conformant(), subject=subject).result)
+    assert "agent.name" not in found
+
+
+def test_rubric_2_reads_the_journal(tmp_path: Path) -> None:
+    """dup.propagation counts traceparent headers in the mock journal (ADR-0031)."""
+    counts = b',"request":{"propagation_headers":{"baggage":0,"traceparent":2,"tracestate":0}}'
+    runner = conformant()
+    runner.journal = JOURNAL_LINE.replace(b',"seq"', counts + b',"seq"')
+    result = measure(
+        SUBJECT,
+        "L3",
+        "chat.basic",
+        out=tmp_path / "out",
+        rubric=load_rubric("2"),
+        scorer_version="0.0.0",
+        scorer_commit=COMMIT,
+        run=runner,
+        build=built,
+        repeats=1,
+    ).result
+    assert result["inputs"]["rubric"] == "2"
+    assert outcomes(result)["dup.propagation"] == ("fail", None)
+    assert outcomes(result)["dup.http_span"] == ("pass", None)
+
+
 # --- refusals -----------------------------------------------------------------------------
 
 
@@ -308,6 +337,9 @@ def test_unknown_layer_scenario_and_checks_are_refused(tmp_path: Path) -> None:
         go(tmp_path, conformant(), layer="L2")
     with pytest.raises(MeasureError, match="does not drive scenario"):
         go(tmp_path, conformant(), subject=replace(SUBJECT, scenarios=("chat.error",)))
+    skipping = replace(SUBJECT, skipped={"chat.basic": "the SDK does not run tools"})
+    with pytest.raises(MeasureError, match=r"skips scenario chat\.basic: the SDK does not run"):
+        go(tmp_path, conformant(), subject=skipping)
     with pytest.raises(MeasureError, match="unknown checks"):
         go(tmp_path, conformant(), subject=replace(SUBJECT, not_applicable={"no.such": "x"}))
     with pytest.raises(MeasureError, match="at least 1"):

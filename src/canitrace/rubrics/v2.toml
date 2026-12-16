@@ -1,0 +1,544 @@
+# canitrace rubric, version 2 (ADR-0033, with ADR-0031 and issue #29).
+#
+# Targets semantic-conventions-genai v0.1.0 (2026-11-21), the home of the GenAI conventions since
+# they left the main semantic-conventions repository after 1.41.0, and also reads 1.41.0, which most
+# measured instrumentations still implement. Span names, span kinds and the span attributes scored
+# here are the same in both. Where the metrics differ, a probe lists one reading per version, and
+# the exact name, instrument, unit and required attributes of either reading pass conformance; the
+# observed note names the version that matched. Every GenAI convention in both has development
+# stability. Aliases are other names for the same information; they count for capability only.
+#
+# Rubric v1's checks run per model call (turn) and, for agent.loop, the tool and agent checks of
+# ADR-0033 run per tool call and on the root agent span. span.single becomes dup.call_span with the
+# other duplicate checks of ADR-0031. resource.service_name and scope.name are issue #29's.
+#
+# Sources, fetched 2026-12-15, are listed in ADR-0033. dup.propagation reads W3C Trace Context
+# (Recommendation, 2021-11-23, https://www.w3.org/TR/trace-context/): section 3.2 defines
+# traceparent as one header field with one value, while section 3.3.1.1 says only of tracestate
+# that it "MAY be sent or received as multiple header fields". The duplicate and identity checks
+# have no semantic-convention backing.
+
+schema = "canitrace.rubric/1"
+version = "2"
+semconv = "genai-0.1.0"
+semconv_also = ["1.41.0"]
+
+[call_span]
+# A span is the span of a model call when it carries one of these attributes and, if it carries
+# gen_ai.operation.name, that matches the scenario's operation (so agent and tool spans don't count).
+markers = [
+  "gen_ai.request.model",
+  "gen_ai.response.model",
+  "llm.request.model_name",
+  "llm.response.model_name",
+  "llm.model_name",
+]
+
+[tool_span]
+# A span is the span of a tool execution when it carries one of these (ADR-0033).
+markers = [
+  { attribute = "gen_ai.operation.name", value = "execute_tool", source = "semconv 1.41.0; semantic-conventions-genai 0.1.0" },
+  { attribute = "gen_ai.tool.name", source = "semconv 1.41.0; semantic-conventions-genai 0.1.0" },
+]
+
+[agent_span]
+# A span is the span of an agent or workflow invocation when it carries one of these (ADR-0033).
+markers = [
+  { attribute = "gen_ai.operation.name", value = "invoke_agent", source = "semconv 1.41.0; semantic-conventions-genai 0.1.0" },
+  { attribute = "gen_ai.operation.name", value = "invoke_workflow", source = "semconv 1.41.0; semantic-conventions-genai 0.1.0" },
+]
+
+[[checks]]
+id = "agent.count"
+title = "Exactly one root agent span"
+spec_backing = "none"
+scenarios = ["agent.loop"]
+span = "agent"
+[checks.probe]
+type = "span_count"
+expect = { value = 1 }
+
+[[checks]]
+id = "agent.input_tokens"
+title = "Agent input tokens, over all calls"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "agent"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.input_tokens"
+value_type = "int"
+expect = { truth = "input_tokens" }
+aliases = []
+
+[[checks]]
+id = "agent.name"
+title = "Agent name"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "agent"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.agent.name"
+value_type = "string"
+expect = { truth = "agent_name" }
+aliases = [
+  { name = "gen_ai.workflow.name", source = "semconv 1.41.0, invoke_workflow span" },
+]
+
+[[checks]]
+id = "agent.operation"
+title = "Agent operation name"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "agent"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.operation.name"
+value_type = "string"
+expect = { truth = "agent_operation" }
+aliases = []
+
+[[checks]]
+id = "agent.output_tokens"
+title = "Agent output tokens, over all calls"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "agent"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.output_tokens"
+value_type = "int"
+expect = { truth = "output_tokens" }
+aliases = []
+
+[[checks]]
+id = "agent.span_kind"
+title = "Agent span is an internal span"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "agent"
+[checks.probe]
+type = "span_kind"
+expect = "INTERNAL"
+
+[[checks]]
+id = "agent.span_name"
+title = "Agent span name"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "agent"
+[checks.probe]
+type = "span_name"
+expect = "{agent_operation} {agent_name}"
+
+[[checks]]
+id = "agent.tree"
+title = "Calls and tools run under one agent span"
+spec_backing = "none"
+scenarios = ["agent.loop"]
+[checks.probe]
+type = "span_tree"
+
+[[checks]]
+id = "call.finish_reasons"
+title = "Finish reasons"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.response.finish_reasons"
+value_type = "string[]"
+expect = { truth = "finish_reasons" }
+aliases = []
+
+[[checks]]
+id = "call.operation"
+title = "Operation name"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.operation.name"
+value_type = "string"
+expect = { truth = "operation" }
+aliases = [{ name = "llm.request.type", source = "OpenLLMetry" }]
+
+[[checks]]
+id = "call.provider"
+title = "Provider name"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.provider.name"
+value_type = "string"
+expect = { truth = "provider" }
+aliases = [
+  { name = "gen_ai.system", source = "semconv before 1.37.0; OpenLLMetry" },
+  { name = "llm.provider", source = "OpenInference" },
+  { name = "llm.system", source = "OpenInference" },
+]
+
+[[checks]]
+id = "call.request_model"
+title = "Requested model"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.request.model"
+value_type = "string"
+expect = { truth = "request_model" }
+aliases = [{ name = "llm.request.model_name", source = "OpenInference" }]
+
+[[checks]]
+id = "call.response_id"
+title = "Response id"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.response.id"
+value_type = "string"
+expect = { truth = "response_id" }
+aliases = []
+
+[[checks]]
+id = "call.response_model"
+title = "Model that answered"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.response.model"
+value_type = "string"
+expect = { truth = "response_model" }
+aliases = [
+  { name = "llm.model_name", source = "OpenInference" },
+  { name = "llm.response.model_name", source = "OpenInference" },
+]
+
+[[checks]]
+id = "dup.call_span"
+title = "Exactly one call span per model call"
+spec_backing = "none"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "span_count"
+expect = { truth = "calls" }
+
+[[checks]]
+id = "dup.export"
+title = "Each span exported once"
+spec_backing = "none"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "duplicates"
+of = "export"
+
+[[checks]]
+id = "dup.http_span"
+title = "At most one HTTP client span per request"
+spec_backing = "none"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "duplicates"
+of = "http_span"
+
+[[checks]]
+id = "dup.metric"
+title = "Metrics recorded once per operation"
+spec_backing = "none"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "duplicates"
+of = "metric"
+[checks.probe.counters]
+"gen_ai.client.inference.usage.input_tokens" = "input_tokens"
+"gen_ai.client.inference.usage.output_tokens" = "output_tokens"
+
+[[checks]]
+id = "dup.propagation"
+title = "At most one traceparent header per request"
+spec_backing = "none"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "duplicates"
+of = "propagation"
+
+[[checks]]
+id = "error.type"
+title = "Error type on a failed call"
+spec_backing = "development"
+scenarios = ["chat.error"]
+[checks.probe]
+type = "span_attribute"
+attribute = "error.type"
+value_type = "string"
+expect = { present = true }
+aliases = []
+
+[[checks]]
+id = "metric.operation_duration"
+title = "Call duration metric"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "metric_readings"
+
+[[checks.probe.readings]]
+semconv = "genai-0.1.0"
+
+[[checks.probe.readings.measures]]
+metric = "gen_ai.client.inference.duration"
+instrument = "histogram"
+unit = "s"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name"]
+expect = { count = "calls" }
+
+[[checks.probe.readings]]
+semconv = "1.41.0"
+
+[[checks.probe.readings.measures]]
+metric = "gen_ai.client.operation.duration"
+instrument = "histogram"
+unit = "s"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name"]
+filter = { attribute = "gen_ai.operation.name", truth = "operation" }
+expect = { count = "calls" }
+
+[[checks]]
+id = "metric.token_usage"
+title = "Token usage metric"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "tool.call"]
+[checks.probe]
+type = "metric_readings"
+
+[[checks.probe.readings]]
+semconv = "genai-0.1.0"
+
+[[checks.probe.readings.measures]]
+metric = "gen_ai.client.inference.usage.input_tokens"
+instrument = "sum"
+unit = "{token}"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.token.modality"]
+expect = { sum = "input_tokens" }
+
+[[checks.probe.readings.measures]]
+metric = "gen_ai.client.inference.usage.output_tokens"
+instrument = "sum"
+unit = "{token}"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.token.modality"]
+expect = { sum = "output_tokens" }
+
+[[checks.probe.readings]]
+semconv = "1.41.0"
+
+[[checks.probe.readings.measures]]
+metric = "gen_ai.client.token.usage"
+instrument = "histogram"
+unit = "{token}"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name", "gen_ai.token.type"]
+expect = { sum_by = { attribute = "gen_ai.token.type", values = { input = "input_tokens", output = "output_tokens" } } }
+
+[[checks]]
+id = "metric.tool_duration"
+title = "Tool duration metric"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "metric_readings"
+
+[[checks.probe.readings]]
+semconv = "genai-0.1.0"
+
+[[checks.probe.readings.measures]]
+metric = "gen_ai.execute_tool.duration"
+instrument = "histogram"
+unit = "s"
+required_attributes = ["gen_ai.tool.name"]
+expect = { count = "tool_calls" }
+
+[[checks.probe.readings]]
+semconv = "1.41.0"
+
+[[checks.probe.readings.measures]]
+metric = "gen_ai.client.operation.duration"
+instrument = "histogram"
+unit = "s"
+required_attributes = ["gen_ai.operation.name", "gen_ai.provider.name"]
+filter = { attribute = "gen_ai.operation.name", value = "execute_tool" }
+expect = { count = "tool_calls" }
+
+[[checks]]
+id = "resource.service_name"
+title = "Service name is the configured one"
+spec_backing = "none"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "service_name"
+
+[[checks]]
+id = "scope.name"
+title = "Call span has a named instrumentation scope"
+spec_backing = "none"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "scope_name"
+
+[[checks]]
+id = "span.kind"
+title = "Call span is a client span"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "span_kind"
+expect = "CLIENT"
+
+[[checks]]
+id = "span.name"
+title = "Call span name"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+[checks.probe]
+type = "span_name"
+expect = "{operation} {request_model}"
+
+[[checks]]
+id = "span.status_error"
+title = "Failed call has error status"
+spec_backing = "stable"
+scenarios = ["chat.error"]
+[checks.probe]
+type = "span_status"
+expect = "ERROR"
+
+[[checks]]
+id = "tool.call_id"
+title = "Tool call id from the model"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.tool.call.id"
+value_type = "string"
+expect = { truth = "tool_call_id" }
+aliases = []
+
+[[checks]]
+id = "tool.count"
+title = "One tool span per tool call"
+spec_backing = "none"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "span_count"
+expect = { truth = "tool_calls" }
+
+[[checks]]
+id = "tool.name"
+title = "Tool name"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.tool.name"
+value_type = "string"
+expect = { truth = "tool_name" }
+aliases = []
+
+[[checks]]
+id = "tool.operation"
+title = "Tool operation name"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.operation.name"
+value_type = "string"
+expect = { value = "execute_tool" }
+aliases = []
+
+[[checks]]
+id = "tool.span_kind"
+title = "Tool span is an internal span"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "span_kind"
+expect = "INTERNAL"
+
+[[checks]]
+id = "tool.span_name"
+title = "Tool span name"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "span_name"
+expect = "execute_tool {tool_name}"
+
+[[checks]]
+id = "tool.type"
+title = "Tool type"
+spec_backing = "development"
+scenarios = ["agent.loop"]
+span = "tool"
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.tool.type"
+value_type = "string"
+expect = { value = "function" }
+aliases = []
+
+[[checks]]
+id = "usage.cache_read_input_tokens"
+title = "Input tokens read from cache"
+spec_backing = "development"
+scenarios = ["chat.cached"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.cache_read.input_tokens"
+value_type = "int"
+expect = { truth = "cache_read_input_tokens" }
+aliases = [
+  { name = "gen_ai.usage.cache_read_input_tokens", source = "OpenLLMetry" },
+  { name = "llm.token_count.prompt_details.cache_read", source = "OpenInference" },
+]
+
+[[checks]]
+id = "usage.input_tokens"
+title = "Input tokens, cached tokens included"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.input_tokens"
+value_type = "int"
+expect = { truth = "input_tokens" }
+aliases = [
+  { name = "gen_ai.usage.prompt_tokens", source = "semconv before 1.28.0; OpenLLMetry" },
+  { name = "llm.token_count.prompt", source = "OpenInference" },
+]
+
+[[checks]]
+id = "usage.output_tokens"
+title = "Output tokens"
+spec_backing = "development"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "tool.call"]
+[checks.probe]
+type = "span_attribute"
+attribute = "gen_ai.usage.output_tokens"
+value_type = "int"
+expect = { truth = "output_tokens" }
+aliases = [
+  { name = "gen_ai.usage.completion_tokens", source = "semconv before 1.28.0; OpenLLMetry" },
+  { name = "llm.token_count.completion", source = "OpenInference" },
+]

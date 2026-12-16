@@ -6,7 +6,16 @@ from typing import Any
 import pytest
 
 from canitrace.documents import DocumentError, validate
-from canitrace.rubric import checks_for, load_rubric, load_scenario, scenario_versions, truth_keys
+from canitrace.rubric import (
+    available_truth,
+    checks_for,
+    known_checks,
+    load_rubric,
+    load_scenario,
+    rubric_versions,
+    scenario_versions,
+    truth_keys,
+)
 
 Doc = dict[str, Any]
 
@@ -42,6 +51,36 @@ def test_every_check_applies_to_some_scenario_and_every_scenario_has_checks() ->
     rubric = load_rubric("1")
     for scenario_id in scenario_versions():
         assert bool(checks_for(rubric, scenario_id)) is (scenario_id not in RUBRIC_2_SCENARIOS)
+
+
+def test_rubric_versions_and_known_checks() -> None:
+    assert rubric_versions() == ["1", "2"]
+    every = {c["id"] for v in ("1", "2") for c in load_rubric(v)["checks"]}
+    assert known_checks() == every
+    assert {"span.single", "agent.tree", "dup.propagation"} <= known_checks()
+
+
+def test_rubric_2_truth_keys() -> None:
+    by_id = {c["id"]: c for c in load_rubric("2")["checks"]}
+    assert truth_keys(by_id["metric.operation_duration"]) == {"calls", "operation"}
+    assert truth_keys(by_id["metric.token_usage"]) == {"input_tokens", "output_tokens"}
+    assert truth_keys(by_id["metric.tool_duration"]) == {"tool_calls"}
+    assert truth_keys(by_id["tool.call_id"]) == {"tool_call_id"}
+    assert truth_keys(by_id["tool.operation"]) == set()
+    assert truth_keys(by_id["agent.span_name"]) == {"agent_operation", "agent_name"}
+    assert truth_keys(by_id["dup.metric"]) == {"calls"}
+    assert truth_keys(by_id["dup.propagation"]) == set()
+    assert truth_keys(by_id["agent.tree"]) == set()
+
+
+def test_available_truth_includes_turn_and_derived_keys() -> None:
+    agent = available_truth(load_scenario("agent.loop", 1)["truth"])
+    assert {"response_id", "finish_reasons", "tool_calls", "tool_name", "tool_call_id"} <= agent
+    assert "agent_operation" in agent
+    bedrock = available_truth(load_scenario("agent.loop", 1, "aws.bedrock.converse")["truth"])
+    assert "response_id" not in bedrock
+    chat = available_truth(load_scenario("chat.basic", 1)["truth"])
+    assert not {"tool_calls", "tool_name", "agent_operation"} & chat
 
 
 def test_cached_input_tokens_include_cache_reads() -> None:

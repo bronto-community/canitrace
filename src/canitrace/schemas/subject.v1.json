@@ -78,6 +78,10 @@
         }
       }
     },
+    "agent_entrypoint": {
+      "description": "What the agent.loop driver invokes, reviewed with its sources like not_applicable: agent (the default) for an agent the model drives through tool calls, workflow for a graph the application defines, which the conventions report as invoke_workflow. Needs agent.loop in scenarios (checked in code, ADR-0033).",
+      "enum": ["agent", "workflow"]
+    },
     "layers": {
       "type": "object",
       "minProperties": 1,

@@ -153,7 +153,12 @@ def _header_facts(headers: Sequence[tuple[str, str]]) -> Doc:
             user_agent = _clip(_user_agent(value))
         elif lower in KEPT_AMZ and lower not in amz:
             amz[lower] = _clip(value)
-    return {"header_names": names, "user_agent": user_agent, "amz_sdk": amz}
+    return {
+        "header_names": names,
+        "propagation_headers": script.propagation_counts(headers),
+        "user_agent": user_agent,
+        "amz_sdk": amz,
+    }
 
 
 def _parse(body: bytes) -> Doc | None:

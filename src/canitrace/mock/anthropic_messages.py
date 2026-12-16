@@ -162,6 +162,7 @@ def _header_facts(headers: Sequence[tuple[str, str]]) -> Doc:
             anthropic[lower] = _clip(value)
     return {
         "header_names": names,
+        "propagation_headers": script.propagation_counts(headers),
         "user_agent": user_agent,
         "x_stainless": stainless,
         "anthropic": anthropic,
