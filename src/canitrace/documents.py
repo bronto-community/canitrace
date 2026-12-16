@@ -154,6 +154,11 @@ def _subject_problems(document: dict[str, Any]) -> list[str]:
     both = sorted(set(skipped) & set(document["scenarios"]))
     if both:
         problems.append(f"/skipped: {both} are both run and skipped")
+    beta = [b["scenario"] for b in document.get("beta", [])]
+    problems += _sorted_unique(beta, "beta scenarios")
+    not_run = sorted(set(beta) - set(document["scenarios"]))
+    if not_run:
+        problems.append(f"/beta: {not_run} are not run")
     for layer_id, layer in sorted(document["layers"].items()):
         if layer_id in ("L0", "L1") and layer["packages"]:
             problems.append(f"/layers/{layer_id}/packages: native layers take no packages")

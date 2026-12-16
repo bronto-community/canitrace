@@ -46,6 +46,24 @@ import java.util.logging.Logger;
 public final class CanitraceSdkDriver {
 
     public static final String PROMPT = "Say hello.";
+    /** tool.call: the question that makes the model ask for get_weather once (ADR-0033). */
+    public static final String TOOL_PROMPT = "What is the weather in Paris?";
+    /** agent.loop: the question for weather_agent, which asks for get_weather, then get_time. */
+    public static final String AGENT_PROMPT = "What is the weather and the local time in Paris?";
+    public static final String AGENT_NAME = "weather_agent";
+    public static final String WEATHER_DESCRIPTION = "Get the current weather in a city.";
+    public static final String TIME_DESCRIPTION = "Get the current local time in a city.";
+    public static final String CITY_DESCRIPTION = "The city, for example Paris.";
+
+    /** The scenarios' tool get_weather: a fixed, local function with no I/O (ADR-0033). */
+    public static String getWeather(String city) {
+        return "Sunny, 21 degrees Celsius in " + city + ".";
+    }
+
+    /** The scenarios' tool get_time: a fixed, local function with no I/O (ADR-0033). */
+    public static String getTime(String city) {
+        return "It is 14:00 in " + city + ".";
+    }
     static final String BOOTSTRAP_ENV = "CANITRACE_BOOTSTRAP";
     static final String BOOTSTRAP_PACKAGE = "telemetry";
     static final long FLUSH_SECONDS = 10;

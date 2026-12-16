@@ -1,7 +1,7 @@
 // Driver for spring-ai-java: runs one canitrace scenario against the mock (ADR-0011, ADR-0013,
 // ADR-0032).
 //
-// A Spring Boot command-line application that makes one non-streamed chat call per scenario
+// A Spring Boot command-line application that makes one non-streamed chat call per model call
 // through Spring AI's ChatClient over its OpenAI chat model, the same calls as openai-python's
 // driver. Spring AI's OpenAI support reads OPENAI_BASE_URL and OPENAI_API_KEY (the mock) itself;
 // the application sets what openai-python's driver sets in code: no retries, so a 429 stays one
@@ -24,13 +24,16 @@
 
 package canitrace.driver;
 
+import static canitrace.driver.CanitraceDriver.AGENT_PROMPT;
 import static canitrace.driver.CanitraceDriver.PROMPT;
+import static canitrace.driver.CanitraceDriver.TOOL_PROMPT;
 
 import canitrace.driver.CanitraceDriver.Layer;
 import canitrace.driver.CanitraceDriver.Scenario;
 import canitrace.driver.CanitraceDriver.SetupError;
 import com.openai.errors.RateLimitException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +42,8 @@ import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -126,11 +131,94 @@ public class Driver {
         return 1;
     }
 
+    /** get_weather as a Spring AI tool method; records the tools the model had run. */
+    public static class WeatherTools {
+        final List<String> called = Collections.synchronizedList(new ArrayList<>());
+
+        @Tool(name = "get_weather", description = CanitraceDriver.WEATHER_DESCRIPTION)
+        public String getWeather(@ToolParam(description = CanitraceDriver.CITY_DESCRIPTION) String city) {
+            called.add("get_weather");
+            return CanitraceDriver.getWeather(city);
+        }
+    }
+
+    /**
+     * get_weather and get_time as Spring AI tool methods. Spring AI reads only the methods a class
+     * declares itself (MethodToolCallbackProvider), so both are declared here.
+     */
+    public static class WeatherAndTimeTools {
+        final List<String> called = Collections.synchronizedList(new ArrayList<>());
+
+        @Tool(name = "get_weather", description = CanitraceDriver.WEATHER_DESCRIPTION)
+        public String getWeather(@ToolParam(description = CanitraceDriver.CITY_DESCRIPTION) String city) {
+            called.add("get_weather");
+            return CanitraceDriver.getWeather(city);
+        }
+
+        @Tool(name = "get_time", description = CanitraceDriver.TIME_DESCRIPTION)
+        public String getTime(@ToolParam(description = CanitraceDriver.CITY_DESCRIPTION) String city) {
+            called.add("get_time");
+            return CanitraceDriver.getTime(city);
+        }
+    }
+
+    /** One ChatClient call with tools: Spring AI's tool calling advisor, which ChatClient registers
+     * by default, sends the tools on every request, runs the tools the model asks for and calls the
+     * model again until it answers. */
+    static int withTools(
+            ConfigurableApplicationContext context,
+            String model,
+            String prompt,
+            Object tools,
+            List<String> called,
+            List<String> expected) {
+        ChatClient client = context.getBean(ChatClient.Builder.class).build();
+        ChatResponse response = client.prompt()
+                .user(prompt)
+                .tools(tools)
+                .options(ChatOptions.builder().model(model))
+                .call()
+                .chatResponse();
+        if (response == null) {
+            throw new IllegalStateException("no chat response");
+        }
+        String finishReason = response.getResult().getMetadata().getFinishReason();
+        Map<String, Object> facts = new HashMap<>();
+        facts.put("outcome", "completed");
+        facts.put("id", response.getMetadata().getId());
+        facts.put("finish_reason", finishReason);
+        facts.put("tools_called", List.copyOf(called));
+        CanitraceDriver.report(facts);
+        return called.equals(expected) ? 0 : 1;
+    }
+
+    /** tool.call: one tool round trip through Spring AI's normal tool API, a @Tool method passed to
+     * ChatClient. */
+    static int toolCall(ConfigurableApplicationContext context, String model) {
+        WeatherTools tools = new WeatherTools();
+        return withTools(context, model, TOOL_PROMPT, tools, tools.called, List.of("get_weather"));
+    }
+
+    /**
+     * agent.loop: Spring AI's tool loop, ChatClient with both tools. Spring AI 2.1.0 has no agent
+     * type: the loop is the ChatClient's tool calling advisor (ToolCallingAdvisor), so no agent
+     * name is set anywhere.
+     */
+    static int agentLoop(ConfigurableApplicationContext context, String model) {
+        WeatherAndTimeTools tools = new WeatherAndTimeTools();
+        return withTools(
+                context, model, AGENT_PROMPT, tools, tools.called, List.of("get_weather", "get_time"));
+    }
+
     public static void main(String[] args) {
         Map<String, Layer> layers =
                 Map.of("L0", CanitraceDriver::pipeline, "L1", Driver::nativeMaximum, "L3-auto", Driver::zeroCode);
-        Map<String, Scenario> scenarios =
-                Map.of("chat.basic", Driver::chat, "chat.cached", Driver::chat, "chat.error", Driver::chatRateLimited);
+        Map<String, Scenario> scenarios = Map.of(
+                "agent.loop", Driver::agentLoop,
+                "chat.basic", Driver::chat,
+                "chat.cached", Driver::chat,
+                "chat.error", Driver::chatRateLimited,
+                "tool.call", Driver::toolCall);
         CanitraceDriver.run(Driver.class, DEFAULTS, layers, scenarios);
     }
 }

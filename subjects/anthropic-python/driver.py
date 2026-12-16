@@ -1,7 +1,7 @@
 """Driver for anthropic-python: runs one canitrace scenario against the mock (ADR-0013, ADR-0018).
 
-One non-streamed ``client.messages.create`` per scenario, with ``max_retries=0`` so a 429 stays one
-request. The sandbox wiring comes from the environment: ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY
+One non-streamed ``client.messages.create`` per model call, with ``max_retries=0`` so a 429 stays
+one request. The sandbox wiring comes from the environment: ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY
 (the mock, read by the SDK), OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and
 CANITRACE_REQUEST_MODEL (what to do) and CANITRACE_LAYER (baked into the image). The bootstrap, the
 pipeline check, the exit codes and the flush at exit are shared with the other Python drivers
@@ -26,13 +26,21 @@ import os
 import sys
 
 import anthropic
+from anthropic import beta_tool
 from canitrace_driver import (
+    AGENT_PROMPT,
+    CITY_SCHEMA,
     PROMPT,
+    TOOL_PROMPT,
+    WEATHER_DESCRIPTION,
     SetupError,
     Telemetry,
+    get_time,
+    get_weather,
     main,
     pipeline,
     report,
+    run_tool,
     zero_code_bundle,
 )
 
@@ -102,13 +110,74 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
+def tool_call(name: str) -> int:
+    """tool.call: one tool round trip, the application running the tool, as the SDK's tool use
+    guide shows it: the tools on every request, the reply's ``tool_use`` blocks answered with
+    ``tool_result`` blocks in the next user message."""
+    anthropic_client = client()
+    tools: list[anthropic.types.ToolParam] = [
+        {"name": "get_weather", "description": WEATHER_DESCRIPTION, "input_schema": CITY_SCHEMA}
+    ]
+    messages: list[anthropic.types.MessageParam] = [{"role": "user", "content": TOOL_PROMPT}]
+    first = anthropic_client.messages.create(
+        model=name, max_tokens=MAX_TOKENS, tools=tools, messages=messages
+    )
+    results: list[anthropic.types.ToolResultBlockParam] = [
+        {
+            "type": "tool_result",
+            "tool_use_id": block.id,
+            "content": run_tool(block.name, block.input),
+        }  # type: ignore[arg-type]
+        for block in first.content
+        if block.type == "tool_use"
+    ]
+    messages += [
+        {"role": "assistant", "content": first.content},
+        {"role": "user", "content": results},
+    ]
+    second = anthropic_client.messages.create(
+        model=name, max_tokens=MAX_TOKENS, tools=tools, messages=messages
+    )
+    stop_reasons = [first.stop_reason, second.stop_reason]
+    report(
+        outcome="completed",
+        ids=[first.id, second.id],
+        stop_reasons=stop_reasons,
+        tool_results=len(results),
+    )
+    return 0 if stop_reasons == ["tool_use", "end_turn"] and len(results) == 1 else 1
+
+
+def agent_loop(name: str) -> int:
+    """agent.loop: the SDK's tool runner runs both tools until the model answers. It is the
+    documented way to let the SDK run tools, and sits under ``client.beta`` (anthropic 2.18.0,
+    ``beta.messages.tool_runner``; https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner).
+    The SDK has no agent, so no agent name is set anywhere."""
+    runner = client().beta.messages.tool_runner(
+        model=name,
+        max_tokens=MAX_TOKENS,
+        tools=[beta_tool(get_weather), beta_tool(get_time)],
+        messages=[{"role": "user", "content": AGENT_PROMPT}],
+    )
+    replies = list(runner)
+    stop_reasons = [message.stop_reason for message in replies]
+    report(outcome="completed", ids=[m.id for m in replies], stop_reasons=stop_reasons)
+    return 0 if stop_reasons == ["tool_use", "tool_use", "end_turn"] else 1
+
+
 LAYERS = {
     "L0": native,
     "L1": native_maximum,
     "L3": zero_code,
     "L3-auto": zero_code_bundle,
 }
-SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
+SCENARIOS = {
+    "agent.loop": agent_loop,
+    "chat.basic": chat,
+    "chat.cached": chat,
+    "chat.error": chat_rate_limited,
+    "tool.call": tool_call,
+}
 
 if __name__ == "__main__":
     sys.exit(main(LAYERS, SCENARIOS))

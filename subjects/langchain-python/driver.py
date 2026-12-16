@@ -1,6 +1,6 @@
 """Driver for langchain-python: runs one canitrace scenario against the mock (ADR-0013).
 
-One non-streamed ``ChatOpenAI.invoke`` per scenario, with ``max_retries=0`` so a 429 stays one
+One non-streamed ``ChatOpenAI.invoke`` per model call, with ``max_retries=0`` so a 429 stays one
 request. The sandbox wiring comes from the environment: OPENAI_BASE_URL and OPENAI_API_KEY (the
 mock), OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL
 (what to do) and CANITRACE_LAYER (baked into the image). The pipeline, the exit codes and the flush
@@ -26,14 +26,22 @@ import sys
 
 import openai
 from canitrace_driver import (
+    AGENT_NAME,
+    AGENT_PROMPT,
     PROMPT,
+    TOOL_PROMPT,
     SetupError,
     Telemetry,
+    get_time,
+    get_weather,
     main,
     pipeline,
     report,
     zero_code_bundle,
 )
+from langchain.agents import create_agent
+from langchain.messages import AIMessage, AnyMessage, HumanMessage
+from langchain.tools import tool
 from langchain_openai import ChatOpenAI
 
 
@@ -92,13 +100,56 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
+def tool_call(name: str) -> int:
+    """tool.call: one tool round trip, the application running the tool, as LangChain's tool
+    calling guide shows it: the tool bound to the model (sent on every request), the tool
+    called with the model's tool call, which returns a ToolMessage, and the model called again
+    with the conversation."""
+    weather = tool(get_weather)
+    bound = model(name).bind_tools([weather])
+    messages: list[AnyMessage] = [HumanMessage(TOOL_PROMPT)]
+    first = bound.invoke(messages)
+    messages.append(first)
+    messages += [weather.invoke(call) for call in first.tool_calls]
+    second = bound.invoke(messages)
+    reasons = [m.response_metadata.get("finish_reason") for m in (first, second)]
+    report(
+        outcome="completed",
+        ids=[first.response_metadata.get("id"), second.response_metadata.get("id")],
+        finish_reasons=reasons,
+        tool_results=len(first.tool_calls),
+    )
+    return 0 if reasons == ["tool_calls", "stop"] and len(first.tool_calls) == 1 else 1
+
+
+def agent_loop(name: str) -> int:
+    """agent.loop: LangChain's prebuilt agent, ``create_agent``, named weather_agent, with both
+    tools; the agent runs the loop until the model answers."""
+    agent = create_agent(model(name), tools=[get_weather, get_time], name=AGENT_NAME)
+    state = agent.invoke({"messages": [HumanMessage(AGENT_PROMPT)]})
+    replies = [m for m in state["messages"] if isinstance(m, AIMessage)]
+    called = [call["name"] for m in replies for call in m.tool_calls]
+    report(
+        outcome="completed",
+        ids=[m.response_metadata.get("id") for m in replies],
+        tools_called=called,
+    )
+    return 0 if called == ["get_weather", "get_time"] and len(replies) == 3 else 1
+
+
 LAYERS = {
     "L0": pipeline,
     "L1": langsmith_otel,
     "L3": zero_code,
     "L3-auto": zero_code_bundle,
 }
-SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
+SCENARIOS = {
+    "agent.loop": agent_loop,
+    "chat.basic": chat,
+    "chat.cached": chat,
+    "chat.error": chat_rate_limited,
+    "tool.call": tool_call,
+}
 
 if __name__ == "__main__":
     sys.exit(main(LAYERS, SCENARIOS))

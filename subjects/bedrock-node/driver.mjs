@@ -1,9 +1,9 @@
 // Driver for bedrock-node: runs one canitrace scenario against the mock (ADR-0013, ADR-0022,
 // ADR-0026).
 //
-// One non-streamed `ConverseCommand` per scenario on a `BedrockRuntimeClient` from the AWS SDK for
-// JavaScript v3, with retries off (`maxAttempts: 1`) so a 429 stays one request, the same call as
-// bedrock-python's driver.
+// One non-streamed `ConverseCommand` per model call on a `BedrockRuntimeClient` from the AWS SDK
+// for JavaScript v3, with retries off (`maxAttempts: 1`) so a 429 stays one request, the same
+// call as bedrock-python's driver.
 //
 // The client is given the SDK's HTTP/1.1 request handler (`NodeHttpHandler` from
 // @smithy/node-http-handler, as the SDK's documentation configures one). Bedrock Runtime's client
@@ -37,11 +37,15 @@
 //   instrumentations the bundle brings is what is measured.
 
 import {
+  CITY_SCHEMA,
   PROMPT,
   SetupError,
+  TOOL_PROMPT,
+  WEATHER_DESCRIPTION,
   pipeline,
   report,
   run,
+  runTool,
   zeroCodeBundle,
 } from "./canitrace-driver.mjs";
 
@@ -125,7 +129,58 @@ async function chatThrottled(model) {
   return 1;
 }
 
+/**
+ * tool.call: one tool round trip, the application running the tool, as the Converse API's tool
+ * use guide shows it: the tool configuration on every request, the model's message appended,
+ * then a user message with one `toolResult` per `toolUse`.
+ */
+async function toolCall(model) {
+  const bedrock = await client();
+  const toolConfig = {
+    tools: [
+      {
+        toolSpec: {
+          name: "get_weather",
+          description: WEATHER_DESCRIPTION,
+          inputSchema: { json: CITY_SCHEMA },
+        },
+      },
+    ],
+  };
+  const messages = [{ role: "user", content: [{ text: TOOL_PROMPT }] }];
+  const converse = () =>
+    bedrock.send(
+      new Bedrock.ConverseCommand({
+        modelId: model,
+        messages,
+        toolConfig,
+        inferenceConfig: { maxTokens: MAX_TOKENS },
+      }),
+    );
+  const first = await converse();
+  const reply = first.output.message;
+  const results = reply.content
+    .filter((block) => block.toolUse !== undefined)
+    .map(({ toolUse }) => ({
+      toolResult: {
+        toolUseId: toolUse.toolUseId,
+        content: [{ text: runTool(toolUse.name, toolUse.input) }],
+        status: "success",
+      },
+    }));
+  messages.push(reply, { role: "user", content: results });
+  const second = await converse();
+  const stopReasons = [first.stopReason, second.stopReason];
+  report({ outcome: "completed", stop_reasons: stopReasons, tool_results: results.length });
+  return stopReasons.join() === "tool_use,end_turn" && results.length === 1 ? 0 : 1;
+}
+
 const LAYERS = { L0: native, L3: community, "L3-auto": zeroCode };
-const SCENARIOS = { "chat.basic": chat, "chat.cached": chat, "chat.error": chatThrottled };
+const SCENARIOS = {
+  "chat.basic": chat,
+  "chat.cached": chat,
+  "chat.error": chatThrottled,
+  "tool.call": toolCall,
+};
 
 run(LAYERS, SCENARIOS);
