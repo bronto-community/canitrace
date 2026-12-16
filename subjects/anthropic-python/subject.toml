@@ -76,8 +76,16 @@ package = { ecosystem = "pypi", name = "anthropic", version = "2.18.0" }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "anthropic.messages"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
+
+# agent.loop runs the SDK's tool runner, its documented way to let the SDK run tools, which sits
+# under client.beta (anthropic 2.18.0, beta.messages.tool_runner; the docs page marks it beta),
+# so every agent.loop result is pre-release (ADR-0033, ADR-0020).
+[[beta]]
+scenario = "agent.loop"
+api = "client.beta.messages.tool_runner"
+source = "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner"
 
 [layers.L0]
 description = """\

@@ -1,7 +1,7 @@
 // Driver for anthropic-node: runs one canitrace scenario against the mock (ADR-0013, ADR-0018,
 // ADR-0026).
 //
-// One non-streamed `client.messages.create` per scenario, with `maxRetries: 0` so a 429 stays one
+// One non-streamed `client.messages.create` per model call, with `maxRetries: 0` so a 429 stays one
 // request, the same calls as anthropic-python's driver. The sandbox wiring comes from the
 // environment: ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY (the mock, read by the SDK),
 // OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL
@@ -29,11 +29,17 @@
 //   instrumentations the bundle brings is what is measured.
 
 import {
+  AGENT_PROMPT,
+  CITY_SCHEMA,
   PROMPT,
   SetupError,
+  TIME_DESCRIPTION,
+  TOOL_PROMPT,
+  WEATHER_DESCRIPTION,
   pipeline,
   report,
   run,
+  runTool,
   zeroCodeBundle,
 } from "./canitrace-driver.mjs";
 
@@ -154,7 +160,75 @@ async function chatRateLimited(model) {
   return 1;
 }
 
+/**
+ * tool.call: one tool round trip, the application running the tool, as the SDK's tool use guide
+ * shows it: the tools on every request, the reply's `tool_use` blocks answered with
+ * `tool_result` blocks in the next user message.
+ */
+async function toolCall(model) {
+  const anthropic = await client();
+  const tools = [
+    { name: "get_weather", description: WEATHER_DESCRIPTION, input_schema: CITY_SCHEMA },
+  ];
+  const messages = [{ role: "user", content: TOOL_PROMPT }];
+  const request = () => anthropic.messages.create({ model, max_tokens: MAX_TOKENS, tools, messages });
+  const first = await request();
+  const results = first.content
+    .filter((block) => block.type === "tool_use")
+    .map((block) => ({
+      type: "tool_result",
+      tool_use_id: block.id,
+      content: runTool(block.name, block.input),
+    }));
+  messages.push({ role: "assistant", content: first.content }, { role: "user", content: results });
+  const second = await request();
+  const stopReasons = [first.stop_reason, second.stop_reason];
+  report({
+    outcome: "completed",
+    ids: [first.id, second.id],
+    stop_reasons: stopReasons,
+    tool_results: results.length,
+  });
+  return stopReasons.join() === "tool_use,end_turn" && results.length === 1 ? 0 : 1;
+}
+
+/**
+ * agent.loop: the SDK's tool runner runs both tools until the model answers. It is the SDK's
+ * documented way to let the SDK run tools and sits under `client.beta` (@anthropic-ai/sdk
+ * 1.18.0, `beta.messages.toolRunner`, tools from `betaTool`; the docs page marks it beta). The
+ * SDK has no agent, so no agent name is set anywhere.
+ */
+async function agentLoop(model) {
+  const { betaTool } = await import("@anthropic-ai/sdk/helpers/beta/json-schema");
+  const tool = (name, description) =>
+    betaTool({
+      name,
+      description,
+      inputSchema: CITY_SCHEMA,
+      run: async (input) => runTool(name, input),
+    });
+  const runner = (await client()).beta.messages.toolRunner({
+    model,
+    max_tokens: MAX_TOKENS,
+    tools: [tool("get_weather", WEATHER_DESCRIPTION), tool("get_time", TIME_DESCRIPTION)],
+    messages: [{ role: "user", content: AGENT_PROMPT }],
+  });
+  const replies = [];
+  for await (const message of runner) {
+    replies.push(message);
+  }
+  const stopReasons = replies.map((message) => message.stop_reason);
+  report({ outcome: "completed", ids: replies.map((m) => m.id), stop_reasons: stopReasons });
+  return stopReasons.join() === "tool_use,tool_use,end_turn" ? 0 : 1;
+}
+
 const LAYERS = { L0: native, L1: nativeMaximum, L3: community, "L3-auto": zeroCode };
-const SCENARIOS = { "chat.basic": chat, "chat.cached": chat, "chat.error": chatRateLimited };
+const SCENARIOS = {
+  "agent.loop": agentLoop,
+  "chat.basic": chat,
+  "chat.cached": chat,
+  "chat.error": chatRateLimited,
+  "tool.call": toolCall,
+};
 
 run(LAYERS, SCENARIOS);

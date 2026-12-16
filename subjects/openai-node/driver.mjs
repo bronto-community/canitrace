@@ -1,7 +1,7 @@
 // Driver for openai-node: runs one canitrace scenario against the mock (ADR-0011, ADR-0013,
 // ADR-0026).
 //
-// One non-streamed `client.chat.completions.create` per scenario, with `maxRetries: 0` so a 429
+// One non-streamed `client.chat.completions.create` per model call, with `maxRetries: 0` so a 429
 // stays one request, the same calls as openai-python's driver. The sandbox wiring comes from the
 // environment: OPENAI_BASE_URL and OPENAI_API_KEY (the mock, read by the SDK),
 // OTEL_EXPORTER_OTLP_ENDPOINT (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL
@@ -29,11 +29,17 @@
 //   which instrumentations the bundle brings is what is measured.
 
 import {
+  AGENT_PROMPT,
+  CITY_SCHEMA,
   PROMPT,
   SetupError,
+  TIME_DESCRIPTION,
+  TOOL_PROMPT,
+  WEATHER_DESCRIPTION,
   pipeline,
   report,
   run,
+  runTool,
   zeroCodeBundle,
 } from "./canitrace-driver.mjs";
 
@@ -147,7 +153,79 @@ async function chatRateLimited(model) {
   return 1;
 }
 
+/**
+ * tool.call: one tool round trip, the application running the tool, as the SDK's function
+ * calling guide shows it with chat completions: the tools on every request, the assistant
+ * message with its tool calls appended, then one `tool` message per call.
+ */
+async function toolCall(model) {
+  const openai = await client();
+  const tools = [
+    {
+      type: "function",
+      function: { name: "get_weather", description: WEATHER_DESCRIPTION, parameters: CITY_SCHEMA },
+    },
+  ];
+  const messages = [{ role: "user", content: TOOL_PROMPT }];
+  const first = await openai.chat.completions.create({ model, messages, tools });
+  const message = first.choices[0].message;
+  const calls = (message.tool_calls ?? []).filter((call) => call.type === "function");
+  messages.push(message);
+  for (const call of calls) {
+    const content = runTool(call.function.name, JSON.parse(call.function.arguments));
+    messages.push({ role: "tool", tool_call_id: call.id, content });
+  }
+  const second = await openai.chat.completions.create({ model, messages, tools });
+  const finishReasons = [first.choices[0].finish_reason, second.choices[0].finish_reason];
+  report({
+    outcome: "completed",
+    ids: [first.id, second.id],
+    finish_reasons: finishReasons,
+    tool_results: calls.length,
+  });
+  return finishReasons.join() === "tool_calls,stop" && calls.length === 1 ? 0 : 1;
+}
+
+/**
+ * agent.loop: `chat.completions.runTools()`, the SDK's documented automated function-calling
+ * loop for chat completions (openai 7.72.0; docs/tools.md, "Chat Completions runTools()"), not
+ * under a beta namespace. It runs both tools until the model answers. The SDK has no agent, so
+ * no agent name is set anywhere.
+ */
+async function agentLoop(model) {
+  const tool = (name, description) => ({
+    type: "function",
+    function: {
+      name,
+      description,
+      parameters: CITY_SCHEMA,
+      parse: JSON.parse,
+      function: (input) => runTool(name, input),
+    },
+  });
+  const runner = (await client()).chat.completions.runTools({
+    model,
+    messages: [{ role: "user", content: AGENT_PROMPT }],
+    tools: [tool("get_weather", WEATHER_DESCRIPTION), tool("get_time", TIME_DESCRIPTION)],
+  });
+  await runner.done();
+  const completions = runner.allChatCompletions();
+  const finishReasons = completions.map((completion) => completion.choices[0].finish_reason);
+  report({
+    outcome: "completed",
+    ids: completions.map((completion) => completion.id),
+    finish_reasons: finishReasons,
+  });
+  return finishReasons.join() === "tool_calls,tool_calls,stop" ? 0 : 1;
+}
+
 const LAYERS = { L0: native, L1: nativeMaximum, L3: community, "L3-auto": zeroCode };
-const SCENARIOS = { "chat.basic": chat, "chat.cached": chat, "chat.error": chatRateLimited };
+const SCENARIOS = {
+  "agent.loop": agentLoop,
+  "chat.basic": chat,
+  "chat.cached": chat,
+  "chat.error": chatRateLimited,
+  "tool.call": toolCall,
+};
 
 run(LAYERS, SCENARIOS);

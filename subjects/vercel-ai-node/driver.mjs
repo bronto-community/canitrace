@@ -1,7 +1,7 @@
 // Driver for vercel-ai-node: runs one canitrace scenario against the mock (ADR-0013, ADR-0026,
 // ADR-0028).
 //
-// One non-streamed `generateText` per scenario with an OpenAI chat model from @ai-sdk/openai,
+// One non-streamed `generateText` per model call with an OpenAI chat model from @ai-sdk/openai,
 // `openai.chat(model)`: the Chat Completions API (POST /v1/chat/completions), which the mock
 // speaks (ADR-0011), as langchain-python and pydantic-ai-python call it. The provider's default,
 // `openai(model)`, is the Responses API, which the mock does not serve. `maxRetries: 0` turns
@@ -29,11 +29,18 @@
 //   instrumentations the bundle brings is what is measured.
 
 import {
+  AGENT_NAME,
+  AGENT_PROMPT,
+  CITY_SCHEMA,
   PROMPT,
   SetupError,
+  TIME_DESCRIPTION,
+  TOOL_PROMPT,
+  WEATHER_DESCRIPTION,
   pipeline,
   report,
   run,
+  runTool,
   zeroCodeBundle,
 } from "./canitrace-driver.mjs";
 
@@ -120,7 +127,77 @@ async function chatRateLimited(model) {
   return 1;
 }
 
+/** The scenarios' tools in the AI SDK's `tool()` form, run by the AI SDK. */
+async function tools(...names) {
+  const { jsonSchema, tool } = await aiSdk();
+  const descriptions = { get_weather: WEATHER_DESCRIPTION, get_time: TIME_DESCRIPTION };
+  return Object.fromEntries(
+    names.map((name) => [
+      name,
+      tool({
+        description: descriptions[name],
+        inputSchema: jsonSchema(CITY_SCHEMA),
+        execute: async (input) => runTool(name, input),
+      }),
+    ]),
+  );
+}
+
+/**
+ * tool.call: one tool round trip through the AI SDK's tool calling: `generateText` with a tool
+ * that has `execute`, and `stopWhen: isStepCount(2)` (the default is one step), so the SDK runs
+ * the tool and calls the model once more with its result. The tools go on every request.
+ */
+async function toolCall(model) {
+  const { generateText, isStepCount } = await aiSdk();
+  const { openai } = await import("@ai-sdk/openai");
+  const result = await generateText({
+    model: openai.chat(model),
+    prompt: TOOL_PROMPT,
+    tools: await tools("get_weather"),
+    stopWhen: isStepCount(2),
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(TIMEOUT_MILLIS),
+  });
+  const finishReasons = result.steps.map((step) => step.finishReason);
+  const toolResults = result.steps.flatMap((step) => step.toolResults).length;
+  report({ outcome: "completed", finish_reasons: finishReasons, tool_results: toolResults });
+  return finishReasons.join() === "tool-calls,stop" && toolResults === 1 ? 0 : 1;
+}
+
+/**
+ * agent.loop: the AI SDK's agent, `ToolLoopAgent`, with both tools, run once with
+ * `agent.generate()`. Its id is weather_agent; its telemetry `functionId` is weather_agent too,
+ * since that is what the AI SDK's telemetry reports as the agent's name (the agent's id is not
+ * passed to telemetry; @ai-sdk/otel 1.0.194 sets gen_ai.agent.name from functionId).
+ */
+async function agentLoop(model) {
+  const { ToolLoopAgent } = await aiSdk();
+  const { openai } = await import("@ai-sdk/openai");
+  const agent = new ToolLoopAgent({
+    id: AGENT_NAME,
+    model: openai.chat(model),
+    tools: await tools("get_weather", "get_time"),
+    telemetry: { functionId: AGENT_NAME },
+    maxRetries: 0,
+  });
+  const result = await agent.generate({
+    prompt: AGENT_PROMPT,
+    abortSignal: AbortSignal.timeout(TIMEOUT_MILLIS),
+  });
+  const finishReasons = result.steps.map((step) => step.finishReason);
+  const called = result.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName));
+  report({ outcome: "completed", finish_reasons: finishReasons, tools_called: called });
+  return called.join() === "get_weather,get_time" && finishReasons.length === 3 ? 0 : 1;
+}
+
 const LAYERS = { L0: native, L2: vendor, "L3-auto": zeroCode };
-const SCENARIOS = { "chat.basic": chat, "chat.cached": chat, "chat.error": chatRateLimited };
+const SCENARIOS = {
+  "agent.loop": agentLoop,
+  "chat.basic": chat,
+  "chat.cached": chat,
+  "chat.error": chatRateLimited,
+  "tool.call": toolCall,
+};
 
 run(LAYERS, SCENARIOS);

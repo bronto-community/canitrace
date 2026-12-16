@@ -64,7 +64,7 @@ language = "javascript"
 package = { ecosystem = "npm", name = "openai", version = "7.72.0" }
 runtime = { name = "node", image = "node" }
 lock_format = "npm-package-lock"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
 
 [layers.L0]

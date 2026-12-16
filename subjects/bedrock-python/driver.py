@@ -1,6 +1,6 @@
 """Driver for bedrock-python: runs one canitrace scenario against the mock (ADR-0013, ADR-0022).
 
-One non-streamed ``client.converse`` per scenario on a ``bedrock-runtime`` client from boto3, with
+One non-streamed ``client.converse`` per model call on a ``bedrock-runtime`` client from boto3, with
 retries off (``total_max_attempts=1``), so a 429 stays one request. The sandbox wiring comes from
 the environment, read by botocore itself: AWS_ENDPOINT_URL_BEDROCK_RUNTIME (the mock), dummy
 AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (the SDK signs with them, the mock checks no signature)
@@ -26,12 +26,16 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from canitrace_driver import (
+    CITY_SCHEMA,
     PROMPT,
+    TOOL_PROMPT,
+    WEATHER_DESCRIPTION,
     SetupError,
     Telemetry,
     main,
     pipeline,
     report,
+    run_tool,
     zero_code_bundle,
 )
 
@@ -94,8 +98,57 @@ def chat_throttled(name: str) -> int:
     return 1
 
 
+TOOL_CONFIG: dict[str, Any] = {
+    "tools": [
+        {
+            "toolSpec": {
+                "name": "get_weather",
+                "description": WEATHER_DESCRIPTION,
+                "inputSchema": {"json": CITY_SCHEMA},
+            }
+        }
+    ]
+}
+
+
+def tool_call(name: str) -> int:
+    """tool.call: one tool round trip, the application running the tool, as the Converse API's
+    tool use guide shows it: the tool configuration on every request, the model's message
+    appended, then a user message with one ``toolResult`` per ``toolUse``."""
+    bedrock = client()
+    messages: list[Any] = [{"role": "user", "content": [{"text": TOOL_PROMPT}]}]
+    config = {"maxTokens": MAX_TOKENS}
+    first = bedrock.converse(
+        modelId=name, messages=messages, toolConfig=TOOL_CONFIG, inferenceConfig=config
+    )
+    reply = first["output"]["message"]
+    uses = [block["toolUse"] for block in reply["content"] if "toolUse" in block]
+    results = [
+        {
+            "toolResult": {
+                "toolUseId": use["toolUseId"],
+                "content": [{"text": run_tool(use["name"], use["input"])}],
+                "status": "success",
+            }
+        }
+        for use in uses
+    ]
+    messages += [reply, {"role": "user", "content": results}]
+    second = bedrock.converse(
+        modelId=name, messages=messages, toolConfig=TOOL_CONFIG, inferenceConfig=config
+    )
+    stop_reasons = [first["stopReason"], second["stopReason"]]
+    report(outcome="completed", stop_reasons=stop_reasons, tool_results=len(results))
+    return 0 if stop_reasons == ["tool_use", "end_turn"] and len(results) == 1 else 1
+
+
 LAYERS = {"L0": native, "L3": zero_code, "L3-auto": zero_code_bundle}
-SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_throttled}
+SCENARIOS = {
+    "chat.basic": chat,
+    "chat.cached": chat,
+    "chat.error": chat_throttled,
+    "tool.call": tool_call,
+}
 
 if __name__ == "__main__":
     sys.exit(main(LAYERS, SCENARIOS))

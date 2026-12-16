@@ -78,6 +78,21 @@
         }
       }
     },
+    "beta": {
+      "description": "Scenarios whose driver uses an API under a beta namespace, each with the API and the source that shows it is beta, for example a tool runner under client.beta. Every result of such a scenario is pre-release (ADR-0020). Sorted by scenario, unique, and in scenarios (checked in code, ADR-0033).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scenario", "api", "source"],
+        "properties": {
+          "scenario": { "$ref": "#/$defs/slug" },
+          "api": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "source": { "type": "string", "format": "uri", "maxLength": 500 }
+        }
+      }
+    },
     "layers": {
       "type": "object",
       "minProperties": 1,
