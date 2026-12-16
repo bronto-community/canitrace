@@ -74,7 +74,7 @@ package = { ecosystem = "pypi", name = "pydantic-ai-slim", version = "2.79.0" }
 lookup = { also = ["pydantic-ai"] }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
 
 [layers.L0]

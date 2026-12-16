@@ -38,6 +38,19 @@ from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.trace import TracerProvider
 
 PROMPT = "Say hello."
+TOOL_PROMPT = "What is the weather in Paris?"
+"""tool.call: the question that makes the model ask for get_weather once (ADR-0033)."""
+AGENT_PROMPT = "What is the weather and the local time in Paris?"
+"""agent.loop: the question for weather_agent, which asks for get_weather, then get_time."""
+AGENT_NAME = "weather_agent"
+CITY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"city": {"type": "string", "description": "The city, for example Paris."}},
+    "required": ["city"],
+}
+"""The JSON schema of both tools' input, for SDKs that declare tools as JSON schema."""
+WEATHER_DESCRIPTION = "Get the current weather in a city."
+TIME_DESCRIPTION = "Get the current local time in a city."
 FLUSH_MILLIS = 10_000
 BOOTSTRAP_ENV = "CANITRACE_BOOTSTRAP"
 """The layer's bootstrap module, named by the runner from the layer's declared setup."""
@@ -112,6 +125,34 @@ def watch_errors(*loggers: str) -> None:
     """
     for name in ("opentelemetry", *loggers):
         logging.getLogger(name).addHandler(_ErrorLog(logging.ERROR))
+
+
+def get_weather(city: str) -> str:
+    """Get the current weather in a city.
+
+    Args:
+        city: The city, for example Paris.
+    """
+    return f"Sunny, 21 degrees Celsius in {city}."
+
+
+def get_time(city: str) -> str:
+    """Get the current local time in a city.
+
+    Args:
+        city: The city, for example Paris.
+    """
+    return f"It is 14:00 in {city}."
+
+
+TOOLS: dict[str, Callable[[str], str]] = {"get_weather": get_weather, "get_time": get_time}
+"""The scenarios' tools: fixed, local functions with no I/O (ADR-0033). A driver whose
+application runs the tool looks it up here by the name the model asked for."""
+
+
+def run_tool(name: str, arguments: Mapping[str, Any]) -> str:
+    """Run the tool the model asked for, as an application does."""
+    return TOOLS[name](str(arguments["city"]))
 
 
 def report(**facts: object) -> None:

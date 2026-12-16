@@ -90,7 +90,7 @@ language = "java"
 package = { ecosystem = "maven", name = "com.openai:openai-java", version = "5.2.0" }
 runtime = { name = "java", image = "java", pipeline = "sdk" }
 lock_format = "gradle-lockfile"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
 
 [layers.L0]

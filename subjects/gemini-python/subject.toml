@@ -80,7 +80,7 @@ package = { ecosystem = "pypi", name = "google-genai", version = "3.8.0" }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "gcp.gemini.generate_content"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
 
 [layers.L0]

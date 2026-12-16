@@ -85,8 +85,14 @@ lookup = { hint = "openai.OpenAI with base_url set to an Azure OpenAI resource's
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "azure.ai.openai.chat_completions"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["chat.basic", "chat.cached", "chat.error", "tool.call"]
 not_applicable = []
+
+[[skipped]]
+scenario = "agent.loop"
+reason = """\
+The SDK does not run tools for chat completions; the application does. Its one tool runner \
+(openai.lib.responses_tool_runner) drives the Responses API, which this subject does not call."""
 
 [layers.L0]
 description = """\

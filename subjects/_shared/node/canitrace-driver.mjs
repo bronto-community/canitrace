@@ -20,6 +20,31 @@
 import { diag, DiagLogLevel, logs, metrics, trace } from "@opentelemetry/api";
 
 export const PROMPT = "Say hello.";
+/** tool.call: the question that makes the model ask for get_weather once (ADR-0033). */
+export const TOOL_PROMPT = "What is the weather in Paris?";
+/** agent.loop: the question for weather_agent, which asks for get_weather, then get_time. */
+export const AGENT_PROMPT = "What is the weather and the local time in Paris?";
+export const AGENT_NAME = "weather_agent";
+/** The JSON schema of both tools' input, for SDKs that declare tools as JSON schema. */
+export const CITY_SCHEMA = {
+  type: "object",
+  properties: { city: { type: "string", description: "The city, for example Paris." } },
+  required: ["city"],
+};
+export const WEATHER_DESCRIPTION = "Get the current weather in a city.";
+export const TIME_DESCRIPTION = "Get the current local time in a city.";
+
+/** The scenarios' tools: fixed, local functions with no I/O (ADR-0033). */
+export const TOOLS = {
+  get_weather: ({ city }) => `Sunny, 21 degrees Celsius in ${city}.`,
+  get_time: ({ city }) => `It is 14:00 in ${city}.`,
+};
+
+/** Run the tool the model asked for, as an application does. */
+export function runTool(name, input) {
+  return TOOLS[name](input);
+}
+
 const FLUSH_MILLIS = 10_000;
 export const exportFailures = [];
 

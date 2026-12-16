@@ -33,6 +33,16 @@ def test_the_exemplar_is_gating_and_pins_the_measured_sdk() -> None:
     assert "openai==" in (repo.repo / repo.lock).read_text()
 
 
+def test_a_repository_runs_only_the_chat_scenarios_unless_it_lists_more() -> None:
+    # The test repositories make chat calls; tool.call and agent.loop (ADR-0033) need an
+    # application that runs tools, so a subject driving them does not put them in the eval.
+    repo = repos.load_repo("openai-python")
+    driven = repo.subjects[0].subject.scenarios
+    assert "tool.call" in driven
+    assert repo.scenarios == tuple(s for s in driven if s.startswith("chat."))
+    assert repos.default_scenarios(("chat.basic", "tool.call", "agent.loop")) == ["chat.basic"]
+
+
 # --- the agent -----------------------------------------------------------------------------
 
 

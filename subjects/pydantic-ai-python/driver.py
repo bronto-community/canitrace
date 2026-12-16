@@ -26,19 +26,26 @@ Each layer's set-up is declared in subject.toml (ADR-0029); the driver only chec
 
 import os
 import sys
+from collections.abc import Callable, Sequence
 
 from canitrace_driver import (
+    AGENT_NAME,
+    AGENT_PROMPT,
     PROMPT,
+    TOOL_PROMPT,
     SetupError,
     Telemetry,
+    get_time,
+    get_weather,
     main,
     pipeline,
     report,
     watch_errors,
     zero_code_bundle,
 )
-from pydantic_ai import Agent
+from pydantic_ai import Agent, AgentRunResult
 from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.messages import ModelResponse
 from pydantic_ai.models.instrumented import InstrumentationSettings
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -84,12 +91,15 @@ def logfire_sdk() -> Telemetry:
     return Telemetry((_Logfire(logfire),))
 
 
-def agent(name: str) -> Agent:
+def agent(
+    name: str, tools: Sequence[Callable[[str], str]] = (), agent_name: str | None = None
+) -> Agent:
     provider = OpenAIProvider(
         base_url=os.environ["OPENAI_BASE_URL"], api_key=os.environ["OPENAI_API_KEY"]
     )
     settings = ModelSettings(max_retries=0, timeout=30)
-    return Agent(OpenAIChatModel(name, provider=provider, settings=settings))
+    model = OpenAIChatModel(name, provider=provider, settings=settings)
+    return Agent(model, name=agent_name, tools=tools)
 
 
 def chat(name: str) -> int:
@@ -118,8 +128,37 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
+def finish_reasons(result: AgentRunResult[str]) -> list[str | None]:
+    return [m.finish_reason for m in result.all_messages() if isinstance(m, ModelResponse)]
+
+
+def tool_call(name: str) -> int:
+    """tool.call: one tool round trip through Pydantic AI's normal tool API, a function tool
+    on the agent: the agent sends the tool on every request, runs it and calls the model again."""
+    result = agent(name, tools=[get_weather]).run_sync(TOOL_PROMPT)
+    reasons = finish_reasons(result)
+    report(outcome="completed", finish_reasons=reasons)
+    return 0 if reasons == ["tool_call", "stop"] else 1
+
+
+def agent_loop(name: str) -> int:
+    """agent.loop: a Pydantic AI agent named weather_agent with both tools, run once."""
+    result = agent(name, tools=[get_weather, get_time], agent_name=AGENT_NAME).run_sync(
+        AGENT_PROMPT
+    )
+    reasons = finish_reasons(result)
+    report(outcome="completed", finish_reasons=reasons)
+    return 0 if reasons == ["tool_call", "tool_call", "stop"] else 1
+
+
 LAYERS = {"L0": pipeline, "L1": native, "L2": logfire_sdk, "L3-auto": zero_code_bundle}
-SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
+SCENARIOS = {
+    "agent.loop": agent_loop,
+    "chat.basic": chat,
+    "chat.cached": chat,
+    "chat.error": chat_rate_limited,
+    "tool.call": tool_call,
+}
 
 if __name__ == "__main__":
     sys.exit(main(LAYERS, SCENARIOS))

@@ -95,7 +95,14 @@ package = { ecosystem = "npm", name = "@aws-sdk/client-bedrock-runtime", version
 runtime = { name = "node", image = "node" }
 lock_format = "npm-package-lock"
 api = "aws.bedrock.converse"
-scenarios = ["chat.basic", "chat.cached", "chat.error"]
+scenarios = ["chat.basic", "chat.cached", "chat.error", "tool.call"]
+
+[[skipped]]
+scenario = "agent.loop"
+reason = """\
+The SDK does not run tools; the application does. The Bedrock Runtime client sends \
+Converse requests and has no tool runner: the Converse API tool use guide runs the tools in \
+application code."""
 
 [[not_applicable]]
 check = "call.response_id"
