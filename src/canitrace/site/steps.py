@@ -85,10 +85,6 @@ def _pre(text: str) -> str:
     return f"<pre><code>{esc(text)}</code></pre>\n"
 
 
-def _caveat(recipe: Doc, kind: str) -> str | None:
-    return next((c["text"] for c in recipe["caveats"] if c["kind"] == kind), None)
-
-
 def _install_command(install: Doc) -> str:
     if install["ecosystem"] == "maven":
         return install["command"]
@@ -112,8 +108,7 @@ def _install(recipe: Doc) -> str:
     if apps:
         listed = ", ".join(f"{code(p['name'])} {esc(p['version'])}" for p in apps)
         body += f'<p class="small muted">The measured application also had {listed}.</p>'
-    pre = _caveat(recipe, "pre-release")
-    if pre is not None:
+    for pre in (c["text"] for c in recipe["caveats"] if c["kind"] == "pre-release"):
         body += f'<p class="note"><b>Pre-release.</b> {esc(pre.partition(": ")[2])}</p>'
     return _step("install", "Install", body)
 

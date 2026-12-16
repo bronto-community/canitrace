@@ -37,7 +37,7 @@ def _parser() -> argparse.ArgumentParser:
     add("--layer", required=True, choices=["L0", "L1", "L2", "L3", "L3-auto", "OBI"])
     add("--scenario", required=True, help="a scenario id; its latest version is run")
     add("--repeats", type=int, default=DEFAULT_REPEATS)
-    add("--rubric", default="1", help="rubric version")
+    add("--rubric", default="2", help="rubric version")
     add("--timeout", type=int, default=DEFAULT_TIMEOUT, help="wall-clock seconds per run")
     add("--catalogue", type=Path, default=CATALOGUE_DIR, help="the subjects directory")
     add("--out", type=Path, default=Path("measurements"))

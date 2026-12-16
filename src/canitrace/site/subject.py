@@ -8,7 +8,17 @@ from typing import Any
 from canitrace.catalogue import Subject
 from canitrace.results import Entry
 from canitrace.site.agents import subject_path
-from canitrace.site.checks import AREA_TITLES, Summed, area, check_order, gap_note, summed, titles
+from canitrace.site.checks import (
+    AREA_TITLES,
+    Summed,
+    area,
+    area_icon,
+    check_order,
+    gap_note,
+    semconv_text,
+    summed,
+    titles,
+)
 from canitrace.site.checks import no_telemetry as _no_telemetry
 from canitrace.site.icons import icon
 from canitrace.site.layer import package_html
@@ -86,7 +96,7 @@ def gets(entries: Sequence[Entry], scenarios: Sequence[Scenario]) -> tuple[str, 
             if not c.everywhere
         ]
         blocks.append(
-            f'<div><span class="label">{icon(prefix, "ic-" + prefix)}'
+            f'<div><span class="label">{icon(*area_icon(prefix))}'
             f"{esc(AREA_TITLES.get(prefix, prefix))}</span><ul>{''.join(items)}</ul></div>"
         )
     every = sum(c.everywhere for c in checks)
@@ -154,10 +164,12 @@ def _facts(found: Verdict, group: Sequence[Entry]) -> str:
     else:
         adds = ", ".join(package_html(p) for p in found.packages)
     pre = ""
-    if found.pre_release:
+    if found.is_pre_release:
+        named = [package_html(p) for p in found.pre_release]
+        named += [f"{code(api)} (in {esc(s)})" for s, api in found.beta]
         pre = (
             '<p class="note"><b>Pre-release.</b> '
-            + ", ".join(package_html(p) for p in found.pre_release)
+            + ", ".join(named)
             + ". Expect changes between releases.</p>\n"
         )
     rows = [
@@ -181,7 +193,7 @@ def winner_panel(
     name = setup(winner.layer).name
     group = [e for e in entries if e.layer == winner.layer]
     where = "runs next to your app" if setup(winner.layer).outside else "in your process"
-    chips = [_counts(winner), where] + (["pre-release"] if found.pre_release else [])
+    chips = [_counts(winner), where] + (["pre-release"] if found.is_pre_release else [])
     runner = ""
     if found.runner_up:
         runner_up = found.runner_up
@@ -357,7 +369,8 @@ def verdict_method() -> str:
         "is the SDK as installed, in an application that runs the OpenTelemetry SDK with OTLP "
         "export and nothing added for this SDK. The best setup is flagged as a pre-release when "
         "a package it adds (for built-in telemetry, the SDK itself) has a pre-release version, "
-        "such as 1.3b0 or 2.0rc1. All of this covers telemetry only: not overhead, not "
+        "such as 1.3b0 or 2.0rc1, or when a scenario runs an API the SDK marks beta, such as a "
+        "tool runner under client.beta. All of this covers telemetry only: not overhead, not "
         "maintenance, not setups used together. It is computed from the committed results when "
         "the page is built.</p>\n</div>\n</section>\n"
     )
@@ -371,7 +384,19 @@ def _measured(entries: Sequence[Entry]) -> str:
     return days[0] if days[0] == days[-1] else f"{days[0]} to {days[-1]}"
 
 
-def sources(entries: Sequence[Entry]) -> str:
+def _skipped(subject: Subject | None) -> list[tuple[str, str]]:
+    """Scenarios the subject does not run, with the reviewed reason (ADR-0033): not measured."""
+    if subject is None or not subject.skipped:
+        return []
+    return [
+        (
+            "Not measured",
+            "<br>".join(f"{code(s)}: {esc(r)}" for s, r in sorted(subject.skipped.items())),
+        )
+    ]
+
+
+def sources(entries: Sequence[Entry], subject: Subject | None = None) -> str:
     scenarios = _scenarios(entries)
     runs = sorted({len(e.manifests) for e in entries})
     run_text = (
@@ -379,7 +404,7 @@ def sources(entries: Sequence[Entry]) -> str:
     )
     inputs = [e.result["inputs"] for e in entries]
     rubrics = ", ".join(sorted({i["rubric"] for i in inputs}))
-    semconv = ", ".join(sorted({i["semconv"] for i in inputs}))
+    semconv = semconv_text((i["rubric"] for i in inputs), (i["semconv"] for i in inputs))
     setups = " · ".join(
         f'<a href="{esc(layer)}.html">{esc(layer)}</a>' for layer in sorted(_by_layer(entries))
     )
@@ -390,6 +415,7 @@ def sources(entries: Sequence[Entry]) -> str:
                 "Scenarios",
                 esc(", ".join(f"{s[0]}/{s[1]}" for s in scenarios) + f", {run_text}"),
             ),
+            *_skipped(subject),
             ("Rubric", esc(f"version {rubrics}, GenAI semantic conventions {semconv}")),
             ("Setups", setups),
             (
@@ -437,7 +463,7 @@ def _without_sidecar(subject: Subject, entries: Sequence[Entry], made: Doc | Non
 def subject_page(subject: Subject, entries: Sequence[Entry], recipe: Doc) -> bytes:
     """The subject's page; ``recipe`` is its ``canitrace.recipe/1`` document, which the site
     also publishes under ``api/v1/``."""
-    found = verdict(entries)
+    found = verdict(entries, subject.beta)
     made = {r["role"]: r for r in recipe["recipes"]}
     scored: Score = score(entries, found)
     scenarios = _scenarios(entries)
@@ -480,7 +506,7 @@ def subject_page(subject: Subject, entries: Sequence[Entry], recipe: Doc) -> byt
         f'expected and observed values and the evidence. <a href="{LAYERS_PAGE}">All setups on '
         "one page</a>.</p></div></details>\n"
         "<details><summary>Where the numbers come from</summary><div>\n"
-        f"{sources(entries)}</div></details>\n</div>\n</section>\n"
+        f"{sources(entries, subject)}</div></details>\n</div>\n</section>\n"
     )
     footer = (
         '<p><a href="../../index.html">All SDKs</a> · For agents: <a href="../../'
@@ -510,7 +536,7 @@ def layers_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
         f"{options(entries)}</section>\n"
         f"{verdict_method()}"
         '<section class="block">\n<h2>Where the numbers come from</h2>\n'
-        f"{sources(entries)}</section>\n"
+        f"{sources(entries, subject)}</section>\n"
     )
     footer = (
         f'<p><a href="{INDEX_PAGE}">{esc(name)}</a> · <a href="../../{INDEX_PAGE}">All SDKs</a>'

@@ -15,7 +15,15 @@ from canitrace.rubric import load_rubric
 from canitrace.runner.execute import Outcome, harness_info, run
 
 GOLDEN_DIR = Path(__file__).parent.parent / "fixtures" / "golden" / "measure"
-SCENARIOS = ("chat.basic", "chat.cached", "chat.error")
+RUBRIC = "2"
+"""The rubric the committed results and the goldens are scored with (ADR-0033)."""
+
+
+def scenarios(subject_id: str) -> tuple[str, ...]:
+    """The scenarios a subject runs, as its catalogue entry lists them; skipped ones are not."""
+    return load_subject(subject_id).scenarios
+
+
 VOLATILE = re.compile(
     r"([tT]imeUnixNano|\.traceId|\.spanId|\.parentSpanId|\[service\.instance\.id\]\.stringValue"
     r"|\[process\.pid\]\.intValue"
@@ -51,7 +59,7 @@ def measure_cases(
             layer,
             scenario,
             out=out,
-            rubric=load_rubric("1"),
+            rubric=load_rubric(RUBRIC),
             scorer_version=canitrace.__version__,
             scorer_commit=harness.commit,
             run=partial(run, harness=harness),

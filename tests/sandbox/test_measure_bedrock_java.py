@@ -17,9 +17,9 @@ import pytest
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from tests.sandbox.measure_helpers import (
-    SCENARIOS,
     VOLATILE,
     Subjects,
+    scenarios,
     span_scopes,
     spans_by_content,
 )
@@ -29,7 +29,11 @@ pytestmark = pytest.mark.docker
 SUBJECT = "bedrock-java"
 API = "aws.bedrock.converse"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L3", "L3-auto") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L3", "L3-auto")
+    for scenario in scenarios(SUBJECT)
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 AWS_SDK_SCOPE = "io.opentelemetry.aws-sdk-2.2"
 SCOPES = {
@@ -93,7 +97,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 

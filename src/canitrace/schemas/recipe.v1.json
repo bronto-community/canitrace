@@ -127,7 +127,7 @@
     "repo_path": { "description": "A path in the canitrace repository; the digest pins the content measured.", "type": "string", "pattern": "^(subjects|src)/[A-Za-z0-9._/-]+$" },
     "layer": { "enum": ["L0", "L1", "L2", "L3", "L3-auto", "OBI"] },
     "check": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$" },
-    "area": { "enum": ["call", "usage", "span", "metric", "error"] },
+    "area": { "enum": ["call", "usage", "span", "metric", "error", "agent", "tool", "dup", "resource", "scope"] },
     "package": {
       "type": "object",
       "additionalProperties": false,

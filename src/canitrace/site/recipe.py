@@ -484,7 +484,14 @@ def _names(packages: Iterable[Doc]) -> str:
     return ", ".join(f"{p['name']} {p['version']}" for p in packages)
 
 
-def caveats(install_doc: Doc, layer: str, expect_doc: Doc) -> list[Doc]:
+DUPLICATE_CALL_SPANS = ("span.single", "dup.call_span")
+"""The check that a model call has one call span: rubric 1's, then rubric 2's (ADR-0031)."""
+
+
+def caveats(
+    install_doc: Doc, layer: str, expect_doc: Doc, beta: Sequence[tuple[str, str]] = ()
+) -> list[Doc]:
+    """``beta``: the recipe's scenarios whose driver uses a beta API, with that API."""
     found: list[Doc] = []
     added = [p for p in install_doc["packages"] if p["role"] == "layer"]
     pre = [p for p in added if p["pre_release"]]
@@ -497,6 +504,16 @@ def caveats(install_doc: Doc, layer: str, expect_doc: Doc) -> list[Doc]:
             else "Expect changes between releases."
         )
         found.append({"kind": "pre-release", "text": f"Pre-release packages: {_names(pre)}. {how}"})
+    for scenario, api in beta:
+        found.append(
+            {
+                "kind": "pre-release",
+                "text": (
+                    f"Pre-release API: {scenario} runs {api}, which the SDK marks beta. "
+                    "Expect changes between releases."
+                ),
+            }
+        )
     if outside(layer):
         found.append(
             {
@@ -508,7 +525,9 @@ def caveats(install_doc: Doc, layer: str, expect_doc: Doc) -> list[Doc]:
             }
         )
     doubles = [
-        g for g in expect_doc["gaps"] if g["check"] == "span.single" and g["outcome"] == "fail"
+        g
+        for g in expect_doc["gaps"]
+        if g["check"] in DUPLICATE_CALL_SPANS and g["outcome"] == "fail"
     ]
     losses: list[Doc] = expect_doc["content"].get("off_loses") or []
     if losses:
@@ -586,6 +605,8 @@ def recipe(subject: Subject, entries: Sequence[Entry], found: Standing, role: st
         return None
     install_doc = install(subject, layer, manifests)
     expect_doc = expect(mine, layer)
+    measured = {e.scenario[0] for e in mine}
+    beta = [(s, api) for s, api in sorted(subject.beta.items()) if s in measured]
     return {
         "role": role,
         "layer": found.layer,
@@ -598,7 +619,7 @@ def recipe(subject: Subject, entries: Sequence[Entry], found: Standing, role: st
         "bootstrap": bootstrap(subject, layer),
         "start": start(subject, layer, manifests),
         "expect": expect_doc,
-        "caveats": caveats(install_doc, found.layer, expect_doc),
+        "caveats": caveats(install_doc, found.layer, expect_doc, beta),
         "evidence": evidence(mine),
     }
 
@@ -721,7 +742,7 @@ def _one(values: Iterable[str], what: str) -> str:
 
 def document(subject: Subject, entries: Sequence[Entry], evidence_url: str | None = None) -> Doc:
     """The subject's ``canitrace.recipe/1`` document, validated. Raises RecipeError."""
-    found = verdict(entries)
+    found = verdict(entries, subject.beta)
     scored = score(entries, found)
     inside = in_process(entries) if found and outside(found.winner.layer) else None
     inputs = [e.result["inputs"] for e in entries]

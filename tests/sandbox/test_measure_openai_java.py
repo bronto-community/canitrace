@@ -18,9 +18,9 @@ from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from canitrace.rubric import DEFAULT_API
 from tests.sandbox.measure_helpers import (
-    SCENARIOS,
     VOLATILE,
     Subjects,
+    scenarios,
     span_scopes,
     spans_by_content,
 )
@@ -29,7 +29,11 @@ pytestmark = pytest.mark.docker
 
 SUBJECT = "openai-java"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3-auto") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L1", "L3-auto")
+    for scenario in scenarios(SUBJECT)
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {
     (SUBJECT, "L0"): set[str](),
@@ -96,7 +100,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -135,7 +139,7 @@ def test_requests_reach_the_chat_completions_route(measurements: Subjects, subje
 @pytest.mark.parametrize("subject", [SUBJECT])
 def test_l3_auto_runs_the_agent(measurements: Subjects, subject: str) -> None:
     version = load_subject(subject).layers["L3-auto"].packages[0].version
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject]["L3-auto", scenario].outcomes:
             stderr = (outcome.run_dir / "stderr.txt").read_text("utf-8")
             assert f"opentelemetry-javaagent - version: {version}" in stderr

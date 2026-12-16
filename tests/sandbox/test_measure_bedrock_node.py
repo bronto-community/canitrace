@@ -16,14 +16,18 @@ import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "bedrock-node"
 API = "aws.bedrock.converse"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L3", "L3-auto") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L3", "L3-auto")
+    for scenario in scenarios(SUBJECT)
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 AWS_SDK_SCOPE = "@opentelemetry/instrumentation-aws-sdk"
 SCOPES = {
@@ -89,7 +93,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -98,7 +102,7 @@ def test_spans_come_from_the_layers_instrumentation(
 def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
     """The AWS SDK for JavaScript has no telemetry of its own: the application's SDK receives
     nothing."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for sizes in otlp_sizes(measurements[subject]["L0", scenario]):
             assert sizes["otlp-traces"] == sizes["otlp-metrics"] == sizes["otlp-logs"] == 0
 
@@ -113,7 +117,8 @@ def test_requests_reach_the_converse_route(measurements: Subjects, subject: str)
             journal = (outcome.run_dir / "mock-journal.jsonl").read_text("utf-8").splitlines()
             entries = [json.loads(line) for line in journal]
             path = "/model/amazon.nova-micro-v1%3A0/converse"
-            assert [(e["path"], e["violation"]) for e in entries] == [(path, None)]
+            # One request per model call; the tool and agent scenarios make several.
+            assert {(e["path"], e["violation"]) for e in entries} == {(path, None)}
             request = entries[0]["request"]
             assert request["user_agent"].startswith("aws-sdk-js/")
             assert " lang/js md/nodejs#" in request["user_agent"]

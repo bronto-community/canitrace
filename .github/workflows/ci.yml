@@ -23,7 +23,8 @@ jobs:
   check:
     name: check (python ${{ matrix.python }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # pytest alone takes over 10 minutes on Python 3.14.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

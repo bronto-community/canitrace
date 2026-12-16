@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 
 from canitrace.catalogue import Subject
 from canitrace.results import Entry
+from canitrace.site.checks import semconv_text
 from canitrace.site.icons import icon
 from canitrace.site.markup import (
     RUNTIMES,
@@ -191,7 +192,10 @@ def how() -> str:
 def _measured(entries: Sequence[Entry]) -> str:
     days = sorted({m["created_at"][:10] for e in entries for m in e.manifests})
     rubrics = ", ".join(sorted({e.result["inputs"]["rubric"] for e in entries}))
-    semconv = ", ".join(sorted({e.result["inputs"]["semconv"] for e in entries}))
+    semconv = semconv_text(
+        (e.result["inputs"]["rubric"] for e in entries),
+        (e.result["inputs"]["semconv"] for e in entries),
+    )
     when = days[0] if days[0] == days[-1] else f"{days[0]} to {days[-1]}"
     return f"Measured {when} · rubric {rubrics} · GenAI semantic conventions {semconv}"
 

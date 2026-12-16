@@ -17,14 +17,16 @@ import pytest
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from canitrace.rubric import DEFAULT_API
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "openai-node"
 REPEATS = 2
 CASES = [
-    (SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3", "L3-auto") for scenario in SCENARIOS
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L1", "L3", "L3-auto")
+    for scenario in scenarios(SUBJECT)
 ]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {
@@ -88,7 +90,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_native_and_declined_layers_emit_nothing(measurements: Subjects, subject: str) -> None:
     """The SDK has no OpenTelemetry code, and L3's instrumentation declines it: nothing at all."""
     for layer in ("L0", "L1", "L3"):
-        for scenario in SCENARIOS:
+        for scenario in scenarios(SUBJECT):
             for sizes in otlp_sizes(measurements[subject][layer, scenario]):
                 assert set(sizes.values()) == {0}, (layer, scenario)
 
@@ -97,7 +99,7 @@ def test_native_and_declined_layers_emit_nothing(measurements: Subjects, subject
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -121,7 +123,7 @@ def test_openai_instrumentation_declines_the_sdk_version(
     """The driver went ahead in L3 only because the installed SDK is outside every range the
     instrumentation's release supports (ADR-0023, ADR-0026), which it says on stderr; any other
     reason fails the run (exit 3)."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject]["L3", scenario].outcomes:
             stderr = (outcome.run_dir / "stderr.txt").read_text("utf-8")
             assert DECLINED in stderr

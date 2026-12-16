@@ -15,14 +15,18 @@ import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "gemini-python"
 API = "gcp.gemini.generate_content"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L3", "L3-auto") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L3", "L3-auto")
+    for scenario in scenarios(SUBJECT)
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {("gemini-python", "L3-auto"): {"opentelemetry.instrumentation.httpx"}}
 """The instrumentation scopes each layer's spans come from, and no others. The zero-code bundle
@@ -70,7 +74,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -79,7 +83,7 @@ def test_spans_come_from_the_layers_instrumentation(
 def test_layer_emits_nothing(measurements: Subjects, subject: str, layer: str) -> None:
     """google-genai has no telemetry of its own (L0), and the released instrumentation declines
     google-genai 3 (L3): the application's SDK receives nothing."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for sizes in otlp_sizes(measurements[subject][layer, scenario]):
             assert sizes["otlp-traces"] == sizes["otlp-metrics"] == sizes["otlp-logs"] == 0
 
@@ -88,7 +92,7 @@ def test_layer_emits_nothing(measurements: Subjects, subject: str, layer: str) -
 def test_l3_instrumentation_declines_the_sdk_version(measurements: Subjects, subject: str) -> None:
     """The driver went ahead only because the instrumentation declared the installed SDK out of
     its range (ADR-0023), which it says on stderr; any other reason fails the run (exit 3)."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject]["L3", scenario].outcomes:
             stderr = (outcome.run_dir / "stderr.txt").read_text("utf-8")
             assert "is installed and declines this google-genai" in stderr
@@ -102,7 +106,8 @@ def test_requests_reach_the_generate_content_route(measurements: Subjects, subje
             journal = (outcome.run_dir / "mock-journal.jsonl").read_text("utf-8").splitlines()
             entries = [json.loads(line) for line in journal]
             path = "/v1/models/gemini-3.5-flash-lite:generateContent"
-            assert [(e["path"], e["violation"]) for e in entries] == [(path, None)]
+            # One request per model call; the tool and agent scenarios make several.
+            assert {(e["path"], e["violation"]) for e in entries} == {(path, None)}
             request = entries[0]["request"]
             assert request["client"]["user-agent"].startswith("google-genai-sdk/")
             assert "x-goog-api-key" in request["header_names"]  # by name only

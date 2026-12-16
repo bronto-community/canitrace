@@ -20,9 +20,9 @@ from canitrace.documents import canonical_json, validate
 from canitrace.rubric import DEFAULT_API
 from canitrace.runner.execute import Outcome
 from tests.sandbox.measure_helpers import (
-    SCENARIOS,
     VOLATILE,
     Subjects,
+    scenarios,
     span_scopes,
     spans_by_content,
 )
@@ -31,7 +31,11 @@ pytestmark = pytest.mark.docker
 
 SUBJECT = "spring-ai-java"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3-auto") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L1", "L3-auto")
+    for scenario in scenarios(SUBJECT)
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SPRING = "org.springframework.boot"
 """The scope of every span Spring Boot's Micrometer bridge exports."""
@@ -112,7 +116,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -126,7 +130,7 @@ def test_the_agent_detaches_spring_boots_spans_from_their_parents(
     root: the agent's context bridge does not carry the spans of the application's own SDK
     (ADR-0032). The agent's OkHttp span is a root too, so the one request has two CLIENT spans
     in unrelated traces."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for layer in ("L0", "L3-auto"):
             for outcome in measurements[subject][layer, scenario].outcomes:
                 spans = _spans(outcome)
@@ -185,7 +189,7 @@ def test_requests_reach_the_chat_completions_route(measurements: Subjects, subje
 @pytest.mark.parametrize("subject", [SUBJECT])
 def test_l3_auto_runs_the_agent(measurements: Subjects, subject: str) -> None:
     version = load_subject(subject).layers["L3-auto"].packages[0].version
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject]["L3-auto", scenario].outcomes:
             stderr = (outcome.run_dir / "stderr.txt").read_text("utf-8")
             assert f"opentelemetry-javaagent - version: {version}" in stderr

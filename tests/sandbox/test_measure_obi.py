@@ -1,7 +1,7 @@
 """Layer OBI measured for real: L0's image with OBI next to it (ADR-0021).
 
-Every subject that offers OBI is measured on every scenario with two repeats. This needs a Docker
-host that can run eBPF programs: GitHub's ubuntu-24.04 runners and Docker Desktop can. The
+Every subject that offers OBI is measured on every scenario it runs, with two repeats. This needs
+a Docker host that can run eBPF programs: GitHub's ubuntu-24.04 runners and Docker Desktop can. The
 outcomes are compared with the subject's golden table like the other layers'.
 """
 
@@ -15,13 +15,13 @@ from canitrace.documents import canonical_json, validate
 from canitrace.runner import evidence, obi
 from canitrace.runner.plan import mock_host, pinned_images
 from tests.known_flaky import flaky_unexpected, mask
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, spans_by_content
+from tests.sandbox.measure_helpers import VOLATILE, Subjects, scenarios, spans_by_content
 
 pytestmark = pytest.mark.docker
 
 REPEATS = 2
 SUBJECTS = [s for s in subject_ids() if obi.LAYER in load_subject(s).layers]
-CASES = [(subject, scenario) for subject in SUBJECTS for scenario in SCENARIOS]
+CASES = [(subject, scenario) for subject in SUBJECTS for scenario in scenarios(subject)]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 
 UNORDERED_EXPORTS = {"bedrock-java", "openai-java", "spring-ai-java"}

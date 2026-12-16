@@ -15,14 +15,16 @@ import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "anthropic-python"
 REPEATS = 2
 CASES = [
-    (SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3", "L3-auto") for scenario in SCENARIOS
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L1", "L3", "L3-auto")
+    for scenario in scenarios(SUBJECT)
 ]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {
@@ -79,7 +81,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -88,7 +90,7 @@ def test_spans_come_from_the_layers_instrumentation(
 def test_native_layers_emit_only_traces(measurements: Subjects, subject: str) -> None:
     """The SDK's own tracing has no metrics or logs; debug logging stays on stderr."""
     for layer in ("L0", "L1"):
-        for scenario in SCENARIOS:
+        for scenario in scenarios(SUBJECT):
             for sizes in otlp_sizes(measurements[subject][layer, scenario]):
                 assert sizes["otlp-traces"] > 0
                 assert sizes["otlp-metrics"] == sizes["otlp-logs"] == 0

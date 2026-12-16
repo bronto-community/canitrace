@@ -3,8 +3,8 @@
 langchain-python (L0, L1 LangSmith's OpenTelemetry export, L3 the OpenTelemetry project's
 instrumentation), langgraph-python (the same layers; its L3 declines to load without the langchain
 package) and pydantic-ai-python (L0, L1 its built-in instrumentation, L2 Logfire), every
-scenario, two repeats each. As for openai-python, outcomes are compared with a golden table per
-subject (``tests/fixtures/golden/measure/<subject>.json``), never with evidence digests.
+scenario each runs, two repeats each. As for openai-python, outcomes are compared with a golden
+table per subject (``tests/fixtures/golden/measure/<subject>.json``), never with evidence digests.
 
 To update the goldens after a reviewed change, rerun with CANITRACE_UPDATE_GOLDEN=1.
 """
@@ -19,10 +19,10 @@ from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from tests.known_flaky import flaky_unexpected, mask
 from tests.sandbox.measure_helpers import (
-    SCENARIOS,
     VOLATILE,
     Subjects,
     otlp_sizes,
+    scenarios,
     span_scopes,
 )
 
@@ -38,7 +38,7 @@ CASES = [
     (s, layer, scenario)
     for s, layers in LAYERS.items()
     for layer in layers
-    for scenario in SCENARIOS
+    for scenario in scenarios(s)
 ]
 SUBJECT_VOLATILE = {
     # LangSmith exports the run's output as content; it embeds LangChain's per-run message id
@@ -115,7 +115,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 @pytest.mark.parametrize("subject", LAYERS)
 def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
     """No framework emits OpenTelemetry signals until telemetry is turned on."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(subject):
         for sizes in otlp_sizes(measurements[subject]["L0", scenario]):
             assert set(sizes.values()) == {0}
 
@@ -124,7 +124,7 @@ def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(subject):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 

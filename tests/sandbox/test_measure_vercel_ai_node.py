@@ -17,13 +17,17 @@ import pytest
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from canitrace.rubric import DEFAULT_API
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "vercel-ai-node"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L2", "L3-auto") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L2", "L3-auto")
+    for scenario in scenarios(SUBJECT)
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {
     (SUBJECT, "L2"): {"gen_ai"},
@@ -93,7 +97,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
     """The AI SDK has no OpenTelemetry code of its own: nothing until an integration is
     registered."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for sizes in otlp_sizes(measurements[subject]["L0", scenario]):
             assert set(sizes.values()) == {0}
 
@@ -102,7 +106,7 @@ def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -110,7 +114,7 @@ def test_spans_come_from_the_layers_instrumentation(
 @pytest.mark.parametrize("subject", [SUBJECT])
 def test_l2_emits_traces_and_metrics_but_no_logs(measurements: Subjects, subject: str) -> None:
     """@ai-sdk/otel records spans and its duration histogram, and no logs."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for sizes in otlp_sizes(measurements[subject]["L2", scenario]):
             assert sizes["otlp-traces"] > 0
             assert sizes["otlp-metrics"] > 0

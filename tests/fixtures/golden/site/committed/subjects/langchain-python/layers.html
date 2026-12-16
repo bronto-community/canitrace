@@ -353,7 +353,7 @@ footer.prov details>div,footer.prov details>dl{padding-bottom:1rem}
 <li>A tie goes to the setup with more conformance passes: the same values under the semantic conventions' names and types.</li>
 <li>A tie on both goes to the earlier setup in this order: Built in (L0); Built in, all options on (L1); Vendor instrumentation (L2); OpenTelemetry instrumentation (L3); OpenTelemetry zero-code bundle (L3-auto); eBPF instrumentation (OBI) (OBI).</li>
 </ol>
-<p>The score is the share of capability checks that pass, out of 100. Out of the box is the SDK as installed, in an application that runs the OpenTelemetry SDK with OTLP export and nothing added for this SDK. The best setup is flagged as a pre-release when a package it adds (for built-in telemetry, the SDK itself) has a pre-release version, such as 1.3b0 or 2.0rc1. All of this covers telemetry only: not overhead, not maintenance, not setups used together. It is computed from the committed results when the page is built.</p>
+<p>The score is the share of capability checks that pass, out of 100. Out of the box is the SDK as installed, in an application that runs the OpenTelemetry SDK with OTLP export and nothing added for this SDK. The best setup is flagged as a pre-release when a package it adds (for built-in telemetry, the SDK itself) has a pre-release version, such as 1.3b0 or 2.0rc1, or when a scenario runs an API the SDK marks beta, such as a tool runner under client.beta. All of this covers telemetry only: not overhead, not maintenance, not setups used together. It is computed from the committed results when the page is built.</p>
 </div>
 </section>
 <section class="block">
