@@ -226,6 +226,9 @@ class Subject:
     """How to tell this subject from others behind the same package (ADR-0027)."""
     lookup_also: tuple[str, ...] = ()
     """Further package names, normalised, that lead to this subject (ADR-0027)."""
+    agent_entrypoint: str = "agent"
+    """What the agent.loop driver invokes: an agent, or a workflow the application defines,
+    which rubric v2's agent.operation expects as invoke_workflow (ADR-0033)."""
 
     def layer(self, layer_id: str) -> Layer:
         if layer_id not in self.layers:
@@ -608,6 +611,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         api=api,
         lookup_hint=document.get("lookup", {}).get("hint"),
         lookup_also=tuple(document.get("lookup", {}).get("also", ())),
+        agent_entrypoint=document.get("agent_entrypoint", "agent"),
     )
     if not problems:
         problems = _runtime_problems(subject) + _lookup_problems(subject)

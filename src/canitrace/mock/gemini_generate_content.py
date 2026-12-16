@@ -161,7 +161,11 @@ def _header_facts(headers: Sequence[tuple[str, str]]) -> Doc:
         lower = name.lower()
         if lower in KEPT_HEADERS and lower not in kept:
             kept[lower] = _clip(value)
-    return {"header_names": names, "client": kept}
+    return {
+        "header_names": names,
+        "propagation_headers": script.propagation_counts(headers),
+        "client": kept,
+    }
 
 
 def _parse(body: bytes) -> Doc | None:

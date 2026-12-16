@@ -191,6 +191,7 @@ def test_journal_entry_records_the_request() -> None:
                 "x-stainless-lang",
                 "x-stainless-retry-count",
             ],
+            "propagation_headers": {"baggage": 0, "traceparent": 0, "tracestate": 0},
             "user_agent": "OpenAI/Python 9.9.9",
             "x_stainless": {"x-stainless-lang": "python", "x-stainless-retry-count": "0"},
         },
@@ -199,6 +200,23 @@ def test_journal_entry_records_the_request() -> None:
         "violation": None,
     }
     assert SECRET.encode() not in journal_line(entry)
+
+
+def test_journal_counts_propagation_headers_never_their_values() -> None:
+    """Two traceparent headers on one request are a duplicate (ADR-0031); the journal counts
+    them, by any capitalisation, and keeps no value."""
+    headers = [
+        ("traceparent", "00-5b8efff798038103d269b633813fc60c-eee19b7ec3c1b174-01"),
+        ("Traceparent", "00-5b8efff798038103d269b633813fc60c-eee19b7ec3c1b175-01"),
+        ("baggage", "k=v"),
+    ]
+    _, entry = respond(scenario("chat.basic"), request(headers=headers))
+    assert entry["request"]["propagation_headers"] == {
+        "baggage": 1,
+        "traceparent": 2,
+        "tracestate": 0,
+    }
+    assert b"eee19b7ec3c1b174" not in journal_line(entry)
 
 
 def test_journal_line_is_one_canonical_line() -> None:

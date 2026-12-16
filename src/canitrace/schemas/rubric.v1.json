@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:canitrace:schema:rubric:1",
   "title": "canitrace rubric, version 1",
-  "description": "The curated list of checks and how each is evaluated. See ADR-0010.",
+  "description": "The curated list of checks and how each is evaluated. See ADR-0010. The optional semconv_also, tool_span, agent_span, a check's span, and the probes metric_readings, span_tree, duplicates, service_name and scope_name came with rubric v2 (ADR-0031, ADR-0033).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "version", "semconv", "call_span", "checks"],
@@ -10,12 +10,24 @@
     "schema": { "const": "canitrace.rubric/1" },
     "version": { "$ref": "#/$defs/version" },
     "semconv": { "$ref": "#/$defs/version" },
+    "semconv_also": {
+      "description": "Further convention versions whose names also pass conformance where a probe lists a reading for them (ADR-0033). A genai- prefix names the semantic-conventions-genai repository, a bare version the main repository. Not the target (checked in code).",
+      "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/version" }
+    },
     "call_span": {
       "description": "How to recognise the span of one model call, under any naming.",
       "type": "object",
       "additionalProperties": false,
       "required": ["markers"],
       "properties": { "markers": { "$ref": "#/$defs/names" } }
+    },
+    "tool_span": {
+      "description": "How to recognise the span of a tool execution: it carries one of the markers, with the marker's value where one is given (ADR-0033). Lenient on purpose; the checks are strict.",
+      "$ref": "#/$defs/markers"
+    },
+    "agent_span": {
+      "description": "How to recognise the span of an agent or workflow invocation, as tool_span does (ADR-0033).",
+      "$ref": "#/$defs/markers"
     },
     "checks": {
       "description": "Sorted by id, ids unique (checked in code).",
@@ -32,8 +44,31 @@
     "truth_key": {
       "enum": [
         "calls", "operation", "provider", "request_model", "response_model", "response_id",
-        "finish_reasons", "input_tokens", "output_tokens", "cache_read_input_tokens"
-      ]
+        "finish_reasons", "input_tokens", "output_tokens", "cache_read_input_tokens",
+        "tool_calls", "tool_name", "tool_call_id", "agent_name", "agent_operation"
+      ],
+      "description": "A key of the scenario's truth or of one of its turns, or one the scorer derives (ADR-0033): tool_calls, the number of tool calls over the turns; tool_name and tool_call_id, those of the tool call a tool span is matched to; agent_operation, invoke_agent, or invoke_workflow for a subject that declares agent_entrypoint = workflow."
+    },
+    "markers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["markers"],
+      "properties": {
+        "markers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["attribute", "source"],
+            "properties": {
+              "attribute": { "$ref": "#/$defs/attribute" },
+              "value": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "source": { "type": "string", "minLength": 1, "maxLength": 80 }
+            }
+          }
+        }
+      }
     },
     "aliases": {
       "description": "Other names that carry the same information. They count for capability only.",
@@ -57,12 +92,20 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 80 },
         "spec_backing": { "enum": ["stable", "development", "proposed", "none"] },
         "scenarios": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/slug" } },
+        "span": {
+          "description": "The spans a span probe reads: call spans (the default), tool spans or agent spans. The rubric defines the markers of the kind it names (checked in code, ADR-0033).",
+          "enum": ["call", "tool", "agent"]
+        },
         "probe": {
           "oneOf": [
             { "$ref": "#/$defs/span_attribute" },
             { "$ref": "#/$defs/span_shape" },
             { "$ref": "#/$defs/span_count" },
-            { "$ref": "#/$defs/metric" }
+            { "$ref": "#/$defs/metric" },
+            { "$ref": "#/$defs/metric_readings" },
+            { "$ref": "#/$defs/span_tree" },
+            { "$ref": "#/$defs/duplicates" },
+            { "$ref": "#/$defs/identity" }
           ]
         }
       }
@@ -84,6 +127,11 @@
             {
               "type": "object", "additionalProperties": false, "required": ["present"],
               "properties": { "present": { "const": true } }
+            },
+            {
+              "description": "A fixed value, the same for every subject (ADR-0033).",
+              "type": "object", "additionalProperties": false, "required": ["value"],
+              "properties": { "value": { "type": "string", "minLength": 1, "maxLength": 128 } }
             }
           ]
         },
@@ -101,14 +149,23 @@
       }
     },
     "span_count": {
+      "description": "How many spans of the check's kind there are. Of agent spans, only the roots count: those under no other agent span (ADR-0033).",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "expect"],
       "properties": {
         "type": { "const": "span_count" },
         "expect": {
-          "type": "object", "additionalProperties": false, "required": ["truth"],
-          "properties": { "truth": { "const": "calls" } }
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["truth"],
+              "properties": { "truth": { "enum": ["calls", "tool_calls"] } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["value"],
+              "properties": { "value": { "type": "integer", "minimum": 1 } }
+            }
+          ]
         }
       }
     },
@@ -128,25 +185,112 @@
               "type": "object", "additionalProperties": false, "required": ["count"],
               "properties": { "count": { "const": "calls" } }
             },
-            {
-              "type": "object", "additionalProperties": false, "required": ["sum_by"],
-              "properties": {
-                "sum_by": {
-                  "type": "object", "additionalProperties": false, "required": ["attribute", "values"],
-                  "properties": {
-                    "attribute": { "$ref": "#/$defs/attribute" },
-                    "values": {
-                      "type": "object", "minProperties": 1,
-                      "additionalProperties": { "$ref": "#/$defs/truth_key" }
-                    }
-                  }
-                }
-              }
-            }
+            { "$ref": "#/$defs/sum_by" }
           ]
         },
         "aliases": { "$ref": "#/$defs/aliases" }
       }
+    },
+    "sum_by": {
+      "type": "object", "additionalProperties": false, "required": ["sum_by"],
+      "properties": {
+        "sum_by": {
+          "type": "object", "additionalProperties": false, "required": ["attribute", "values"],
+          "properties": {
+            "attribute": { "$ref": "#/$defs/attribute" },
+            "values": {
+              "type": "object", "minProperties": 1,
+              "additionalProperties": { "$ref": "#/$defs/truth_key" }
+            }
+          }
+        }
+      }
+    },
+    "metric_readings": {
+      "description": "A metric whose name or shape differs between the convention versions the rubric reads: one reading per version, each of one or more metrics that must all hold. Conformance passes under the exact names, instruments, units and required attributes of any one reading, capability under the values of any reading (ADR-0033).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "readings"],
+      "properties": {
+        "type": { "const": "metric_readings" },
+        "readings": {
+          "description": "At most one per version; each version is the rubric's semconv or in its semconv_also (checked in code).",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["semconv", "measures"],
+            "properties": {
+              "semconv": { "$ref": "#/$defs/version" },
+              "measures": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/measure" } }
+            }
+          }
+        }
+      }
+    },
+    "measure": {
+      "description": "One metric of a reading and what its data points add up to. filter keeps only the data points whose attribute has the value given, or the truth's value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "instrument", "unit", "required_attributes", "expect"],
+      "properties": {
+        "metric": { "$ref": "#/$defs/attribute" },
+        "instrument": { "enum": ["histogram", "sum", "gauge"] },
+        "unit": { "type": "string", "maxLength": 32 },
+        "required_attributes": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/attribute" } },
+        "filter": {
+          "type": "object", "additionalProperties": false, "required": ["attribute"],
+          "properties": {
+            "attribute": { "$ref": "#/$defs/attribute" },
+            "value": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "truth": { "$ref": "#/$defs/truth_key" }
+          },
+          "oneOf": [{ "required": ["value"] }, { "required": ["truth"] }]
+        },
+        "expect": {
+          "oneOf": [
+            {
+              "type": "object", "additionalProperties": false, "required": ["count"],
+              "properties": { "count": { "enum": ["calls", "tool_calls"] } }
+            },
+            {
+              "type": "object", "additionalProperties": false, "required": ["sum"],
+              "properties": { "sum": { "$ref": "#/$defs/truth_key" } }
+            },
+            { "$ref": "#/$defs/sum_by" }
+          ]
+        }
+      }
+    },
+    "span_tree": {
+      "description": "One root agent span, from which every call span and tool span of the run descends, in its trace (ADR-0033). Both axes agree.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "span_tree" } }
+    },
+    "duplicates": {
+      "description": "Telemetry reported more than once for one thing (ADR-0031): HTTP client spans to the mock per request, traceparent headers per request (from the mock journal), GenAI metric data points per operation, or spans exported twice. counters, for metric: token counters whose total is checked against a truth key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "of"],
+      "properties": {
+        "type": { "const": "duplicates" },
+        "of": { "enum": ["http_span", "propagation", "metric", "export"] },
+        "counters": {
+          "type": "object", "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/attribute" },
+          "additionalProperties": { "$ref": "#/$defs/truth_key" }
+        }
+      }
+    },
+    "identity": {
+      "description": "Who reported the call spans (issue #29). service_name: the resource's service.name is the configured one (OTEL_SERVICE_NAME). scope_name: the instrumentation scope has a name. Both axes agree.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "enum": ["service_name", "scope_name"] } }
     }
   }
 }

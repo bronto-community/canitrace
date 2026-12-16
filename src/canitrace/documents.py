@@ -97,6 +97,35 @@ def _rubric_problems(document: dict[str, Any]) -> list[str]:
             unknown = set(_PLACEHOLDER.findall(probe["expect"])) - set(truth_keys)
             if unknown:
                 problems.append(f"check {check['id']}: unknown placeholders {sorted(unknown)}")
+        problems += _rubric_v2_check_problems(document, check)
+    if document["semconv"] in document.get("semconv_also", []):
+        problems.append("/semconv_also: the target is not another version")
+    return problems
+
+
+def _rubric_v2_check_problems(rubric: dict[str, Any], check: dict[str, Any]) -> list[str]:
+    """Rules for the rubric v2 fields of one check (ADR-0033)."""
+    problems: list[str] = []
+    probe = check["probe"]
+    span = check.get("span", "call")
+    if span != "call" and f"{span}_span" not in rubric:
+        problems.append(
+            f"check {check['id']}: reads {span} spans, but the rubric has no {span}_span"
+        )
+    span_probes = ("span_attribute", "span_kind", "span_name", "span_status", "span_count")
+    if span != "call" and probe["type"] not in (*span_probes, "metric_readings"):
+        problems.append(f"check {check['id']}: a {probe['type']} probe reads no {span} spans")
+    if probe["type"] == "span_count" and ("value" in probe["expect"]) != (span == "agent"):
+        problems.append(f"check {check['id']}: a fixed count is for root agent spans only")
+    if probe["type"] == "metric_readings":
+        versions = [r["semconv"] for r in probe["readings"]]
+        known = {rubric["semconv"], *rubric.get("semconv_also", [])}
+        if len(set(versions)) != len(versions):
+            problems.append(f"check {check['id']}: one reading per version")
+        if set(versions) - known:
+            problems.append(f"check {check['id']}: readings of unknown versions")
+    if probe["type"] == "duplicates" and "counters" in probe and probe["of"] != "metric":
+        problems.append(f"check {check['id']}: counters are for duplicate metrics only")
     return problems
 
 
@@ -154,6 +183,8 @@ def _subject_problems(document: dict[str, Any]) -> list[str]:
     both = sorted(set(skipped) & set(document["scenarios"]))
     if both:
         problems.append(f"/skipped: {both} are both run and skipped")
+    if "agent_entrypoint" in document and "agent.loop" not in document["scenarios"]:
+        problems.append("/agent_entrypoint: the subject does not run agent.loop")
     beta = [b["scenario"] for b in document.get("beta", [])]
     problems += _sorted_unique(beta, "beta scenarios")
     not_run = sorted(set(beta) - set(document["scenarios"]))

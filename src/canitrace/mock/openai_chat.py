@@ -158,7 +158,12 @@ def _header_facts(headers: Sequence[tuple[str, str]]) -> Doc:
             user_agent = _clip(value)
         elif lower.startswith(KEPT_PREFIX) and lower not in stainless:
             stainless[lower] = _clip(value)
-    return {"header_names": names, "user_agent": user_agent, "x_stainless": stainless}
+    return {
+        "header_names": names,
+        "propagation_headers": script.propagation_counts(headers),
+        "user_agent": user_agent,
+        "x_stainless": stainless,
+    }
 
 
 def _parse(body: bytes) -> Doc | None:

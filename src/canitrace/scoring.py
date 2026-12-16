@@ -2,6 +2,10 @@
 
 `score` is a pure function: the same repeats, rubric and scorer identity give a byte-identical
 result. It reads no clock, no environment and no files other than the packaged scenario.
+
+The rubric's own version picks how its checks are evaluated: rubric 1 here, rubric 2 in
+``canitrace.scoring_v2`` (ADR-0033). A result records the rubric it was scored with, and
+``canitrace.rubric.rubric_of`` loads that rubric again to re-score it.
 """
 
 import json
@@ -11,7 +15,14 @@ from typing import Any, cast
 
 from canitrace.documents import DocumentError, digest, validate
 from canitrace.otlp import OtlpError, Point, Span, Value, read_points, read_spans
-from canitrace.rubric import checks_for, load_scenario, manifest_api, truth_keys, unreported_keys
+from canitrace.rubric import (
+    available_truth,
+    checks_for,
+    load_scenario,
+    manifest_api,
+    truth_keys,
+    unreported_keys,
+)
 
 Doc = dict[str, Any]
 Truth = Mapping[str, Any]
@@ -31,28 +42,65 @@ class Unreadable:
     reason: str
 
 
+NOT_CAPTURED = Unreadable("not captured")
+
+
 @dataclass(frozen=True)
 class Repeat:
+    """One run's evidence. ``journal`` is the mock journal, one entry per request; only rubric
+    v2's duplicate checks read it (ADR-0031)."""
+
     manifest: Doc
     index: Doc
     spans: tuple[Span, ...] | Unreadable
     points: tuple[Point, ...] | Unreadable
+    journal: tuple[Doc, ...] | Unreadable = NOT_CAPTURED
 
     @classmethod
     def from_otlp(
-        cls, manifest: Doc, index: Doc, traces: bytes | None, metrics: bytes | None
+        cls,
+        manifest: Doc,
+        index: Doc,
+        traces: bytes | None,
+        metrics: bytes | None,
+        journal: bytes | None = None,
     ) -> "Repeat":
-        """Build a repeat from raw OTLP/JSON exports; None means the signal was not captured."""
-        return cls(manifest, index, _read(read_spans, traces), _read(read_points, metrics))
+        """Build a repeat from raw OTLP/JSON exports and the mock journal; None means the
+        signal was not captured."""
+        return cls(
+            manifest,
+            index,
+            _read(read_spans, traces),
+            _read(read_points, metrics),
+            _read_journal(journal),
+        )
 
 
 def _read[T](reader: Callable[[bytes], T], data: bytes | None) -> T | Unreadable:
     if data is None:
-        return Unreadable("not captured")
+        return NOT_CAPTURED
     try:
         return reader(data)
     except OtlpError as error:
         return Unreadable(f"unreadable OTLP: {error}")
+
+
+def _read_journal(data: bytes | None) -> tuple[Doc, ...] | Unreadable:
+    """The mock journal's entries: JSON lines, one object per request (ADR-0013)."""
+    if data is None:
+        return NOT_CAPTURED
+    entries: list[Doc] = []
+    try:
+        for number, line in enumerate(data.decode("utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
+            entry: object = json.loads(line)
+            if not isinstance(entry, dict):
+                return Unreadable(f"unreadable journal: line {number} is not an object")
+            entries.append(cast(Doc, entry))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        return Unreadable(f"unreadable journal: {error}")
+    return tuple(entries)
 
 
 @dataclass(frozen=True)
@@ -66,7 +114,7 @@ MISSING = Verdict("missing")
 # --- value helpers ------------------------------------------------------------------------
 
 
-def _type_label(value: Value) -> str:
+def type_label(value: Value) -> str:
     match value:
         case bool():
             return "bool"
@@ -85,14 +133,14 @@ def _type_label(value: Value) -> str:
             return "map"
 
 
-def _short(value: object) -> str:
+def short(value: object) -> str:
     if isinstance(value, tuple):
         value = list(cast(tuple[object, ...], value))
     text = json.dumps(value, ensure_ascii=False, default=str)
     return text if len(text) <= 60 else text[:57] + "..."
 
 
-def _note(text: str) -> str:
+def note(text: str) -> str:
     return text if len(text) <= 200 else text[:197] + "..."
 
 
@@ -101,7 +149,7 @@ def _non_empty(value: Value) -> bool:
 
 
 def _strict_equal(value: Value, expected: object, value_type: str) -> bool:
-    if _type_label(value) != value_type:
+    if type_label(value) != value_type:
         return False
     if value_type == "string[]":
         return value == tuple(cast(list[str], expected))
@@ -143,7 +191,7 @@ def true_values(truth: Truth, key: str) -> list[object]:
     return [truth[key], *equivalents.get(key, [])]
 
 
-def _call_spans(spans: Sequence[Span], rubric: Doc, truth: Truth) -> list[Span]:
+def call_spans(spans: Sequence[Span], rubric: Doc, truth: Truth) -> list[Span]:
     markers = rubric["call_span"]["markers"]
     return [
         span
@@ -162,12 +210,12 @@ def _off_call_spans(
             continue
         for name in names:
             if name in span.attributes:
-                where = f"non-call span {_short(span.name)}"
-                return Verdict("fail", _note(f"{name} present only on {where}"))
+                where = f"non-call span {short(span.name)}"
+                return Verdict("fail", note(f"{name} present only on {where}"))
     return None
 
 
-def _span_attribute(
+def span_attribute(
     spans: Sequence[Span], calls: Sequence[Span], probe: Doc, truth: Truth
 ) -> tuple[Verdict, Verdict]:
     """Score an attribute on the call spans; one found only on another span fails both axes."""
@@ -183,10 +231,10 @@ def _span_attribute(
 
     def strict(value: Value) -> bool:
         if present:
-            return _type_label(value) == value_type and _non_empty(value)
+            return type_label(value) == value_type and _non_empty(value)
         return any(_strict_equal(value, e, value_type) for e in accepted)
 
-    wanted = "a value" if present else _short(expected)
+    wanted = "a value" if present else short(expected)
 
     names = (attribute, *aliases)
     found = [(n, s.attributes[n]) for s in calls for n in names if n in s.attributes]
@@ -196,10 +244,10 @@ def _span_attribute(
         hit = next(((n, v) for n, v in found if lenient(v)), None)
         if hit:
             alias = " (alias)" if hit[0] != attribute else ""
-            capability = Verdict("pass", _note(f"{hit[0]} {_type_label(hit[1])}{alias}"))
+            capability = Verdict("pass", note(f"{hit[0]} {type_label(hit[1])}{alias}"))
         else:
             name, value = found[0]
-            capability = Verdict("fail", _note(f"{name}={_short(value)}, expected {wanted}"))
+            capability = Verdict("fail", note(f"{name}={short(value)}, expected {wanted}"))
 
     problems: list[str] = []
     for span in calls:
@@ -208,18 +256,18 @@ def _span_attribute(
         value = span.attributes[attribute]
         if _OPERATION not in span.attributes:
             problems.append(f"{attribute} on a span without {_OPERATION}")
-        elif _type_label(value) != value_type:
-            problems.append(f"{attribute} is {_type_label(value)}, expected {value_type}")
+        elif type_label(value) != value_type:
+            problems.append(f"{attribute} is {type_label(value)}, expected {value_type}")
         elif not strict(value):
-            problems.append(f"{attribute}={_short(value)}, expected {wanted}")
+            problems.append(f"{attribute}={short(value)}, expected {wanted}")
         else:
-            return capability, Verdict("pass", _note(f"{attribute} {value_type}"))
+            return capability, Verdict("pass", note(f"{attribute} {value_type}"))
     if problems:
-        return capability, Verdict("fail", _note(problems[0]))
+        return capability, Verdict("fail", note(problems[0]))
     return capability, _off_call_spans(spans, calls, (attribute,)) or MISSING
 
 
-def _span_shape(spans: Sequence[Span], probe: Doc, truth: Truth) -> Verdict:
+def span_shape(spans: Sequence[Span], probe: Doc, truth: Truth) -> Verdict:
     kind: str = probe["type"]
     expected: str = probe["expect"]
     if kind == "span_name":
@@ -231,11 +279,11 @@ def _span_shape(spans: Sequence[Span], probe: Doc, truth: Truth) -> Verdict:
         return {"span_kind": span.kind, "span_name": span.name, "span_status": span.status}[kind]
 
     if any(actual(s) == expected for s in spans):
-        return Verdict("pass", _note(_short(expected)))
-    return Verdict("fail", _note(f"{_short(actual(spans[0]))}, expected {_short(expected)}"))
+        return Verdict("pass", note(short(expected)))
+    return Verdict("fail", note(f"{short(actual(spans[0]))}, expected {short(expected)}"))
 
 
-def _span_count(spans: Sequence[Span], truth: Truth) -> Verdict:
+def span_count(spans: Sequence[Span], truth: Truth) -> Verdict:
     calls: int = truth["calls"]
     if not spans:
         return MISSING
@@ -273,7 +321,7 @@ def merge_streams(points: Sequence[Point]) -> list[Point]:
     return list(merged.values())
 
 
-def _measure(streams: Sequence[Point], expect: Doc, truth: Truth) -> str | None:
+def measure(streams: Sequence[Point], expect: Doc, truth: Truth) -> str | None:
     """None when the streams carry the true values, else a note on the first difference."""
     if "count" in expect:
         total = sum(p.count or 0 for p in streams)
@@ -285,7 +333,7 @@ def _measure(streams: Sequence[Point], expect: Doc, truth: Truth) -> str | None:
         total = sum((p.sum if p.sum is not None else p.value) or 0 for p in selected)
         if not selected or total != truth[key]:
             whole = isinstance(total, float) and total.is_integer()
-            shown = "none" if not selected else _short(int(total) if whole else total)
+            shown = "none" if not selected else short(int(total) if whole else total)
             return f"{sum_by['attribute']}={value} sum {shown}, expected {truth[key]}"
     return None
 
@@ -299,15 +347,15 @@ def _metric(points: Sequence[Point], probe: Doc, truth: Truth) -> tuple[Verdict,
         selected = [p for p in streams if p.metric == candidate]
         if not selected:
             continue
-        difference = _measure(selected, probe["expect"], truth)
+        difference = measure(selected, probe["expect"], truth)
         if difference is None:
             alias = " (alias)" if candidate != name else ""
-            capability = Verdict("pass", _note(f"{candidate} {selected[0].instrument}{alias}"))
+            capability = Verdict("pass", note(f"{candidate} {selected[0].instrument}{alias}"))
             break
         first_failure = first_failure or f"{candidate}: {difference}"
     else:
         if first_failure:
-            capability = Verdict("fail", _note(first_failure))
+            capability = Verdict("fail", note(first_failure))
 
     selected = [p for p in streams if p.metric == name]
     if not selected:
@@ -318,19 +366,19 @@ def _metric(points: Sequence[Point], probe: Doc, truth: Truth) -> tuple[Verdict,
         problems.append(f"{name} is {'/'.join(instruments)}, expected {probe['instrument']}")
     units = sorted({p.unit for p in selected})
     if units != [probe["unit"]]:
-        problems.append(f"{name} unit {_short('/'.join(units))}, expected {_short(probe['unit'])}")
-    absent = sorted(set(probe["required_attributes"]) - _common(selected))
+        problems.append(f"{name} unit {short('/'.join(units))}, expected {short(probe['unit'])}")
+    absent = sorted(set(probe["required_attributes"]) - common_attributes(selected))
     if absent:
         problems.append(f"{name} points lack {', '.join(absent)}")
-    difference = _measure(selected, probe["expect"], truth)
+    difference = measure(selected, probe["expect"], truth)
     if difference:
         problems.append(f"{name}: {difference}")
     if problems:
-        return capability, Verdict("fail", _note(problems[0]))
-    return capability, Verdict("pass", _note(f"{name} {probe['instrument']}"))
+        return capability, Verdict("fail", note(problems[0]))
+    return capability, Verdict("pass", note(f"{name} {probe['instrument']}"))
 
 
-def _common(points: Sequence[Point]) -> set[str]:
+def common_attributes(points: Sequence[Point]) -> set[str]:
     common: set[str] | None = None
     for point in points:
         common = set(point.attributes) if common is None else common & set(point.attributes)
@@ -344,18 +392,33 @@ def _evaluate(check: Doc, repeat: Repeat, rubric: Doc, truth: Truth) -> tuple[Ve
     probe = check["probe"]
     if probe["type"] == "metric":
         if isinstance(repeat.points, Unreadable):
-            failed = Verdict("error", _note(f"metrics {repeat.points.reason}"))
+            failed = Verdict("error", note(f"metrics {repeat.points.reason}"))
             return failed, failed
         return _metric(repeat.points, probe, truth)
     if isinstance(repeat.spans, Unreadable):
-        failed = Verdict("error", _note(f"traces {repeat.spans.reason}"))
+        failed = Verdict("error", note(f"traces {repeat.spans.reason}"))
         return failed, failed
-    calls = _call_spans(repeat.spans, rubric, truth)
+    calls = call_spans(repeat.spans, rubric, truth)
     if probe["type"] == "span_attribute":
-        return _span_attribute(repeat.spans, calls, probe, truth)
-    verdict = _span_count(calls, truth) if probe["type"] == "span_count" else None
-    verdict = verdict or _span_shape(calls, probe, truth)
+        return span_attribute(repeat.spans, calls, probe, truth)
+    verdict = span_count(calls, truth) if probe["type"] == "span_count" else None
+    verdict = verdict or span_shape(calls, probe, truth)
     return verdict, verdict
+
+
+type Evaluate = Callable[[Doc, Repeat], tuple[Verdict, Verdict]]
+
+
+def _engine(rubric: Doc, truth: Truth, agent_entrypoint: str) -> Evaluate:
+    """How the rubric's checks are evaluated, picked by the rubric's version."""
+    if rubric["version"] == "1":
+        return lambda check, repeat: _evaluate(check, repeat, rubric, truth)
+    if rubric["version"] == "2":
+        # Imported here: rubric v2's checks build on this module's helpers.
+        from canitrace import scoring_v2
+
+        return scoring_v2.evaluator(rubric, truth, agent_entrypoint)
+    raise ScoringError(f"no scorer for rubric version {rubric['version']}")
 
 
 def _combine(verdicts: Sequence[Verdict]) -> Doc:
@@ -402,8 +465,12 @@ def score(
     scorer_version: str,
     scorer_commit: str,
     not_applicable: frozenset[str] = frozenset(),
+    agent_entrypoint: str = "agent",
 ) -> Doc:
-    """Score every repeat of one subject, layer and scenario; returns a validated result."""
+    """Score every repeat of one subject, layer and scenario; returns a validated result.
+
+    ``agent_entrypoint`` is the subject's declaration of what its agent.loop driver invokes
+    (ADR-0033); only rubric v2's agent checks read it."""
     _check_inputs(repeats)
     manifest = repeats[0].manifest
     scenario = load_scenario(
@@ -413,6 +480,7 @@ def score(
     )
     truth: Truth = scenario["truth"]
     checks = checks_for(rubric, scenario["id"])
+    evaluate = _engine(rubric, truth, agent_entrypoint)
     unknown = sorted(not_applicable - {c["id"] for c in checks})
     if unknown:
         raise ScoringError(f"declared not applicable but not in this scenario: {unknown}")
@@ -424,7 +492,7 @@ def score(
                 f"check {check['id']}: the API does not report its values; "
                 "the subject must declare it not applicable"
             )
-        if truth_keys(check) - set(truth):
+        if truth_keys(check) - available_truth(truth):
             raise ScoringError(f"check {check['id']}: scenario truth lacks its values")
 
     entries: list[Doc] = []
@@ -432,7 +500,7 @@ def score(
         if check["id"] in not_applicable:
             verdicts = [(Verdict("not_applicable"), Verdict("not_applicable"))] * len(repeats)
         else:
-            verdicts = [_evaluate(check, r, rubric, truth) for r in repeats]
+            verdicts = [evaluate(check, r) for r in repeats]
         backed = check["spec_backing"] != "none"
         entries.append(
             {

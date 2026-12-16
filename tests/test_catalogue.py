@@ -30,6 +30,7 @@ from canitrace.catalogue import (
 )
 from canitrace.rubric import (
     checks_for,
+    known_checks,
     load_rubric,
     load_scenario,
     scenario_versions,
@@ -75,8 +76,7 @@ def test_every_subject_loads(subject_id: str) -> None:
     subject = load_subject(subject_id)
     assert subject.id == subject_id
     assert subject.directory == (CATALOGUE_DIR / subject_id).resolve()
-    rubric_checks = {c["id"] for c in load_rubric("1")["checks"]}
-    assert set(subject.not_applicable) <= rubric_checks
+    assert set(subject.not_applicable) <= known_checks()
 
 
 def test_a_family_has_one_title_and_kind() -> None:
@@ -669,6 +669,35 @@ def test_a_scenario_is_not_both_run_and_skipped(tmp_path: Path) -> None:
 )
 def test_skipped_entries_are_checked(tmp_path: Path, skipped: list[Doc], problem: str) -> None:
     _expect(tmp_path, re.escape(problem), document=subject_document(skipped=skipped))
+
+
+AGENT_SCENARIOS = ["agent.loop", "chat.basic"]
+
+
+def test_agent_entrypoint_loads(tmp_path: Path) -> None:
+    # ADR-0033: a graph the application defines is a workflow, reported as invoke_workflow.
+    write_subject(
+        tmp_path, subject_document(scenarios=AGENT_SCENARIOS, agent_entrypoint="workflow")
+    )
+    assert load_subject("example-sdk", tmp_path).agent_entrypoint == "workflow"
+
+
+def test_agent_entrypoint_is_optional(tmp_path: Path) -> None:
+    write_subject(tmp_path)
+    assert load_subject("example-sdk", tmp_path).agent_entrypoint == "agent"
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"agent_entrypoint": "workflow"}, "the subject does not run agent.loop"),
+        ({"scenarios": AGENT_SCENARIOS, "agent_entrypoint": "graph"}, "is not one of"),
+    ],
+)
+def test_agent_entrypoint_is_checked(
+    tmp_path: Path, changes: dict[str, object], problem: str
+) -> None:
+    _expect(tmp_path, re.escape(problem), document=subject_document(**changes))
 
 
 RUNNER = "https://example.com/docs/tool-runner"

@@ -32,17 +32,36 @@ def attributes(attrs: Attrs) -> list[dict[str, Any]]:
     return [{"key": k, "value": any_value(v)} for k, v in attrs.items()]
 
 
-def span(name: str, attrs: Attrs, *, kind: int = CLIENT, status: int = UNSET) -> dict[str, Any]:
-    return {
-        "traceId": "5b8efff798038103d269b633813fc60c",
-        "spanId": "eee19b7ec3c1b174",
+TRACE_ID = "5b8efff798038103d269b633813fc60c"
+START = 1796634001000000000
+
+
+def span(
+    name: str,
+    attrs: Attrs,
+    *,
+    kind: int = CLIENT,
+    status: int = UNSET,
+    trace_id: str = TRACE_ID,
+    span_id: str = "eee19b7ec3c1b174",
+    parent: str | None = None,
+    start: int = 0,
+    end: int = 120_000_000,
+) -> dict[str, Any]:
+    """A span; ``start`` and ``end`` are nanoseconds after a fixed moment."""
+    built: dict[str, Any] = {
+        "traceId": trace_id,
+        "spanId": span_id,
         "name": name,
         "kind": kind,
-        "startTimeUnixNano": "1796634001000000000",
-        "endTimeUnixNano": "1796634001120000000",
+        "startTimeUnixNano": str(START + start),
+        "endTimeUnixNano": str(START + end),
         "attributes": attributes(attrs),
         "status": {"code": status} if status else {},
     }
+    if parent is not None:
+        built["parentSpanId"] = parent
+    return built
 
 
 def traces(*spans: dict[str, Any]) -> bytes:
@@ -61,6 +80,57 @@ def traces(*spans: dict[str, Any]) -> bytes:
         for s in spans
     ]
     return ("\n".join(lines) + "\n").encode() if lines else b""
+
+
+def traces_from(
+    *spans: dict[str, Any],
+    service: str | None = "canitrace-driver",
+    scope: str = "test",
+    resource: Attrs | None = None,
+) -> bytes:
+    """One export request with all spans under one resource and scope, as one JSON line."""
+    attrs: dict[str, object] = {} if service is None else {"service.name": service}
+    attrs |= resource or {}
+    request = {
+        "resourceSpans": [
+            {
+                "resource": {"attributes": attributes(attrs)},
+                "scopeSpans": [{"scope": {"name": scope}, "spans": list(spans)}],
+            }
+        ]
+    }
+    return (json.dumps(request) + "\n").encode()
+
+
+def counter(
+    name: str, unit: str, points: Sequence[tuple[Attrs, int]], *, time: int = 1796634002000000000
+) -> dict[str, Any]:
+    """A monotonic cumulative sum; `points` are (attributes, value)."""
+    return {
+        "name": name,
+        "unit": unit,
+        "sum": {
+            "aggregationTemporality": CUMULATIVE,
+            "isMonotonic": True,
+            "dataPoints": [
+                {"attributes": attributes(a), "timeUnixNano": str(time), "asInt": str(value)}
+                for a, value in points
+            ],
+        },
+    }
+
+
+def metrics_from_scopes(*scopes: tuple[str, Sequence[dict[str, Any]]]) -> bytes:
+    """One export request with one scope per (scope name, metrics), as one JSON line."""
+    request = {
+        "resourceMetrics": [
+            {
+                "resource": {"attributes": attributes({"service.name": "canitrace-driver"})},
+                "scopeMetrics": [{"scope": {"name": n}, "metrics": list(m)} for n, m in scopes],
+            }
+        ]
+    }
+    return (json.dumps(request) + "\n").encode()
 
 
 def histogram(

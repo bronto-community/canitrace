@@ -23,6 +23,10 @@ from typing import Any, cast
 
 Doc = dict[str, Any]
 
+PROPAGATION_HEADERS = ("baggage", "traceparent", "tracestate")
+"""Headers whose occurrences the journal counts per request, for rubric v2's dup.propagation
+(ADR-0031). Counts only, never values."""
+
 MAX_TOOL_NAMES = 32
 """Declared tool names the journal keeps; a request that declares more is cut off there."""
 _MAX_NAME = 128
@@ -86,6 +90,12 @@ def _answers(result: Result, tool_call: Doc, by_name: bool) -> bool:
 
 def _matching(results: Iterable[Result], tool_calls: Sequence[Doc], by_name: bool) -> int:
     return sum(1 for r in results if any(_answers(r, c, by_name) for c in tool_calls))
+
+
+def propagation_counts(headers: Sequence[tuple[str, str]]) -> dict[str, int]:
+    """How often each propagation header occurs in a request, by lower-case name (ADR-0031)."""
+    names = [name.lower() for name, _ in headers]
+    return {header: names.count(header) for header in PROPAGATION_HEADERS}
 
 
 def tool_violation(

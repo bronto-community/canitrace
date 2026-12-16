@@ -6,6 +6,7 @@ OpenTelemetry Collector file exporter writes. Anything it cannot read raises Otl
 scorer reports as an `error` outcome rather than as missing telemetry.
 """
 
+import dataclasses
 import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -22,12 +23,27 @@ class OtlpError(ValueError):
     """The input is not a readable OTLP/JSON export."""
 
 
+def _no_attributes() -> Mapping[str, Value]:
+    return {}
+
+
 @dataclass(frozen=True)
 class Span:
+    """One span. The fields after ``attributes`` place it: its trace, its parent, when it ran,
+    and the instrumentation scope and resource it was exported under (rubric v2, ADR-0031,
+    ADR-0033). ``parent_span_id`` is empty for a root span; times are Unix nanoseconds."""
+
     name: str
     kind: str
     status: str
     attributes: Mapping[str, Value]
+    trace_id: str = ""
+    span_id: str = ""
+    parent_span_id: str = ""
+    start: int = 0
+    end: int = 0
+    scope: str = ""
+    resource: Mapping[str, Value] = dataclasses.field(default_factory=_no_attributes)
 
 
 @dataclass(frozen=True)
@@ -46,6 +62,8 @@ class Point:
     count: int | None
     sum: int | float | None
     value: int | float | None
+    scope: str = ""
+    resource: Mapping[str, Value] = dataclasses.field(default_factory=_no_attributes)
 
 
 def _requests(data: bytes, top_key: str) -> Iterator[dict[str, Any]]:
@@ -159,7 +177,9 @@ def read_spans(data: bytes) -> tuple[Span, ...]:
     spans: list[Span] = []
     for request in _requests(data, "resourceSpans"):
         for resource in _list(request, "resourceSpans"):
+            resource_attributes = _resource_attributes(resource)
             for scope in _list(resource, "scopeSpans", "instrumentationLibrarySpans"):
+                scope_name = _scope_name(scope)
                 for raw in _list(scope, "spans"):
                     if not isinstance(raw, dict):
                         raise OtlpError("span is not an object")
@@ -173,9 +193,40 @@ def read_spans(data: bytes) -> tuple[Span, ...]:
                                 status.get("code"), _STATUS_CODES, "STATUS_CODE_", "status code"
                             ),
                             attributes=_attributes(_list(span, "attributes")),
+                            trace_id=_id(span.get("traceId"), "traceId"),
+                            span_id=_id(span.get("spanId"), "spanId"),
+                            parent_span_id=_id(span.get("parentSpanId"), "parentSpanId"),
+                            start=_int(span.get("startTimeUnixNano", 0), "startTimeUnixNano"),
+                            end=_int(span.get("endTimeUnixNano", 0), "endTimeUnixNano"),
+                            scope=scope_name,
+                            resource=resource_attributes,
                         )
                     )
     return tuple(spans)
+
+
+def _id(raw: object, what: str) -> str:
+    """A trace or span id as OTLP/JSON writes it: hex, or empty when absent."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise OtlpError(f"{what} is not a string")
+    return raw.lower()
+
+
+def _resource_attributes(resource: Mapping[str, Any]) -> dict[str, Value]:
+    raw: object = resource.get("resource") or {}
+    if not isinstance(raw, dict):
+        raise OtlpError("resource is not an object")
+    return _attributes(_list(cast(dict[str, Any], raw), "attributes"))
+
+
+def _scope_name(scope: Mapping[str, Any]) -> str:
+    raw: object = scope.get("scope", scope.get("instrumentationLibrary")) or {}
+    if not isinstance(raw, dict):
+        raise OtlpError("scope is not an object")
+    name = cast(dict[str, Any], raw).get("name", "")
+    return name if isinstance(name, str) else ""
 
 
 def read_points(data: bytes) -> tuple[Point, ...]:
@@ -183,11 +234,16 @@ def read_points(data: bytes) -> tuple[Point, ...]:
     points: list[Point] = []
     for request in _requests(data, "resourceMetrics"):
         for resource in _list(request, "resourceMetrics"):
+            resource_attributes = _resource_attributes(resource)
             for scope in _list(resource, "scopeMetrics", "instrumentationLibraryMetrics"):
+                scope_name = _scope_name(scope)
                 for raw in _list(scope, "metrics"):
                     if not isinstance(raw, dict):
                         raise OtlpError("metric is not an object")
-                    points.extend(_metric_points(cast(dict[str, Any], raw)))
+                    points.extend(
+                        dataclasses.replace(p, scope=scope_name, resource=resource_attributes)
+                        for p in _metric_points(cast(dict[str, Any], raw))
+                    )
     return tuple(points)
 
 

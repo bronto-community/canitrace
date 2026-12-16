@@ -79,18 +79,58 @@ def scenario_versions() -> dict[str, int]:
 def truth_keys(check: Doc) -> set[str]:
     """The scenario truth values a check compares against."""
     probe = check["probe"]
+    if probe["type"] == "metric_readings":
+        measures = [m for r in probe["readings"] for m in r["measures"]]
+        keys = {k for m in measures for k in _expect_keys(m["expect"])}
+        return keys | {m["filter"]["truth"] for m in measures if "truth" in m.get("filter", {})}
+    if probe["type"] == "duplicates":
+        # A counter's truth key is read only where the scenario has it (chat.error has no tokens).
+        return {"calls"} if probe["of"] == "metric" else set()
+    if probe["type"] in ("span_tree", "service_name", "scope_name"):
+        return set()
     expect = probe["expect"]
     if probe["type"] == "span_name":
         return set(_PLACEHOLDER.findall(expect))
     if probe["type"] in ("span_kind", "span_status"):
         return set()
+    return _expect_keys(expect)
+
+
+def _expect_keys(expect: Doc) -> set[str]:
     if "truth" in expect:
         return {expect["truth"]}
     if "count" in expect:
         return {expect["count"]}
+    if "sum" in expect:
+        return {expect["sum"]}
     if "sum_by" in expect:
         return set(expect["sum_by"]["values"].values())
     return set()
+
+
+def tool_calls(truth: Mapping[str, Any]) -> list[Doc]:
+    """The tool calls of a scenario's turns, in order (ADR-0033)."""
+    turns = cast(list[Doc], truth.get("turns", []))
+    return [call for turn in turns for call in cast(list[Doc], turn.get("tool_calls", []))]
+
+
+def available_truth(truth: Mapping[str, Any]) -> frozenset[str]:
+    """The truth keys a check can compare against: the scenario's, those every turn gives, and
+    those the scorer derives from them (ADR-0033): tool_calls, the tool call's tool_name and
+    tool_call_id where the tool calls have ids, and agent_operation for an agent's name."""
+    keys = set(truth)
+    turns = cast(list[Doc], truth.get("turns", []))
+    if turns:
+        common = set[str](turns[0]).intersection(*turns[1:])
+        keys |= common - {"tool_calls"}
+    calls = tool_calls(truth)
+    if calls:
+        keys |= {"tool_calls", "tool_name"}
+        if all("id" in c for c in calls):
+            keys.add("tool_call_id")
+    if "agent_name" in truth:
+        keys.add("agent_operation")
+    return frozenset(keys)
 
 
 @cache
@@ -112,7 +152,7 @@ def load_rubric(version: str) -> Doc:
                 continue
             for api in scenario_apis(scenario_id, latest[scenario_id]):
                 truth = load_scenario(scenario_id, latest[scenario_id], api)["truth"]
-                absent = truth_keys(check) - set(truth) - unreported_keys(truth)
+                absent = truth_keys(check) - available_truth(truth) - unreported_keys(truth)
                 if absent:
                     problems.append(
                         f"check {check['id']}: scenario {scenario_id} ({api}) has no "
@@ -121,6 +161,27 @@ def load_rubric(version: str) -> Doc:
     if problems:
         raise DocumentError(problems)
     return rubric
+
+
+def rubric_versions() -> list[str]:
+    """Every packaged rubric version, sorted."""
+    found = (
+        re.fullmatch(r"v(?P<version>[0-9A-Za-z][0-9A-Za-z.+_-]*)\.toml", r.name)
+        for r in files("canitrace.rubrics").iterdir()
+    )
+    return sorted(m["version"] for m in found if m)
+
+
+def known_checks() -> frozenset[str]:
+    """The check ids of every packaged rubric. A subject may declare any of them not applicable;
+    each rubric applies the declarations of its own checks (ADR-0009, ADR-0033)."""
+    return frozenset(c["id"] for v in rubric_versions() for c in load_rubric(v)["checks"])
+
+
+def rubric_of(result: Mapping[str, Any]) -> Doc:
+    """The rubric a result was scored with, by its own rubric value: a result keeps the rubric
+    it was scored with until it is scored again (ADR-0033)."""
+    return load_rubric(cast(str, result["inputs"]["rubric"]))
 
 
 def checks_for(rubric: Doc, scenario_id: str) -> list[Doc]:
