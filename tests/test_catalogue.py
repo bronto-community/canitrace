@@ -15,6 +15,7 @@ from canitrace.catalogue import (
     RUNTIMES,
     CatalogueError,
     Content,
+    EnvSetting,
     _runtime_problems,  # pyright: ignore[reportPrivateUsage]
     gradle_lock_pins,
     gradle_lock_problems,
@@ -62,6 +63,7 @@ def test_catalogue_lists_its_subjects() -> None:
         "bedrock-python",
         "gemini-python",
         "langchain-python",
+        "langgraph-python",
         "openai-java",
         "openai-node",
         "openai-python",
@@ -385,7 +387,12 @@ def test_subjects_declare_what_their_api_does_not_report(subject_id: str) -> Non
 
 
 def test_subjects_speak_openai_unless_they_say_otherwise() -> None:
-    for subject_id in ("langchain-python", "openai-python", "pydantic-ai-python"):
+    for subject_id in (
+        "langchain-python",
+        "langgraph-python",
+        "openai-python",
+        "pydantic-ai-python",
+    ):
         assert load_subject(subject_id).api == "openai.chat_completions"
 
 
@@ -421,6 +428,45 @@ def test_langchain_python_entry() -> None:
     l3 = subject.layers["L3"].config
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+@pytest.mark.parametrize("subject_id", ["langchain-python", "langgraph-python"])
+def test_langsmith_records_content_and_hiding_it_loses_token_usage(subject_id: str) -> None:
+    content = load_subject(subject_id).layers["L1"].content
+    assert content is not None
+    assert content.captured
+    assert content.off_env == (
+        EnvSetting("LANGSMITH_HIDE_INPUTS", "true"),
+        EnvSetting("LANGSMITH_HIDE_OUTPUTS", "true"),
+    )
+    assert content.off_loses == ("usage.input_tokens", "usage.output_tokens")
+
+
+def test_langgraph_python_entry() -> None:
+    subject = load_subject("langgraph-python")
+    assert subject.package == Package("pypi", "langgraph", subject.package.version)
+    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
+    assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
+    assert subject.layers["L0"].config == {}
+    # LangSmith's OpenTelemetry export, and only that: nothing goes to LangSmith.
+    assert subject.layers["L1"].config == {
+        "LANGSMITH_OTEL_ENABLED": "true",
+        "LANGSMITH_OTEL_ONLY": "true",
+        "LANGSMITH_TRACING": "true",
+    }
+    l0, l1, l3 = (subject.layers[layer].lock.read_text("utf-8") for layer in ("L0", "L1", "L3"))
+    assert l1.split("\n", 2)[2] == l0.split("\n", 2)[2]  # all but the command line
+    # L3 is measured as the instrumentation ships: the langchain package it declares is absent.
+    assert "\nlangchain==" not in l0 + l3
+    assert [p.name for p in subject.layers["L3"].packages] == [
+        "opentelemetry-distro",
+        "opentelemetry-instrumentation-genai-langchain",
+        "opentelemetry-util-genai",
+    ]
+    assert subject.layers["L3"].config["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == (
+        "no_content"
+    )
 
 
 def test_pydantic_ai_python_entry() -> None:
@@ -978,6 +1024,20 @@ def test_a_layer_may_declare_the_content_its_setup_file_records(tmp_path: Path) 
 def test_captured_content_declares_its_off_setting(tmp_path: Path) -> None:
     document = _with_l0(content={"captured": True, "setting": "Settings(include_content=True)"})
     _expect(tmp_path, "'off' is a required property", document=document)
+
+
+def test_content_turned_off_by_variables_lists_them(tmp_path: Path) -> None:
+    off = "A_HIDE=true and B_HIDE=true"
+    missing = {"captured": True, "setting": "A_HIDE unset", "off": off}
+    problem = "L0: content is turned off by variables, but off_env is missing"
+    _expect(tmp_path / "missing", problem, document=_with_l0(content=missing))
+    wrong = {**missing, "off_env": [{"name": "B_HIDE", "value": "1"}]}
+    _expect(tmp_path / "wrong", "L0: off does not say B_HIDE=1", document=_with_l0(content=wrong))
+    pairs = [{"name": "A_HIDE", "value": "true"}, {"name": "B_HIDE", "value": "true"}]
+    write_subject(tmp_path / "good", _with_l0(content={**missing, "off_env": pairs}))
+    declared = load_subject("example-sdk", tmp_path / "good").layer("L0").content
+    assert declared is not None
+    assert declared.off_env == (EnvSetting("A_HIDE", "true"), EnvSetting("B_HIDE", "true"))
 
 
 def test_content_is_declared_only_for_a_setup_file(tmp_path: Path) -> None:

@@ -419,6 +419,7 @@ def attempt(
                 for s in ("traces", "metrics", "logs")
             },
             texts=[repo.prompt, MOCK_REPLY],
+            off_env=guards.content_off_env(chosen),
         ),
         guards.duplicates_guard(results, recipes, telemetry, repo.own_span),
     ]
@@ -462,10 +463,12 @@ def attempt(
 
 
 def _target(recipe: Doc | None, baseline_results: Mapping[str, Doc]) -> int:
-    """What an attempt's capability passes are compared with: the recipe's, or with no recipe
-    to apply, the unchanged repository's."""
+    """What an attempt's capability passes are compared with: the recipe's, less what its
+    content off setting is expected to lose, or with no recipe to apply, the unchanged
+    repository's."""
     if recipe is not None:
-        return int(recipe["standing"]["capability"]["passed"])
+        lost = sum(guards.off_losses(recipe).values())
+        return int(recipe["standing"]["capability"]["passed"]) - lost
     return sum(guards.capability_passes(r) for r in baseline_results.values())
 
 

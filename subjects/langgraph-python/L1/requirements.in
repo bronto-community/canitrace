@@ -1,0 +1,7 @@
+# langgraph-python, layer L1: LangGraph's own tracing (LangSmith, a dependency of langchain-core)
+# exporting OpenTelemetry. Native, so it adds no packages: the otel extra asks only for the
+# OpenTelemetry SDK and OTLP/HTTP exporter L0 already has, and the constraint keeps every package
+# at L0's version, so its lock is L0's. See ADR-0013.
+-r ../L0/requirements.in
+-c ../L0/requirements.txt
+langsmith[otel]

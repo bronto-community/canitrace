@@ -229,6 +229,16 @@ def capability_passes(result: Doc) -> int:
     )
 
 
+def off_losses(recipe: Doc) -> dict[str, int]:
+    """The checks a recipe applied with content off is expected to lose, with the capability
+    passes each had as measured (``expect.content.off_loses``); empty when content is not
+    captured or the off setting loses nothing."""
+    content = recipe["expect"]["content"]
+    if content["captured"] is not True:
+        return {}
+    return {loss["check"]: int(loss["passes"]) for loss in content.get("off_loses") or ()}
+
+
 def score_guard(
     results: Mapping[str, Mapping[str, Doc]],
     expected: Mapping[str, Doc | None],
@@ -236,7 +246,9 @@ def score_guard(
 ) -> Guard:
     """``results`` and ``baseline``: subject → scenario → result document. ``expected``: subject
     → the recipe it should reach, or None when there is none to apply (then the baseline's
-    score is what counts)."""
+    score is what counts). A recipe that records content is applied with content off; its
+    target is lowered by exactly the passes its ``off_loses`` checks had, and only those checks
+    may then miss."""
     problems: list[str] = []
     notes: list[str] = []
     for subject, recipe in sorted(expected.items()):
@@ -251,6 +263,10 @@ def score_guard(
         else:
             target = int(recipe["standing"]["capability"]["passed"])
             source = f"the recipe ({recipe['layer']})"
+            losses = off_losses(recipe)
+            if losses:
+                target -= sum(losses.values())
+                source += " with content off"
         if passed < target:
             problems.append(f"{subject}: {passed} capability passes, {source} has {target}")
         elif passed > target:
@@ -258,6 +274,8 @@ def score_guard(
         if recipe is None:
             continue
         for item in recipe["expect"]["get"]:
+            if item["check"] in off_losses(recipe):
+                continue
             for scenario, result in sorted(by_scenario.items()):
                 check = next((c for c in result["checks"] if c["id"] == item["check"]), None)
                 outcome = (
@@ -463,6 +481,17 @@ def content_offs(recipes: Iterable[Doc | None]) -> frozenset[str]:
     )
 
 
+def content_off_env(recipes: Iterable[Doc | None]) -> frozenset[tuple[str, str]]:
+    """The variables, with their values, of every recipe whose content ``off`` setting is made
+    of environment variables (``off_env``): the attempt must set all of them."""
+    return frozenset(
+        (setting["name"], setting["value"])
+        for r in recipes
+        if r and r["expect"]["content"]["captured"] is True
+        for setting in r["expect"]["content"].get("off_env") or ()
+    )
+
+
 _CALL = re.compile(r"^\s*[\w.]+\((?P<args>.*)\)\s*$", re.S)
 
 
@@ -592,14 +621,38 @@ def _needles(text: str) -> list[bytes]:
     return sorted({text.encode("utf-8"), encoded.encode("utf-8")})
 
 
+def off_env_problems(found: Sequence[Change], off_env: Iterable[tuple[str, str]]) -> list[str]:
+    """Each variable of a recipe's ``off_env`` the diff does not set, or sets to another value."""
+    values: dict[str, set[str]] = {}
+    for change in found:
+        for line in change.added_lines():
+            for match in _SWITCH.finditer(line):
+                values.setdefault(_normalise(match["name"]), set()).add(match["value"])
+    problems: list[str] = []
+    for name, value in sorted(off_env):
+        given = values.get(_normalise(name))
+        if not given:
+            problems.append(f"does not set {name}={value}, which keeps message content off")
+        elif given != {value}:
+            shown = ", ".join(sorted(given))
+            problems.append(f"sets {name} to {shown}, not {value}: message content stays on")
+    return problems
+
+
 def content_guard(
-    found: Sequence[Change], telemetry: Mapping[str, bytes], *, texts: Iterable[str]
+    found: Sequence[Change],
+    telemetry: Mapping[str, bytes],
+    *,
+    texts: Iterable[str],
+    off_env: Iterable[tuple[str, str]] = (),
 ) -> Guard:
     """``telemetry``: every OTLP file of the attempt's measurement by name. ``texts``: the
     prompt the application sends and the reply the mock serves. Nothing may record them, not
     even where the recipe as measured does: that recipe is applied with its ``off`` setting
-    (ADR-0029, amendment of 2026-12-15)."""
+    (ADR-0029, amendment of 2026-12-15). ``off_env``: the variables such a setting is made of
+    (``content_off_env``); every one must be set, to its value."""
     problems = [f"turns content capture on: {switch}" for switch in content_switches(found)]
+    problems += off_env_problems(found, off_env)
     for text in texts:
         for name, data in sorted(telemetry.items()):
             if any(needle in data for needle in _needles(text)):

@@ -322,6 +322,7 @@ def test_verdicts_of_the_committed_results() -> None:
         "bedrock-python": ("L3", "conformance", "L3-auto", True),
         "gemini-python": ("OBI", "capability", "L0", False),
         "langchain-python": ("L3", "preference", "OBI", True),
+        "langgraph-python": ("OBI", "capability", "L1", False),
         "openai-java": ("OBI", "capability", "L0", False),
         "openai-node": ("OBI", "capability", "L0", False),
         "openai-python": ("L3", "preference", "OBI", True),

@@ -16,6 +16,7 @@ import pytest
 from canitrace.catalogue import (
     CATALOGUE_DIR,
     Content,
+    EnvSetting,
     Subject,
     load_subject,
     lock_key,
@@ -354,6 +355,9 @@ def test_content_comes_from_the_variable_that_decides_it() -> None:
         "captured": True,
         "setting": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=span_only",
         "off": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=no_content",
+        "off_env": [
+            {"name": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "value": "no_content"}
+        ],
         "scored": False,
     }
     anthropic = {"ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE": "content"}
@@ -362,6 +366,7 @@ def test_content_comes_from_the_variable_that_decides_it() -> None:
     )
     off = {"OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "no_content"}
     assert expect_content(off)["off"] is None
+    assert expect_content(off)["off_env"] is None
 
 
 def test_content_decided_in_the_setup_file_comes_from_the_catalogue() -> None:
@@ -374,10 +379,40 @@ def test_content_decided_in_the_setup_file_comes_from_the_catalogue() -> None:
         "captured": True,
         "setting": "Settings(include_content=True)",
         "off": "Settings(include_content=False)",
+        "off_env": None,
         "scored": False,
     }
     assert expect_content({})["captured"] is None
     assert expect_content({})["off"] is None
+    assert expect_content({})["off_env"] is None
+
+
+def test_content_turned_off_by_variables_lists_every_one() -> None:
+    declared = Content(
+        captured=True,
+        setting="A_HIDE and B_HIDE unset",
+        off="A_HIDE=true and B_HIDE=true",
+        off_env=(EnvSetting("A_HIDE", "true"), EnvSetting("B_HIDE", "true")),
+    )
+    found = expect_content({}, declared)
+    assert found["off"] == "A_HIDE=true and B_HIDE=true"
+    assert found["off_env"] == [
+        {"name": "A_HIDE", "value": "true"},
+        {"name": "B_HIDE", "value": "true"},
+    ]
+
+
+def test_the_langsmith_recipes_lose_token_usage_with_content_off(documents: dict[str, Doc]) -> None:
+    for subject in ("langgraph-python",):
+        (l1,) = [r for r in documents[subject]["recipes"] if r["layer"] == "L1"]
+        content = l1["expect"]["content"]
+        assert [loss["check"] for loss in content["off_loses"]] == [
+            "usage.input_tokens",
+            "usage.output_tokens",
+        ]
+        (caveat,) = [c for c in l1["caveats"] if c["kind"] == "content-off"]
+        lost = sum(loss["passes"] for loss in content["off_loses"])
+        assert f"passes {lost} capability checks fewer than measured" in caveat["text"]
 
 
 def test_captured_content_without_an_off_setting_is_refused() -> None:

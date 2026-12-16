@@ -1,0 +1,30 @@
+# The test repository for langgraph-python (ADR-0030). The agent gets repo/ and never this file.
+# A command-line program that makes the driver's call (a one-node LangGraph graph whose node makes
+# one non-streamed ChatOpenAI.invoke, no retries) the way an application would: settings from the
+# environment, a workflow module, an entry file, offline tests and a Dockerfile whose command
+# starts it.
+
+schema = "canitrace.eval-repo/1"
+id = "langgraph-python"
+description = "A command-line flyer headline writer on LangGraph and langchain-openai."
+gating = true
+runtime = "python"
+
+# The files a change may touch (guard 4). The bootstrap file, when the recipe has one, is allowed
+# next to the entry file; in the entry file only added import lines are; in the Dockerfile only
+# CMD, ENTRYPOINT and ENV lines may change.
+lock = "requirements.txt"
+entry = "app.py"
+dockerfile = "Dockerfile"
+allow = ["requirements.in", "requirements.txt", ".env.example"]
+
+# The repository's own tests, run offline in the built image.
+test = ["python", "-m", "unittest", "discover", "-s", "tests"]
+
+# The prompt the application sends: it must not reach the telemetry unless the recipe records
+# message content (guard 6).
+prompt = "Suggest a short headline for a school bake sale flyer."
+
+[[subjects]]
+id = "langgraph-python"
+model_env = "OPENAI_MODEL"

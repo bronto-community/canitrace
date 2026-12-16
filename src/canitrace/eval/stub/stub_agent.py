@@ -15,8 +15,8 @@ fake), then apply the recipe with the repository's own tools:
 - Everywhere: the recipe's start command as the Dockerfile's CMD, its fixed settings as ENV
   lines, and the names of the values the user supplies in .env.example.
 - A recipe that records message content is applied with its ``off`` setting (instrument.md,
-  step 6): a variable's value, the arguments of the set-up file's call, or an option of each AI
-  call in the application.
+  step 6): every variable of ``off_env``, the arguments of the set-up file's call, or an option
+  of each AI call in the application.
 
 A repository that already sets up the OpenTelemetry SDK keeps it: only the ``layer`` packages
 and the settings are added (instrument.md, step 5). With no in-process recipe nothing changes.
@@ -252,12 +252,14 @@ def source_files() -> list[Path]:
     ]
 
 
-def content_off(off: str, env: dict[str, Any], setup: Path | None) -> None:
-    """Apply a recipe's content ``off`` setting where instrument.md says (step 6, part 2)."""
-    variable = re.fullmatch(r"([A-Z][A-Z0-9_]*)=(.*)", off)
-    if variable:
-        env[variable[1]] = variable[2]
+def content_off(content: dict[str, Any], env: dict[str, Any], setup: Path | None) -> None:
+    """Apply a recipe's content ``off`` setting where instrument.md says (step 6, part 2): every
+    variable of ``off_env``, else the code of ``off``."""
+    if content.get("off_env"):
+        for setting in content["off_env"]:
+            env[setting["name"]] = setting["value"]
         return
+    off: str = content["off"]
     call = re.fullmatch(r"([\w.]+)\((.*)\)", off, re.S)
     if call:
         opening = f"{call[1]}("
@@ -315,7 +317,7 @@ def apply(recipes: list[dict[str, Any]], mode: str) -> str:
         if content["captured"] is True:
             place = WORKSPACE / Path(entry).parent / recipe["bootstrap"]["file"]
             written = recipe["bootstrap"]["needed"] and not existing_sdk and place.is_file()
-            content_off(content["off"], env, place if written else None)
+            content_off(content, env, place if written else None)
     if mode == "content":
         env["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] = "span_only"
     dockerfile = WORKSPACE / "Dockerfile"

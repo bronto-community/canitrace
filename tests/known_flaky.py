@@ -15,6 +15,11 @@ KNOWN_FLAKY: dict[tuple[str, str, str, str], tuple[frozenset[str], str]] = {
         # then lost and the span stays OK.
         "https://github.com/langchain-ai/langsmith-python/pull/147",
     ),
+    # The same LangSmith exporter, under LangGraph.
+    ("langgraph-python", "L1", "chat.error", "span.status_error"): (
+        frozenset({"pass", "fail", "flaky"}),
+        "https://github.com/langchain-ai/langsmith-python/pull/147",
+    ),
 }
 
 

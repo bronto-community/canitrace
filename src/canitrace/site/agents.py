@@ -414,10 +414,11 @@ on in its own set-up as step 5 says, instead of parts 3 and 4.
      measured value. `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME` are always the
      user's.
    - Message content: `expect.content` says whether the recipe records prompts and replies.
-     If `captured` is `true`, apply the recipe with `off` instead, so nothing records them. A
-     variable: set it to that value. Code: add its arguments to the call of that name in the
-     set-up file; with no such call, add `off` to the options of each AI call in the
-     application, and change nothing else there. Add no other content setting.
+     If `captured` is `true`, apply the recipe with `off` instead, so nothing records them.
+     Variables (`off_env` lists them): set every one to its value, as the other settings
+     above. Code: add its arguments to the call of that name in the set-up file; with no such
+     call, add `off` to the options of each AI call in the application, and change nothing
+     else there. Add no other content setting.
 3. **Set-up file.** If `bootstrap.needed` is `true`, create `bootstrap.file` with exactly
    `bootstrap.content`, plus the content `off` of part 2, next to the entry point
    (`bootstrap.place`). Python: add `import <file name without .py>` as the first import of the

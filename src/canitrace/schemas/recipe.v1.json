@@ -354,6 +354,8 @@
                 "captured": { "description": "From the configuration; null when no setting says.", "oneOf": [{ "type": "boolean" }, { "type": "null" }] },
                 "setting": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
                 "off": { "description": "When captured: the setting that turns recording off, which an agent applies in place of setting (ADR-0029, amendment of 2026-12-15); null otherwise.", "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+                "off_env": { "description": "When captured and off is environment variables: every variable to set, with its value; an agent sets all of them. Null when off is code or nothing is captured.", "oneOf": [{ "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["name", "value"], "properties": { "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }, "value": { "type": "string" } } } }, { "type": "null" }] },
+                "off_loses": { "description": "When captured: the checks the off setting is expected to lose, with the capability passes each had as measured; the eval's score guard lowers the recipe's target by exactly these. Null when none.", "oneOf": [{ "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false, "required": ["check", "title", "passes"], "properties": { "check": { "$ref": "#/$defs/check" }, "title": { "type": "string" }, "passes": { "type": "integer", "minimum": 0 } } } }, { "type": "null" }] },
                 "scored": { "description": "Whether the rubric scores message content. False for rubric 1.", "type": "boolean" }
               },
               "if": { "properties": { "captured": { "const": true } } },
@@ -368,7 +370,7 @@
             "additionalProperties": false,
             "required": ["kind", "text"],
             "properties": {
-              "kind": { "enum": ["pre-release", "out-of-process", "instrumentation-declined", "duplicate-spans", "assumed-version"] },
+              "kind": { "enum": ["pre-release", "out-of-process", "instrumentation-declined", "duplicate-spans", "assumed-version", "content-off"] },
               "text": { "type": "string", "minLength": 1, "maxLength": 400 }
             }
           }
