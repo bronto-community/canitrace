@@ -333,7 +333,9 @@
           "captured": null,
           "setting": null,
           "off": null,
-          "scored": false
+          "off_env": null,
+          "scored": false,
+          "off_loses": null
         }
       },
       "caveats": [
@@ -593,7 +595,9 @@
           "captured": null,
           "setting": null,
           "off": null,
-          "scored": false
+          "off_env": null,
+          "scored": false,
+          "off_loses": null
         }
       },
       "caveats": [],

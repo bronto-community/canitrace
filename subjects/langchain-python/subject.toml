@@ -93,6 +93,23 @@ lock = "L1/requirements.txt"
 start = "python {entrypoint}"
 bootstrap = "../_shared/python/telemetry.py"
 
+# LangSmith's OpenTelemetry export records every run's inputs and outputs, prompts and replies
+# included, as gen_ai.prompt and gen_ai.completion: its default, with no setting in config. Off:
+# LANGSMITH_HIDE_INPUTS=true and LANGSMITH_HIDE_OUTPUTS=true, which the client applies before the
+# run reaches its OpenTelemetry exporter (Client._hide_run_inputs/_hide_run_outputs in langsmith
+# 0.16.9, the same as in 0.16.12, where a check on 2026-12-15 found both attributes gone).
+[layers.L1.content]
+captured = true
+setting = "LANGSMITH_HIDE_INPUTS and LANGSMITH_HIDE_OUTPUTS unset (LangSmith's default)"
+off = "LANGSMITH_HIDE_INPUTS=true and LANGSMITH_HIDE_OUTPUTS=true"
+off_env = [
+  { name = "LANGSMITH_HIDE_INPUTS", value = "true" },
+  { name = "LANGSMITH_HIDE_OUTPUTS", value = "true" },
+]
+# LANGSMITH_HIDE_OUTPUTS empties the run's outputs before export, and LangSmith reads token usage
+# from them: with content off, the spans lose gen_ai.usage.input_tokens and output_tokens.
+off_loses = ["usage.input_tokens", "usage.output_tokens"]
+
 [layers.L3]
 description = """\
 L0 plus the OpenTelemetry project's LangChain instrumentation (opentelemetry-python-genai), run \

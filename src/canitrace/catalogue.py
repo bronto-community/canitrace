@@ -158,9 +158,21 @@ class CatalogueError(ValueError):
 
 
 @dataclass(frozen=True)
+class EnvSetting:
+    """One environment variable and the value to set it to."""
+
+    name: str
+    value: str
+
+
+ENV_ASSIGNMENT = re.compile(r"\b[A-Z][A-Z0-9_]*=")
+"""An environment variable assignment in a content ``off`` text: such a switch needs ``off_env``."""
+
+
+@dataclass(frozen=True)
 class Content:
-    """Whether a layer records prompts and replies, when its set-up file's code decides it and
-    no variable in ``config`` says (ADR-0029, amendment of 2026-12-14)."""
+    """Whether a layer records prompts and replies, when its set-up file's code or the library's
+    default decides it and no variable in ``config`` says (ADR-0029, amendment of 2026-12-14)."""
 
     captured: bool
     setting: str
@@ -169,6 +181,13 @@ class Content:
     """When ``captured``: the same code that turns recording off, for example
     ``InstrumentationSettings(include_content=False)``. A coding agent applies the recipe with it
     (ADR-0029, amendment of 2026-12-15)."""
+    off_env: tuple[EnvSetting, ...] = ()
+    """When the off switch is environment variables: every one to set, with its value. ``off``
+    says the same in words, for example ``LANGSMITH_HIDE_INPUTS=true and
+    LANGSMITH_HIDE_OUTPUTS=true``."""
+    off_loses: tuple[str, ...] = ()
+    """Rubric checks expected to fail with content off, because the off switch also drops what
+    they check (LangSmith's LANGSMITH_HIDE_OUTPUTS drops token usage with the replies)."""
 
 
 @dataclass(frozen=True)
@@ -526,6 +545,32 @@ def _setup(
     return path, (record,)
 
 
+def _content(raw: Mapping[str, Any]) -> Content:
+    off_env = tuple(EnvSetting(e["name"], e["value"]) for e in raw.get("off_env", ()))
+    off_loses = tuple(raw.get("off_loses", ()))
+    return Content(raw["captured"], raw["setting"], raw.get("off"), off_env, off_loses)
+
+
+def _content_problems(layer_id: str, raw: Mapping[str, Any], has_setup: bool) -> list[str]:
+    """A content declaration is about a set-up file's code or, with ``off_env``, the library's
+    default; an off switch made of environment variables lists every one in ``off_env``."""
+    problems: list[str] = []
+    off = raw.get("off")
+    off_env = raw.get("off_env", ())
+    if not has_setup and not off_env:
+        problems.append(f"{layer_id}: content is declared, but there is no set-up file")
+    if raw["captured"] and not off:
+        problems.append(f"{layer_id}: content is captured, but no off setting is declared")
+    if off and ENV_ASSIGNMENT.search(off) and not off_env:
+        problems.append(f"{layer_id}: content is turned off by variables, but off_env is missing")
+    if raw.get("off_loses") and not raw["captured"]:
+        problems.append(f"{layer_id}: off_loses is declared, but content is not captured")
+    for setting in off_env:
+        if f"{setting['name']}={setting['value']}" not in (off or ""):
+            problems.append(f"{layer_id}: off does not say {setting['name']}={setting['value']}")
+    return problems
+
+
 def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
     """A catalogue entry, validated and checked against its files. Raises CatalogueError."""
     directory = (root / subject_id).resolve()
@@ -578,12 +623,10 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
             start=raw["start"],
             bootstrap=bootstrap,
             files=files,
-            content=Content(**raw["content"]) if "content" in raw else None,
+            content=_content(raw["content"]) if "content" in raw else None,
         )
-        if "content" in raw and bootstrap is None:
-            problems.append(f"{layer_id}: content is declared, but there is no set-up file")
-        if "content" in raw and raw["content"]["captured"] and not raw["content"].get("off"):
-            problems.append(f"{layer_id}: content is captured, but no off setting is declared")
+        if "content" in raw:
+            problems += _content_problems(layer_id, raw["content"], bootstrap is not None)
     subject = Subject(
         id=document["id"],
         title=document["title"],

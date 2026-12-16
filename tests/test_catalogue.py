@@ -15,6 +15,7 @@ from canitrace.catalogue import (
     RUNTIMES,
     CatalogueError,
     Content,
+    EnvSetting,
     _runtime_problems,  # pyright: ignore[reportPrivateUsage]
     gradle_lock_pins,
     gradle_lock_problems,
@@ -393,6 +394,18 @@ def test_langchain_python_entry() -> None:
     l3 = subject.layers["L3"].config
     assert l3["OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"] == "no_content"
     assert l3["OTEL_EXPORTER_OTLP_PROTOCOL"] == "http/protobuf"
+
+
+@pytest.mark.parametrize("subject_id", ["langchain-python", "langgraph-python"])
+def test_langsmith_records_content_and_hiding_it_loses_token_usage(subject_id: str) -> None:
+    content = load_subject(subject_id).layers["L1"].content
+    assert content is not None
+    assert content.captured
+    assert content.off_env == (
+        EnvSetting("LANGSMITH_HIDE_INPUTS", "true"),
+        EnvSetting("LANGSMITH_HIDE_OUTPUTS", "true"),
+    )
+    assert content.off_loses == ("usage.input_tokens", "usage.output_tokens")
 
 
 def test_langgraph_python_entry() -> None:
@@ -855,6 +868,20 @@ def test_a_layer_may_declare_the_content_its_setup_file_records(tmp_path: Path) 
 def test_captured_content_declares_its_off_setting(tmp_path: Path) -> None:
     document = _with_l0(content={"captured": True, "setting": "Settings(include_content=True)"})
     _expect(tmp_path, "'off' is a required property", document=document)
+
+
+def test_content_turned_off_by_variables_lists_them(tmp_path: Path) -> None:
+    off = "A_HIDE=true and B_HIDE=true"
+    missing = {"captured": True, "setting": "A_HIDE unset", "off": off}
+    problem = "L0: content is turned off by variables, but off_env is missing"
+    _expect(tmp_path / "missing", problem, document=_with_l0(content=missing))
+    wrong = {**missing, "off_env": [{"name": "B_HIDE", "value": "1"}]}
+    _expect(tmp_path / "wrong", "L0: off does not say B_HIDE=1", document=_with_l0(content=wrong))
+    pairs = [{"name": "A_HIDE", "value": "true"}, {"name": "B_HIDE", "value": "true"}]
+    write_subject(tmp_path / "good", _with_l0(content={**missing, "off_env": pairs}))
+    declared = load_subject("example-sdk", tmp_path / "good").layer("L0").content
+    assert declared is not None
+    assert declared.off_env == (EnvSetting("A_HIDE", "true"), EnvSetting("B_HIDE", "true"))
 
 
 def test_content_is_declared_only_for_a_setup_file(tmp_path: Path) -> None:

@@ -3,7 +3,7 @@
   "rubric": "1",
   "measured": {
     "from": "2026-12-11",
-    "to": "2026-12-14"
+    "to": "2026-12-15"
   },
   "packages": {
     "maven": {
@@ -262,6 +262,29 @@
           "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/langchain-python.json"
+        }
+      ],
+      "langgraph": [
+        {
+          "subject": "langgraph-python",
+          "title": "LangGraph (Python)",
+          "family": {
+            "id": "langgraph",
+            "title": "LangGraph",
+            "kind": "framework"
+          },
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "1.3.3",
+          "range": ">=1.3.3,<2",
+          "basis": "same-major",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "in_process": "L1",
+          "percent": 100,
+          "out_of_box": 0,
+          "pre_release": false,
+          "href": "subjects/langgraph-python.json"
         }
       ],
       "openai": [

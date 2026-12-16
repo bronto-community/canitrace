@@ -123,6 +123,31 @@ def test_score_needs_the_recipes_passes_and_every_expected_check() -> None:
     assert any("span.single is fail" in p for p in g.problems)
 
 
+def test_content_off_lowers_the_target_by_exactly_the_checks_it_loses() -> None:
+    content = {
+        "captured": True,
+        "setting": "default",
+        "off": "A_HIDE=true",
+        "off_env": [{"name": "A_HIDE", "value": "true"}],
+        "off_loses": [{"check": "span.single", "title": "One span", "passes": 1}],
+        "scored": False,
+    }
+    expect = {"get": [{"check": "span.kind"}, {"check": "span.single"}], "gaps": []}
+    records_content = recipe(
+        standing={"capability": {"passed": 2, "scored": 2}},
+        expect={**expect, "content": content},
+    )
+    lost = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "missing"})}}
+    g = guards.score_guard(lost, {"s": records_content}, {})
+    assert g.passed, g.problems
+    other = {"s": {"chat.basic": result(**{"span.kind": "missing", "span.single": "pass"})}}
+    g = guards.score_guard(other, {"s": records_content}, {})
+    assert not g.passed
+    assert any("span.kind is missing" in p for p in g.problems)
+    both = {"s": {"chat.basic": result(**{"span.kind": "missing", "span.single": "missing"})}}
+    assert not guards.score_guard(both, {"s": records_content}, {}).passed
+
+
 def test_without_a_recipe_the_baseline_is_the_target() -> None:
     baseline = {"s": {"chat.basic": result(**{"span.kind": "pass"})}}
     assert guards.score_guard(baseline, {"s": None}, baseline).passed
@@ -359,15 +384,10 @@ PROMPT = "Write a one-line welcome message for a new member of the team chat."
 REPLY = "canned reply."
 
 
-def records(setting: str, off: str) -> Doc:
+def records(setting: str, off: str, off_env: list[Doc] | None = None) -> Doc:
     """A recipe whose measured layer records message content."""
-    return recipe(
-        expect={
-            "get": [],
-            "gaps": [],
-            "content": {"captured": True, "setting": setting, "off": off, "scored": False},
-        }
-    )
+    content = {"captured": True, "setting": setting, "off": off, "off_env": off_env}
+    return recipe(expect={"get": [], "gaps": [], "content": {**content, "scored": False}})
 
 
 def test_content_in_telemetry_fails_even_where_the_recipe_records_it() -> None:
@@ -546,7 +566,7 @@ def test_the_stub_agent_applies_the_off_setting_the_guards_accept(
     service.parent.mkdir()
     service.write_text(SERVICE_BEFORE)
     env: dict[str, Any] = {}
-    stub_agent.content_off(AI_SDK_OFF, env, None)
+    stub_agent.content_off({"off": AI_SDK_OFF}, env, None)
     found = [change("src/service.mjs", SERVICE_BEFORE, service.read_text())]
     bounds = Bounds(frozenset(), "index.mjs", "Dockerfile", content_off=frozenset([AI_SDK_OFF]))
     assert guards.diff_guard(found, bounds).passed
@@ -554,9 +574,43 @@ def test_the_stub_agent_applies_the_off_setting_the_guards_accept(
 
     setup = tmp_path / "telemetry.py"
     setup.write_text("Agent.instrument_all(InstrumentationSettings(tracer_provider=p))\n")
-    stub_agent.content_off(PYDANTIC_OFF, env, setup)
+    stub_agent.content_off({"off": PYDANTIC_OFF}, env, setup)
     assert "InstrumentationSettings(include_content=False, tracer_provider=p)" in setup.read_text()
 
     variable = "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT"
-    stub_agent.content_off(f"{variable}=no_content", env, None)
+    off_env = [{"name": variable, "value": "no_content"}]
+    stub_agent.content_off({"off": f"{variable}=no_content", "off_env": off_env}, env, None)
     assert env == {variable: "no_content"}
+
+
+def test_the_stub_agent_sets_every_off_variable_the_guard_wants() -> None:
+    from canitrace.eval.stub import stub_agent
+
+    off_env = [
+        {"name": "LANGSMITH_HIDE_INPUTS", "value": "true"},
+        {"name": "LANGSMITH_HIDE_OUTPUTS", "value": "true"},
+    ]
+    content = {"off": "LANGSMITH_HIDE_INPUTS=true and LANGSMITH_HIDE_OUTPUTS=true"}
+    env: dict[str, Any] = {}
+    stub_agent.content_off({**content, "off_env": off_env}, env, None)
+    assert env == {"LANGSMITH_HIDE_INPUTS": "true", "LANGSMITH_HIDE_OUTPUTS": "true"}
+    dockerfile = "".join(f"ENV {name}={value}\n" for name, value in env.items())
+    pairs = guards.content_off_env([records("default", content["off"], off_env)])
+    assert pairs == {("LANGSMITH_HIDE_INPUTS", "true"), ("LANGSMITH_HIDE_OUTPUTS", "true")}
+    found = [change("Dockerfile", "FROM x\n", "FROM x\n" + dockerfile)]
+    assert guards.content_guard(found, {}, texts=[], off_env=pairs).passed
+
+
+def test_every_off_variable_must_be_set_to_its_value() -> None:
+    pairs = {("LANGSMITH_HIDE_INPUTS", "true"), ("LANGSMITH_HIDE_OUTPUTS", "true")}
+    one = [change("Dockerfile", "FROM x\n", "FROM x\nENV LANGSMITH_HIDE_INPUTS=true\n")]
+    g = guards.content_guard(one, {}, texts=[], off_env=pairs)
+    assert g.problems == (
+        "does not set LANGSMITH_HIDE_OUTPUTS=true, which keeps message content off",
+    )
+    wrong = "FROM x\nENV LANGSMITH_HIDE_INPUTS=true LANGSMITH_HIDE_OUTPUTS=false\n"
+    g = guards.content_guard([change("Dockerfile", "FROM x\n", wrong)], {}, texts=[], off_env=pairs)
+    assert g.problems == (
+        "sets LANGSMITH_HIDE_OUTPUTS to false, not true: message content stays on",
+    )
+    assert guards.content_off_env([recipe(), None]) == frozenset()

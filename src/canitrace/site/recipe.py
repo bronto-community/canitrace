@@ -389,9 +389,11 @@ def _summary(checks: Sequence[Summed]) -> str:
 
 def expect_content(config: Mapping[str, plan.Config], declared: Content | None = None) -> Doc:
     """From the variable that decides it, else from what the catalogue declares for a set-up
-    file whose code decides it; null when neither says. When content is captured, ``off`` is the
-    setting that turns it off: the variable's first value that leaves it off, or the declared
-    code (ADR-0029, amendment of 2026-12-15)."""
+    file whose code (or the library's default) decides it; null when neither says. When content
+    is captured, ``off`` is the setting that turns it off: the variable's first value that leaves
+    it off, or the declared code or text (ADR-0029, amendment of 2026-12-15). ``off_env`` lists
+    the environment variables that switch is made of, each with its value, for an agent to set
+    every one; null when it is code or nothing is captured."""
     for name, values in sorted(CONTENT_SETTINGS.items()):
         if name in config:
             if declared is not None:
@@ -403,18 +405,21 @@ def expect_content(config: Mapping[str, plan.Config], declared: Content | None =
                 "captured": captured,
                 "setting": f"{name}={value}",
                 "off": f"{name}={off}" if off is not None else None,
+                "off_env": [{"name": name, "value": off}] if off is not None else None,
                 "scored": False,
             }
     if declared is not None:
         if declared.captured and not declared.off:
             raise RecipeError(f"message content is captured by {declared.setting} with no off")
+        off_env = [{"name": e.name, "value": e.value} for e in declared.off_env]
         return {
             "captured": declared.captured,
             "setting": declared.setting,
             "off": declared.off if declared.captured else None,
+            "off_env": off_env if declared.captured and off_env else None,
             "scored": False,
         }
-    return {"captured": None, "setting": None, "off": None, "scored": False}
+    return {"captured": None, "setting": None, "off": None, "off_env": None, "scored": False}
 
 
 def expect(entries: Sequence[Entry], layer: Layer | None = None) -> Doc:
@@ -438,6 +443,10 @@ def expect(entries: Sequence[Entry], layer: Layer | None = None) -> Doc:
                     "observed": observed or None,
                 }
             )
+    content = expect_content(
+        entries[0].manifests[0]["layer"]["config"], layer.content if layer else None
+    )
+    content["off_loses"] = _off_loses(checks, layer.content if layer else None, content)
     return {
         "summary": _summary(checks),
         "get": [
@@ -446,10 +455,29 @@ def expect(entries: Sequence[Entry], layer: Layer | None = None) -> Doc:
             if c.everywhere
         ],
         "gaps": gaps,
-        "content": expect_content(
-            entries[0].manifests[0]["layer"]["config"], layer.content if layer else None
-        ),
+        "content": content,
     }
+
+
+def _off_loses(
+    checks: Sequence[Summed], declared: Content | None, content: Doc
+) -> list[Doc] | None:
+    """The checks the content ``off`` setting is declared to lose, with the capability passes
+    each had as measured: what applying the recipe with content off costs."""
+    if declared is None or not declared.off_loses or content["captured"] is not True:
+        return None
+    by_id = {c.check: c for c in checks}
+    unknown = sorted(set(declared.off_loses) - set(by_id))
+    if unknown:
+        raise RecipeError(f"off_loses names checks the layer was not scored on: {unknown}")
+    return [
+        {
+            "check": check,
+            "title": by_id[check].title,
+            "passes": sum(1 for _, outcome, _ in by_id[check].outcomes if outcome == "pass"),
+        }
+        for check in declared.off_loses
+    ]
 
 
 def _names(packages: Iterable[Doc]) -> str:
@@ -482,6 +510,19 @@ def caveats(install_doc: Doc, layer: str, expect_doc: Doc) -> list[Doc]:
     doubles = [
         g for g in expect_doc["gaps"] if g["check"] == "span.single" and g["outcome"] == "fail"
     ]
+    losses: list[Doc] = expect_doc["content"].get("off_loses") or []
+    if losses:
+        lost = sum(int(loss["passes"]) for loss in losses)
+        names = " and ".join(f"{str(loss['title']).lower()} ({loss['check']})" for loss in losses)
+        found.append(
+            {
+                "kind": "content-off",
+                "text": (
+                    f"Turning message content off ({expect_doc['content']['off']}) also drops "
+                    f"{names}, so it passes {lost} capability checks fewer than measured."
+                ),
+            }
+        )
     if doubles:
         notes = sorted({g["observed"] for g in doubles if g["observed"]})
         detail = f" ({'; '.join(notes)})" if notes else ""

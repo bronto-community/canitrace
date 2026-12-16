@@ -352,7 +352,9 @@
           "captured": null,
           "setting": null,
           "off": null,
-          "scored": false
+          "off_env": null,
+          "scored": false,
+          "off_loses": null
         }
       },
       "caveats": [
@@ -642,7 +644,9 @@
           "captured": true,
           "setting": "telemetry: { recordInputs: true, recordOutputs: true }",
           "off": "telemetry: { recordInputs: false, recordOutputs: false }",
-          "scored": false
+          "off_env": null,
+          "scored": false,
+          "off_loses": null
         }
       },
       "caveats": [],
