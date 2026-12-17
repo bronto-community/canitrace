@@ -19,6 +19,7 @@ from canitrace.documents import canonical_json, validate
 from tests.sandbox.measure_helpers import (
     VOLATILE,
     Subjects,
+    requests,
     scenarios,
     span_scopes,
     spans_by_content,
@@ -104,8 +105,8 @@ def test_spans_come_from_the_layers_instrumentation(
 
 @pytest.mark.parametrize("subject", [SUBJECT])
 def test_requests_reach_the_converse_route(measurements: Subjects, subject: str) -> None:
-    """One Converse request per run, from the SDK's Apache 5 client; the AWS SDK instrumentation
-    propagates with X-Ray's header (its README), never `traceparent`."""
+    """One Converse request per turn of the scenario, from the SDK's Apache 5 client; the AWS SDK
+    instrumentation propagates with X-Ray's header (its README), never `traceparent`."""
     version = load_subject(subject).package.version
     for (layer, _), measurement in measurements[subject].items():
         for outcome in measurement.outcomes:
@@ -113,12 +114,12 @@ def test_requests_reach_the_converse_route(measurements: Subjects, subject: str)
             entries = [json.loads(line) for line in journal]
             assert [(e["path"], e["violation"]) for e in entries] == [
                 ("/model/amazon.nova-micro-v1%3A0/converse", None)
-            ]
-            request = entries[0]["request"]
-            assert request["user_agent"].startswith(f"aws-sdk-java/{version} ")
-            assert "md/http#Apache5" in request["user_agent"]
-            assert "traceparent" not in request["header_names"]
-            assert ("x-amzn-trace-id" in request["header_names"]) == (layer != "L0")
+            ] * requests(measurement)
+            for request in (e["request"] for e in entries):
+                assert request["user_agent"].startswith(f"aws-sdk-java/{version} ")
+                assert "md/http#Apache5" in request["user_agent"]
+                assert "traceparent" not in request["header_names"]
+                assert ("x-amzn-trace-id" in request["header_names"]) == (layer != "L0")
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])

@@ -15,7 +15,14 @@ import pytest
 
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
-from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
+from tests.sandbox.measure_helpers import (
+    VOLATILE,
+    Subjects,
+    otlp_sizes,
+    requests,
+    scenarios,
+    span_scopes,
+)
 
 pytestmark = pytest.mark.docker
 
@@ -111,8 +118,11 @@ def test_requests_reach_the_anthropic_route(measurements: Subjects, subject: str
         for outcome in measurement.outcomes:
             journal = (outcome.run_dir / "mock-journal.jsonl").read_text("utf-8").splitlines()
             entries = [json.loads(line) for line in journal]
-            assert [(e["path"], e["violation"]) for e in entries] == [("/v1/messages", None)]
-            assert entries[0]["request"]["user_agent"].startswith("Anthropic/Python")
+            assert [(e["path"], e["violation"]) for e in entries] == [
+                ("/v1/messages", None)
+            ] * requests(measurement)
+            for entry in entries:
+                assert entry["request"]["user_agent"].startswith("Anthropic/Python")
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])

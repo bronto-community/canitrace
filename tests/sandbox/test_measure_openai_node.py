@@ -17,7 +17,14 @@ import pytest
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from canitrace.rubric import DEFAULT_API
-from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
+from tests.sandbox.measure_helpers import (
+    VOLATILE,
+    Subjects,
+    otlp_sizes,
+    requests,
+    scenarios,
+    span_scopes,
+)
 
 pytestmark = pytest.mark.docker
 
@@ -139,11 +146,11 @@ def test_requests_reach_the_chat_completions_route(measurements: Subjects, subje
             entries = [json.loads(line) for line in journal]
             assert [(e["path"], e["violation"]) for e in entries] == [
                 ("/v1/chat/completions", None)
-            ]
-            request = entries[0]["request"]
-            assert request["user_agent"].startswith("OpenAI/JS ")
-            assert request["x_stainless"]["x-stainless-runtime"] == "node"
-            assert ("traceparent" in request["header_names"]) == (layer == "L3-auto")
+            ] * requests(measurement)
+            for request in (e["request"] for e in entries):
+                assert request["user_agent"].startswith("OpenAI/JS ")
+                assert request["x_stainless"]["x-stainless-runtime"] == "node"
+                assert ("traceparent" in request["header_names"]) == (layer == "L3-auto")
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])

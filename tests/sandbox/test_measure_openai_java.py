@@ -20,6 +20,7 @@ from canitrace.rubric import DEFAULT_API
 from tests.sandbox.measure_helpers import (
     VOLATILE,
     Subjects,
+    requests,
     scenarios,
     span_scopes,
     spans_by_content,
@@ -127,13 +128,13 @@ def test_requests_reach_the_chat_completions_route(measurements: Subjects, subje
             entries = [json.loads(line) for line in journal]
             assert [(e["path"], e["violation"]) for e in entries] == [
                 ("/v1/chat/completions", None)
-            ]
-            request = entries[0]["request"]
+            ] * requests(measurement)
             version = load_subject(subject).package.version
-            assert request["user_agent"] == f"OpenAIClientImpl/Java {version}"
-            assert request["x_stainless"]["x-stainless-lang"] == "java"
-            assert request["x_stainless"]["x-stainless-retry-count"] == "0"
-            assert ("traceparent" in request["header_names"]) == (layer == "L3-auto")
+            for request in (e["request"] for e in entries):
+                assert request["user_agent"] == f"OpenAIClientImpl/Java {version}"
+                assert request["x_stainless"]["x-stainless-lang"] == "java"
+                assert request["x_stainless"]["x-stainless-retry-count"] == "0"
+                assert ("traceparent" in request["header_names"]) == (layer == "L3-auto")
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])

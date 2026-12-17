@@ -24,6 +24,7 @@ from tests.sandbox.measure_helpers import (
     otlp_sizes,
     scenarios,
     span_scopes,
+    spans_by_content,
 )
 
 pytestmark = pytest.mark.docker
@@ -42,12 +43,20 @@ CASES = [
 ]
 SUBJECT_VOLATILE = {
     # LangSmith exports the run's output as content; it embeds LangChain's per-run message id
-    # (lc_run--<uuid>).
-    "langchain-python": re.compile(r"\.attributes\[gen_ai\.completion\]\.stringValue$"),
-    # The same, and LangGraph's per-run task id: in the checkpoint namespace LangSmith records
-    # (model:<id>) and in the error LangGraph raises ("During task with name 'model' and id ...").
+    # (lc_run--<uuid>). In the tool scenarios the prompt is the conversation so far, which
+    # carries those ids too, and the id langchain-core gives every message the driver creates
+    # (lc_<uuid>); the mock's tool-call ids are fixed. Masked, the values agree between repeats.
+    # agent.loop runs create_agent, a LangGraph graph, so LangGraph's per-run task id appears
+    # in the checkpoint namespace LangSmith records (model:<id>, tools:<id>).
+    "langchain-python": re.compile(
+        r"\.attributes\[(gen_ai\.(completion|prompt)"
+        r"|langsmith\.metadata\.(langgraph_)?checkpoint_ns)\]\.stringValue$"
+    ),
+    # The same, and LangGraph's per-run task id in the error LangGraph raises ("During task
+    # with name 'model' and id ...").
     "langgraph-python": re.compile(
-        r"\.attributes\[(gen_ai\.completion|langsmith\.metadata\.(langgraph_)?checkpoint_ns"
+        r"\.attributes\[(gen_ai\.(completion|prompt)"
+        r"|langsmith\.metadata\.(langgraph_)?checkpoint_ns"
         r"|exception\.message|exception\.stacktrace)\]\.stringValue$"
     ),
     # Pydantic AI gives every run and conversation a new UUIDv7 id.
@@ -102,13 +111,20 @@ def test_outcomes_match_the_golden(
 
 @pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
 def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenario: str) -> None:
-    summary = measurements[subject][layer, scenario].summary
+    """Signals vary only in times and ids. Spans are compared as a set: LangSmith hands its runs
+    to OpenTelemetry from a background thread, so in the multi-step scenarios the order in which
+    the same spans are exported varies from run to run (agent.loop, LangGraph)."""
+    measurement = measurements[subject][layer, scenario]
+    summary = measurement.summary
     assert flaky_unexpected(subject, layer, scenario, summary["flaky_checks"]) == []
     # measure() already refused a mock journal that differs between repeats.
+    volatile = re.compile(f"{VOLATILE.pattern}|{SUBJECT_VOLATILE[subject].pattern}")
+    first, *others = [spans_by_content(o, volatile) for o in measurement.outcomes]
+    assert all(other == first for other in others), "traces vary beyond times and ids"
     for signal, fields in summary["otlp_varying"].items():
-        unexpected = [
-            f for f in fields if not (VOLATILE.search(f) or SUBJECT_VOLATILE[subject].search(f))
-        ]
+        if signal == "traces":
+            continue
+        unexpected = [f for f in fields if not volatile.search(f)]
         assert not unexpected, f"{signal} varies beyond times and ids: {unexpected}"
 
 

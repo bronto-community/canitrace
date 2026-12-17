@@ -22,6 +22,7 @@ from canitrace.runner.execute import Outcome
 from tests.sandbox.measure_helpers import (
     VOLATILE,
     Subjects,
+    requests,
     scenarios,
     span_scopes,
     spans_by_content,
@@ -128,11 +129,12 @@ def test_the_agent_detaches_spring_boots_spans_from_their_parents(
     """Without the agent, Spring AI's chat span is a child of the ChatClient's and the OkHttp
     span a child of the chat span. With the agent attached every span Spring Boot exports is a
     root: the agent's context bridge does not carry the spans of the application's own SDK
-    (ADR-0032). The agent's OkHttp span is a root too, so the one request has two CLIENT spans
-    in unrelated traces."""
+    (ADR-0032). The agent's OkHttp span is a root too, so each request (one per turn of the
+    scenario) has two CLIENT spans in unrelated traces."""
     for scenario in scenarios(SUBJECT):
         for layer in ("L0", "L3-auto"):
-            for outcome in measurements[subject][layer, scenario].outcomes:
+            measurement = measurements[subject][layer, scenario]
+            for outcome in measurement.outcomes:
                 spans = _spans(outcome)
                 spring = [span for scope, span in spans if scope == SPRING]
                 parents = [bool(span.get("parentSpanId")) for span in spring]
@@ -150,7 +152,7 @@ def test_the_agent_detaches_spring_boots_spans_from_their_parents(
                             for a in span["attributes"]
                         )
                     ]
-                    assert len(to_mock) == 2, scenario
+                    assert len(to_mock) == 2 * requests(measurement), scenario
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])
@@ -178,12 +180,12 @@ def test_requests_reach_the_chat_completions_route(measurements: Subjects, subje
             entries = [json.loads(line) for line in journal]
             assert [(e["path"], e["violation"]) for e in entries] == [
                 ("/v1/chat/completions", None)
-            ]
-            request = entries[0]["request"]
-            assert request["user_agent"] == "spring-ai-openai"
-            assert request["x_stainless"]["x-stainless-lang"] == "java"
-            assert request["x_stainless"]["x-stainless-retry-count"] == "0"
-            assert "traceparent" in request["header_names"], layer
+            ] * requests(measurement)
+            for request in (e["request"] for e in entries):
+                assert request["user_agent"] == "spring-ai-openai"
+                assert request["x_stainless"]["x-stainless-lang"] == "java"
+                assert request["x_stainless"]["x-stainless-retry-count"] == "0"
+                assert "traceparent" in request["header_names"], layer
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])
