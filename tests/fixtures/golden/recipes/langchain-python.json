@@ -125,6 +125,13 @@
             "pre_release": true
           },
           {
+            "name": "opentelemetry-instrumentation",
+            "version": "0.67b1",
+            "role": "layer",
+            "pre_release": true,
+            "transitive": true
+          },
+          {
             "name": "opentelemetry-instrumentation-genai-langchain",
             "version": "1.3b0",
             "role": "layer",
@@ -149,7 +156,7 @@
             "pre_release": false
           }
         ],
-        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.46.1' 'opentelemetry-sdk==1.46.1' 'opentelemetry-distro==0.67b1' 'opentelemetry-instrumentation-genai-langchain==1.3b0' 'opentelemetry-util-genai==1.3b0'",
+        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.46.1' 'opentelemetry-sdk==1.46.1' 'opentelemetry-distro==0.67b1' 'opentelemetry-instrumentation==0.67b1' 'opentelemetry-instrumentation-genai-langchain==1.3b0' 'opentelemetry-util-genai==1.3b0'",
         "lock": {
           "format": "requirements-txt",
           "path": "subjects/langchain-python/L3/requirements.txt",
