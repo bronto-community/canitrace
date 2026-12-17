@@ -199,7 +199,8 @@
         "version": { "$ref": "#/$defs/version" },
         "role": { "description": "app: other packages the measured application had (e.g. langchain-openai), not to install, versions for comparison; pipeline: the application's OpenTelemetry SDK, the same in every layer (a per-runtime list in the catalogue); layer: what this layer adds. install.command installs pipeline and layer only.", "enum": ["app", "pipeline", "layer"] },
         "pre_release": { "type": "boolean" },
-        "extras": { "description": "Extras the requirement names (PyPI), installed with it: name[a,b]==version. Left out when there are none.", "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" } }
+        "extras": { "description": "Extras the requirement names (PyPI), installed with it: name[a,b]==version. Left out when there are none.", "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" } },
+        "transitive": { "description": "true: not one of the layer's direct requirements but an OpenTelemetry package they brought into the layer's lock, pinned at the version measured because its version decides the telemetry and the direct requirements' ranges admit others (e.g. opentelemetry-util-genai under an instrumentation-genai package). Role layer; install it like the others. Left out for direct requirements.", "const": true }
       }
     },
     "env": {
