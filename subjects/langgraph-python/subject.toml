@@ -15,8 +15,12 @@
 #   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
 #     subjects/langgraph-python/L3-auto/requirements.in -o subjects/langgraph-python/L3-auto/requirements.txt
 #
-# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
-# a test keeps equal to the locks.
+# To move the subject's and the layers' own packages to their newest releases past a seven-day
+# cool-down, one command changes their pins in the layers' requirements.in, regenerates the locks
+# this way and updates the versions below, which a test keeps equal to the locks (ADR-0017;
+# `--check` only reports the drift):
+#
+#   uv run python -m canitrace.refresh langgraph-python
 #
 # Layers, researched 2026-12-15 (ADR-0013: chosen by dated research, never from memory):
 # - native: langgraph 1.3.3 (with langgraph-prebuilt 1.1.3, langgraph-checkpoint 4.4.0 and

@@ -10,7 +10,10 @@ recorded or the catalogue declares and the manifests confirm:
   by ``-r``, or ``package.json`` dependencies) without the subject's own package, at the
   versions its lock resolved. ``pipeline`` packages are the runtime's OpenTelemetry pipeline
   (``catalogue.RUNTIMES``), ``layer`` packages what the layer adds to L0, ``app`` packages the
-  other packages the measured application had, shown and not installed.
+  other packages the measured application had, shown and not installed. Then, as ``layer``
+  packages marked ``transitive``, the OpenTelemetry packages the layer's requirements brought
+  into its lock at the versions measured: a range would let them drift, and they decide the
+  telemetry.
 - ``env``: the layer's configuration as the manifests recorded it, then the two variables the
   sandbox set for the application that a user sets to their own: the exporter endpoint and,
   unless the layer sets it, the service name.
@@ -155,6 +158,46 @@ def direct_requirements(subject: Subject, layer: Layer) -> dict[str, tuple[str, 
     return {lock_key(subject.lock_format, name): (name, extras) for name, extras in found}
 
 
+OPENTELEMETRY_NAMESPACES = {
+    "requirements-txt": ("opentelemetry-",),
+    "npm-package-lock": ("@opentelemetry/",),
+    "gradle-lockfile": ("io.opentelemetry:", "io.opentelemetry."),
+}
+"""Lock keys of the OpenTelemetry project's packages, by lock format."""
+_GRADLE_PLATFORM = re.compile(r'platform\("(?P<name>[\w.-]+:[\w.-]+)(?::[^"]*)?"\)')
+
+
+def transitive(subject: Subject, layer: Layer, pins: Mapping[str, str]) -> dict[str, str]:
+    """The OpenTelemetry packages the layer's requirements brought into its lock, by lock key:
+    in the layer's lock, not a direct requirement or a platform, and not in the base layer's
+    lock at the same version. Their versions decide the telemetry, and the direct requirements'
+    ranges admit others: ``opentelemetry-instrumentation-genai-openai==1.3b0`` takes any
+    ``opentelemetry-util-genai`` below 2, and util-genai 1.4b0 records other token metrics. So a
+    recipe pins them at the versions measured. Packages npm nests under another are left out:
+    a dependency file cannot pin them."""
+    base_layer = subject.layers.get(OUT_OF_THE_BOX)
+    if base_layer is not None and base_layer.lock == layer.lock:
+        return {}
+    base = (
+        lock_pins(subject.lock_format, base_layer.lock.read_text(encoding="utf-8"))
+        if base_layer is not None
+        else {}
+    )
+    direct = set(direct_requirements(subject, layer))
+    if subject.lock_format == "gradle-lockfile":
+        build = (layer.lock.parent / "build.gradle.kts").read_text(encoding="utf-8")
+        direct |= {m["name"] for m in _GRADLE_PLATFORM.finditer(build)}
+    namespaces = OPENTELEMETRY_NAMESPACES[subject.lock_format]
+    return {
+        key: version
+        for key, version in sorted(pins.items())
+        if key.startswith(namespaces)
+        and "/node_modules/" not in key
+        and key not in direct
+        and base.get(key) != version
+    }
+
+
 def _pin(package: Doc) -> str:
     extras = f"[{','.join(package['extras'])}]" if package.get("extras") else ""
     return f"{package['name']}{extras}"
@@ -205,6 +248,16 @@ def install(subject: Subject, layer: Layer, manifests: Sequence[Doc]) -> Doc:
         if extras:
             package["extras"] = extras.split(",")
         groups[role].append(package)
+    for key, version in transitive(subject, layer, pins).items():
+        groups["layer"].append(
+            {
+                "name": key,
+                "version": version,
+                "role": "layer",
+                "pre_release": is_pre_release(version),
+                "transitive": True,
+            }
+        )
     added = {(lock_key(subject.lock_format, p["name"]), p["version"]) for p in groups["layer"]}
     declared = {
         (lock_key(subject.lock_format, p.name), p.version)
@@ -508,7 +561,8 @@ def caveats(
 ) -> list[Doc]:
     """``beta``: the recipe's scenarios whose driver uses a beta API, with that API."""
     found: list[Doc] = []
-    added = [p for p in install_doc["packages"] if p["role"] == "layer"]
+    # The layer's own packages; those they bring in are named with them, not on their own.
+    added = [p for p in install_doc["packages"] if p["role"] == "layer" and not p.get("transitive")]
     pre = [p for p in added if p["pre_release"]]
     if not added and is_pre_release(install_doc["requires"]["version"]):
         pre = [install_doc["requires"]]

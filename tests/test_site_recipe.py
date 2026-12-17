@@ -147,7 +147,7 @@ def test_every_step_comes_from_the_setup_data(
             direct = {lock_key(subject.lock_format, n) for n in _direct(subject, layer.lock)}
             for package in install["packages"]:
                 key = lock_key(subject.lock_format, package["name"])
-                assert key in direct, where
+                assert (key not in direct) == package.get("transitive", False), where
                 assert pins[key] == package["version"], where
             assert install["requires"] == manifests[0]["subject"]["package"], where
             assert install["lock"]["sha256"] == manifests[0]["lock"]["sha256"], where
@@ -205,6 +205,74 @@ def test_every_step_comes_from_the_setup_data(
                 assert set(measured) - set(shown) <= set(obi.HARNESS_KEYS + obi.WIRING_KEYS)
 
 
+OTEL_PREFIXES = {
+    "requirements-txt": ("opentelemetry-",),
+    "npm-package-lock": ("@opentelemetry/",),
+    "gradle-lockfile": ("io.opentelemetry:", "io.opentelemetry."),
+}
+
+
+def test_recipes_pin_the_opentelemetry_packages_their_layer_brought_in(
+    documents: dict[str, Doc],
+) -> None:
+    """Read from the locks independently: every top-level OpenTelemetry package of the layer's
+    lock that is neither declared in its dependency files nor in L0's lock at that version is a
+    transitive layer package of the recipe, at the lock's version, and nothing else is."""
+    for subject_id, doc in documents.items():
+        subject = load_subject(subject_id)
+        for made in doc["recipes"]:
+            layer = subject.layer(made["layer"])
+            where = f"{subject_id} {layer.id}"
+            pins = lock_pins(subject.lock_format, layer.lock.read_text("utf-8"))
+            base_lock = subject.layer("L0").lock
+            base = lock_pins(subject.lock_format, base_lock.read_text("utf-8"))
+            declared = {lock_key(subject.lock_format, n) for n in _direct(subject, layer.lock)}
+            build = layer.lock.parent / "build.gradle.kts"
+            if build.is_file():
+                declared |= set(re.findall(r'platform\("([^:"]+:[^:"]+)', build.read_text()))
+            expected = {
+                key: version
+                for key, version in pins.items()
+                if key.startswith(OTEL_PREFIXES[subject.lock_format])
+                and "/node_modules/" not in key
+                and key not in declared
+                and base.get(key) != version
+            }
+            found = {
+                lock_key(subject.lock_format, p["name"]): p["version"]
+                for p in made["install"]["packages"]
+                if p.get("transitive")
+            }
+            assert found == expected, where
+            for package in made["install"]["packages"]:
+                if package.get("transitive"):
+                    assert package["role"] == "layer", where
+                    assert package["name"] in made["install"]["command"], where
+
+
+def test_the_genai_instrumentation_recipes_pin_util_genai(documents: dict[str, Doc]) -> None:
+    """The instrumentation-genai packages take any opentelemetry-util-genai below 2, and 1.4b0
+    records other token metrics than the 1.3b0 measured (2026-12-16). Their recipes pin it."""
+    for subject_id in ("openai-python", "anthropic-python", "azure-openai-python"):
+        (made,) = [r for r in documents[subject_id]["recipes"] if r["layer"] == "L3"]
+        packages = {p["name"]: p for p in made["install"]["packages"]}
+        util = packages["opentelemetry-util-genai"]
+        assert util == {
+            "name": "opentelemetry-util-genai",
+            "version": "1.3b0",
+            "role": "layer",
+            "pre_release": True,
+            "transitive": True,
+        }, subject_id
+        assert "'opentelemetry-util-genai==1.3b0'" in made["install"]["command"], subject_id
+    # Where the layer names it itself, it is a direct requirement as before.
+    (langchain,) = documents["langchain-python"]["recipes"]
+    util = next(
+        p for p in langchain["install"]["packages"] if p["name"] == "opentelemetry-util-genai"
+    )
+    assert "transitive" not in util
+
+
 def test_recipes_carry_no_harness_values(documents: dict[str, Doc]) -> None:
     """Nothing a user applies names the harness: not the packages, the set-up file, the start
     command or the sidecar, and an environment value only when marked for the user to replace."""
@@ -213,6 +281,11 @@ def test_recipes_carry_no_harness_values(documents: dict[str, Doc]) -> None:
             applied = [made["install"], made["bootstrap"], made["start"]]
             applied += [v for v in made["env"] if not v["substitute"]]
             text = json.dumps(applied).lower()
+            # Transitive pins are upstream OpenTelemetry packages copied from the measured lock;
+            # their names are not ours (e.g. instrumentation-cassandra-driver).
+            for package in made["install"]["packages"]:
+                if package.get("transitive"):
+                    text = text.replace(package["name"].lower(), "")
             assert not [w for w in HARNESS_WORDS if w in text], made["layer"]
 
 

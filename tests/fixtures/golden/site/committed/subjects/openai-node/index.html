@@ -460,8 +460,57 @@ otel_traces_export:
     @opentelemetry/sdk-logs@3.1.2 \
     @opentelemetry/sdk-metrics@3.1.2 \
     @opentelemetry/sdk-node@0.302.0 \
-    @opentelemetry/auto-instrumentations-node@0.84.1</code></pre>
-<p class="small muted">Exact versions as measured, next to <code>openai</code> 7.72.0. Full lock: <code>subjects/openai-node/L3-auto/package-lock.json</code></p></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>Configure</h3>
+    @opentelemetry/auto-instrumentations-node@0.84.1 \
+    @opentelemetry/instrumentation-amqplib@0.73.1 \
+    @opentelemetry/instrumentation-aws-lambda@0.78.1 \
+    @opentelemetry/instrumentation-aws-sdk@0.81.1 \
+    @opentelemetry/instrumentation-bunyan@0.71.1 \
+    @opentelemetry/instrumentation-cassandra-driver@0.71.1 \
+    @opentelemetry/instrumentation-connect@0.69.1 \
+    @opentelemetry/instrumentation-cucumber@0.42.1 \
+    @opentelemetry/instrumentation-dataloader@0.43.1 \
+    @opentelemetry/instrumentation-dns@0.69.1 \
+    @opentelemetry/instrumentation-express@0.74.1 \
+    @opentelemetry/instrumentation-fs@0.45.1 \
+    @opentelemetry/instrumentation-generic-pool@0.69.1 \
+    @opentelemetry/instrumentation-graphql@0.74.1 \
+    @opentelemetry/instrumentation-grpc@0.302.0 \
+    @opentelemetry/instrumentation-hapi@0.72.1 \
+    @opentelemetry/instrumentation-host-metrics@0.9.1 \
+    @opentelemetry/instrumentation-http@0.302.0 \
+    @opentelemetry/instrumentation-ioredis@0.74.1 \
+    @opentelemetry/instrumentation-kafkajs@0.35.1 \
+    @opentelemetry/instrumentation-knex@0.70.1 \
+    @opentelemetry/instrumentation-koa@0.74.1 \
+    @opentelemetry/instrumentation-lru-memoizer@0.70.1 \
+    @opentelemetry/instrumentation-memcached@0.69.1 \
+    @opentelemetry/instrumentation-mongodb@0.79.1 \
+    @opentelemetry/instrumentation-mongoose@0.72.1 \
+    @opentelemetry/instrumentation-mysql@0.72.1 \
+    @opentelemetry/instrumentation-mysql2@0.72.1 \
+    @opentelemetry/instrumentation-nestjs-core@0.73.1 \
+    @opentelemetry/instrumentation-net@0.70.1 \
+    @opentelemetry/instrumentation-openai@0.24.1 \
+    @opentelemetry/instrumentation-oracledb@0.51.1 \
+    @opentelemetry/instrumentation-pg@0.79.1 \
+    @opentelemetry/instrumentation-pino@0.72.1 \
+    @opentelemetry/instrumentation-redis@0.74.1 \
+    @opentelemetry/instrumentation-restify@0.71.1 \
+    @opentelemetry/instrumentation-router@0.70.1 \
+    @opentelemetry/instrumentation-runtime-node@0.39.1 \
+    @opentelemetry/instrumentation-socket.io@0.73.1 \
+    @opentelemetry/instrumentation-tedious@0.45.1 \
+    @opentelemetry/instrumentation-undici@0.36.1 \
+    @opentelemetry/instrumentation-winston@0.71.1 \
+    @opentelemetry/propagator-aws-xray@3.0.0 \
+    @opentelemetry/redis-common@0.39.0 \
+    @opentelemetry/resource-detector-alibaba-cloud@0.41.1 \
+    @opentelemetry/resource-detector-aws@3.2.1 \
+    @opentelemetry/resource-detector-azure@0.34.1 \
+    @opentelemetry/resource-detector-container@0.9.3 \
+    @opentelemetry/resource-detector-gcp@0.61.1 \
+    @opentelemetry/sql-common@0.43.1</code></pre>
+<p class="small muted">Exact versions as measured, next to <code>openai</code> 7.72.0. Full lock: <code>subjects/openai-node/L3-auto/package-lock.json</code></p><p class="small muted">Pinned as well, though the layer's packages bring them in: <code>@opentelemetry/instrumentation-amqplib</code>, <code>@opentelemetry/instrumentation-aws-lambda</code>, <code>@opentelemetry/instrumentation-aws-sdk</code>, <code>@opentelemetry/instrumentation-bunyan</code>, <code>@opentelemetry/instrumentation-cassandra-driver</code>, <code>@opentelemetry/instrumentation-connect</code>, <code>@opentelemetry/instrumentation-cucumber</code>, <code>@opentelemetry/instrumentation-dataloader</code>, <code>@opentelemetry/instrumentation-dns</code>, <code>@opentelemetry/instrumentation-express</code>, <code>@opentelemetry/instrumentation-fs</code>, <code>@opentelemetry/instrumentation-generic-pool</code>, <code>@opentelemetry/instrumentation-graphql</code>, <code>@opentelemetry/instrumentation-grpc</code>, <code>@opentelemetry/instrumentation-hapi</code>, <code>@opentelemetry/instrumentation-host-metrics</code>, <code>@opentelemetry/instrumentation-http</code>, <code>@opentelemetry/instrumentation-ioredis</code>, <code>@opentelemetry/instrumentation-kafkajs</code>, <code>@opentelemetry/instrumentation-knex</code>, <code>@opentelemetry/instrumentation-koa</code>, <code>@opentelemetry/instrumentation-lru-memoizer</code>, <code>@opentelemetry/instrumentation-memcached</code>, <code>@opentelemetry/instrumentation-mongodb</code>, <code>@opentelemetry/instrumentation-mongoose</code>, <code>@opentelemetry/instrumentation-mysql</code>, <code>@opentelemetry/instrumentation-mysql2</code>, <code>@opentelemetry/instrumentation-nestjs-core</code>, <code>@opentelemetry/instrumentation-net</code>, <code>@opentelemetry/instrumentation-openai</code>, <code>@opentelemetry/instrumentation-oracledb</code>, <code>@opentelemetry/instrumentation-pg</code>, <code>@opentelemetry/instrumentation-pino</code>, <code>@opentelemetry/instrumentation-redis</code>, <code>@opentelemetry/instrumentation-restify</code>, <code>@opentelemetry/instrumentation-router</code>, <code>@opentelemetry/instrumentation-runtime-node</code>, <code>@opentelemetry/instrumentation-socket.io</code>, <code>@opentelemetry/instrumentation-tedious</code>, <code>@opentelemetry/instrumentation-undici</code>, <code>@opentelemetry/instrumentation-winston</code>, <code>@opentelemetry/propagator-aws-xray</code>, <code>@opentelemetry/redis-common</code>, <code>@opentelemetry/resource-detector-alibaba-cloud</code>, <code>@opentelemetry/resource-detector-aws</code>, <code>@opentelemetry/resource-detector-azure</code>, <code>@opentelemetry/resource-detector-container</code>, <code>@opentelemetry/resource-detector-gcp</code>, <code>@opentelemetry/sql-common</code>. Their versions decide the telemetry.</p></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>Configure</h3>
 <table class="env"><caption class="sr">Environment variables</caption><thead><tr><th scope="col">Variable</th><th scope="col">Value</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>OTEL_SERVICE_NAME</code></th><td><span class="muted">yours</span></td><td class="muted">Your service&#x27;s name.</td></tr><tr><th scope="row"><code>OTEL_EXPORTER_OTLP_ENDPOINT</code></th><td><span class="muted">yours</span></td><td class="muted">Where your collector or backend receives OTLP/HTTP.</td></tr></tbody></table></div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start</h3>
 <pre><code>node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import=@opentelemetry/auto-instrumentations-node/register app.js</code></pre>
 <p class="small muted">instead of <code>node app.js</code>. @opentelemetry/auto-instrumentations-node/register sets up the OpenTelemetry SDK, the OTLP exporters and the instrumentation from the environment before your code runs.</p></div></li></ol>

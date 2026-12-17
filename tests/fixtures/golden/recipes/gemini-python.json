@@ -740,6 +740,20 @@
             "pre_release": false
           },
           {
+            "name": "opentelemetry-exporter-otlp-proto-grpc",
+            "version": "1.46.1",
+            "role": "layer",
+            "pre_release": false,
+            "transitive": true
+          },
+          {
+            "name": "opentelemetry-instrumentation",
+            "version": "0.67b1",
+            "role": "layer",
+            "pre_release": true,
+            "transitive": true
+          },
+          {
             "name": "opentelemetry-instrumentation-asyncio",
             "version": "0.67b1",
             "role": "layer",
@@ -816,9 +830,16 @@
             "version": "0.67b1",
             "role": "layer",
             "pre_release": true
+          },
+          {
+            "name": "opentelemetry-util-http",
+            "version": "0.67b1",
+            "role": "layer",
+            "pre_release": true,
+            "transitive": true
           }
         ],
-        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.46.1' 'opentelemetry-sdk==1.46.1' 'opentelemetry-distro==0.67b1' 'opentelemetry-exporter-otlp==1.46.1' 'opentelemetry-instrumentation-asyncio==0.67b1' 'opentelemetry-instrumentation-dbapi==0.67b1' 'opentelemetry-instrumentation-exceptions==0.67b1' 'opentelemetry-instrumentation-grpc==0.67b1' 'opentelemetry-instrumentation-httpx==0.67b1' 'opentelemetry-instrumentation-logging==0.67b1' 'opentelemetry-instrumentation-requests==0.67b1' 'opentelemetry-instrumentation-sqlite3==0.67b1' 'opentelemetry-instrumentation-threading==0.67b1' 'opentelemetry-instrumentation-tortoiseorm==0.67b1' 'opentelemetry-instrumentation-urllib==0.67b1' 'opentelemetry-instrumentation-urllib3==0.67b1' 'opentelemetry-instrumentation-wsgi==0.67b1'",
+        "command": "pip install 'opentelemetry-exporter-otlp-proto-http==1.46.1' 'opentelemetry-sdk==1.46.1' 'opentelemetry-distro==0.67b1' 'opentelemetry-exporter-otlp==1.46.1' 'opentelemetry-exporter-otlp-proto-grpc==1.46.1' 'opentelemetry-instrumentation==0.67b1' 'opentelemetry-instrumentation-asyncio==0.67b1' 'opentelemetry-instrumentation-dbapi==0.67b1' 'opentelemetry-instrumentation-exceptions==0.67b1' 'opentelemetry-instrumentation-grpc==0.67b1' 'opentelemetry-instrumentation-httpx==0.67b1' 'opentelemetry-instrumentation-logging==0.67b1' 'opentelemetry-instrumentation-requests==0.67b1' 'opentelemetry-instrumentation-sqlite3==0.67b1' 'opentelemetry-instrumentation-threading==0.67b1' 'opentelemetry-instrumentation-tortoiseorm==0.67b1' 'opentelemetry-instrumentation-urllib==0.67b1' 'opentelemetry-instrumentation-urllib3==0.67b1' 'opentelemetry-instrumentation-wsgi==0.67b1' 'opentelemetry-util-http==0.67b1'",
         "lock": {
           "format": "requirements-txt",
           "path": "subjects/gemini-python/L3-auto/requirements.txt",

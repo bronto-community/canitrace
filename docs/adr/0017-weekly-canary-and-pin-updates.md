@@ -77,3 +77,59 @@ without changing any.
 `images.Dockerfile` also pins Node.js (ADR-0026); Node.js subjects take it as `NODE_IMAGE`.
 Dependabot ignores its minor and major tags, as Python's: a new minor changes the measured
 runtime. npm locks of subjects are not given to Dependabot either, for the reasons above.
+
+## Amendment, 2026-12-16: moving declared versions, and a weekly drift report
+
+`tools.refresh_locks` refreshes what the direct pins pull in, never the pins themselves, so moving
+a measured package to a new release was still a hand edit of `subject.toml`, the layers' inputs
+and the locks, and nothing said when a subject had fallen behind. `python -m canitrace.refresh
+[SUBJECT ...] [--check] [--json] [--cooldown-days N] [--no-bootstrap]` closes both gaps; the
+stance above is unchanged: subject locks are not given to Dependabot, and a moved package is a
+changed measured input that needs the reviewed research and re-measure of ADR-0013.
+
+**Newest release.** Each registry is asked through its public API on the day: PyPI's JSON simple
+index (PEP 691, with PEP 700 upload times and PEP 792 project status), npm's package document,
+and Maven Central's `maven-metadata.xml` with the POM of each newer version (its `Last-Modified`
+date and any relocation). A release counts when it is older than the cool-down (seven days by
+default, as for Dependabot), not yanked, not marked deprecated (a PyPI project status of
+deprecated, archived or quarantined; npm's `deprecated`; a Maven relocation) and not a
+pre-release, unless the pin already is one (the OpenTelemetry betas such as 1.3b0 or 0.67b1, and
+the `-alpha` Java instrumentation). A stable npm pin does not move past the `latest` dist-tag.
+Whatever is skipped as deprecated or yanked is named in the output.
+
+**What moves.** The subject's own package and the packages a layer adds move. Three kinds are
+reported and held: Python OpenTelemetry packages released together with L0's OpenTelemetry SDK
+(their version is the SDK's or its semantic conventions', such as `opentelemetry-distro`), Python
+L3-auto's packages (written by `opentelemetry-bootstrap` for L0's pipeline, ADR-0019), and the
+application pipeline itself (`catalogue.RUNTIMES`). Moving any of them moves the pipeline in every
+layer, which stays a reviewed change by hand: openai-java's comments record an SDK release that
+broke the newest instrumentation.
+
+**Writing a refresh** is one change per subject: the new version in each layer's input
+(`requirements.in`; every layer's `package.json`; `build.gradle.kts`, on the dependency or on the
+same group's BOM released with it), then every lock through `tools.refresh_locks`'s refresh (L0
+first, the other layers constrained to L0's pins; L3-auto's bootstrap only when the subject's own
+package moved, since only L0 changes its list), then the declared versions in `subject.toml` set
+from the new locks, then the subject loaded with every catalogue check. A subject that fails any
+step is restored as it was and reported. npm, Gradle and bootstrap run in the pinned images, so
+those paths need Docker; Python's locks need only `uv`.
+
+**`--check`** changes nothing and prints, per subject and package, `pinned -> latest (release
+date)`, held packages, releases still in the cool-down and the notes above; `--json` prints the
+same as a document. It exits 1 when a package would move and 2 when a registry could not be read.
+
+**Weekly drift report.** The `ci` workflow's Monday schedule runs two more jobs. `drift` (only
+`contents: read`) runs `refresh --check --json` and renders the report; `drift report` (only
+`issues: write`, no checkout, no repository code) writes it into one tracking issue, "Subject
+drift report", which it opens once and then rewrites: a table of the packages that are behind,
+with their roles. Neither opens a pull request or commits. New layers never show up as drift, so
+the body ends with a monthly checklist item: research new first-class / OTel-community GenAI
+instrumentation for our languages and frameworks; once ticked, it stays ticked for that month.
+A `drift` job that cannot read a registry fails, and the canary reports it. A manual dispatch runs
+`drift` without writing the issue.
+
+Consequences: a subject behind its registries shows up within a week, without a red run; moving it
+is one command and a review. A refreshed subject's committed results no longer match the
+catalogue, so the site build refuses them until the subject is re-measured: the refresh and the
+new measurement go in one pull request. The pipeline, the image pins (Dependabot) and the research
+behind each layer are still moved by hand.

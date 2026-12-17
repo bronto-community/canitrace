@@ -1,0 +1,19 @@
+{
+ "recorded": "Recorded from the public registry on 2026-12-16, trimmed to the versions the tests use.",
+ "metadata_url": "https://repo1.maven.org/maven2/io/opentelemetry/instrumentation/opentelemetry-aws-sdk-2.2-autoconfigure/maven-metadata.xml",
+ "metadata": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metadata>\n  <groupId>io.opentelemetry.instrumentation</groupId>\n  <artifactId>opentelemetry-aws-sdk-2.2-autoconfigure</artifactId>\n  <versioning>\n    <latest>2.34.0-alpha</latest>\n    <release>2.34.0-alpha</release>\n    <versions>\n      <version>2.33.0-alpha</version>\n      <version>2.34.0-alpha</version>\n    </versions>\n    <lastUpdated>20261119000830</lastUpdated>\n  </versioning>\n</metadata>\n",
+ "poms": {
+  "https://repo1.maven.org/maven2/io/opentelemetry/instrumentation/opentelemetry-aws-sdk-2.2-autoconfigure/2.33.0-alpha/opentelemetry-aws-sdk-2.2-autoconfigure-2.33.0-alpha.pom": {
+   "headers": {
+    "last-modified": "Fri, 23 Oct 2026 18:17:28 GMT"
+   },
+   "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>io.opentelemetry.instrumentation</groupId>\n  <artifactId>opentelemetry-aws-sdk-2.2-autoconfigure</artifactId>\n  <version>2.33.0-alpha</version>\n</project>\n"
+  },
+  "https://repo1.maven.org/maven2/io/opentelemetry/instrumentation/opentelemetry-aws-sdk-2.2-autoconfigure/2.34.0-alpha/opentelemetry-aws-sdk-2.2-autoconfigure-2.34.0-alpha.pom": {
+   "headers": {
+    "last-modified": "Wed, 18 Nov 2026 23:50:20 GMT"
+   },
+   "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\">\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>io.opentelemetry.instrumentation</groupId>\n  <artifactId>opentelemetry-aws-sdk-2.2-autoconfigure</artifactId>\n  <version>2.34.0-alpha</version>\n</project>\n"
+  }
+ }
+}

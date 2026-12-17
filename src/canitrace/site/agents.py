@@ -414,10 +414,11 @@ on in its own set-up as step 5 says, instead of parts 3 and 4.
 
 1. **Install.** Add each package of `install.packages` whose `role` is `pipeline` or `layer`,
    with its `extras`, pinned to exactly its `version`, using the repository's own package
-   manager and dependency file. Then update the lock with the same tool; never edit a lock by
-   hand. `install.command` shows the same pins as one command. Do not add `app` packages: they
-   show what the measured application had. Do not change `install.requires`. Pre-release pins
-   stay as they are.
+   manager and dependency file, including those marked `transitive: true` (the layer's packages
+   bring them in, but only this version was measured). Then update the lock with the same tool;
+   never edit a lock by hand. `install.command` shows the same pins as one command.
+   Do not add `app` packages: they show what the measured application had. Do not change
+   `install.requires`. Pre-release pins stay as they are.
 2. **Environment.** For each item of `env`:
    - `substitute: false`: set it to exactly `value` where the repository sets the process's
      environment when it starts (a Dockerfile `ENV`, a compose file, the start script).

@@ -104,6 +104,13 @@ def _install(recipe: Doc) -> str:
         f"{code(requires['name'])} {esc(requires['version'])}. "
         f"Full lock: {code(install['lock']['path'])}</p>"
     )
+    brought = [p for p in install["packages"] if p.get("transitive")]
+    if brought:
+        listed = ", ".join(code(p["name"]) for p in brought)
+        body += (
+            f'<p class="small muted">Pinned as well, though the layer\'s packages bring them '
+            f"in: {listed}. Their versions decide the telemetry.</p>"
+        )
     apps = [p for p in install["packages"] if p["role"] == "app"]
     if apps:
         listed = ", ".join(f"{code(p['name'])} {esc(p['version'])}" for p in apps)

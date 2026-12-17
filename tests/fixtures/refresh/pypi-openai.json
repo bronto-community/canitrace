@@ -1,0 +1,62 @@
+{
+ "recorded": "Recorded from the public registry on 2026-12-16, trimmed to the versions the tests use.",
+ "url": "https://pypi.org/simple/openai/",
+ "body": {
+  "files": [
+   {
+    "filename": "openai-3.64.0-py3-none-any.whl",
+    "upload-time": "2026-12-05T03:00:14.389495Z",
+    "yanked": false
+   },
+   {
+    "filename": "openai-3.64.0.tar.gz",
+    "upload-time": "2026-12-05T03:00:17.134151Z",
+    "yanked": false
+   },
+   {
+    "filename": "openai-3.65.0-py3-none-any.whl",
+    "upload-time": "2026-12-05T04:19:49.264228Z",
+    "yanked": false
+   },
+   {
+    "filename": "openai-3.65.0.tar.gz",
+    "upload-time": "2026-12-05T04:19:51.656707Z",
+    "yanked": false
+   },
+   {
+    "filename": "openai-3.66.0-py3-none-any.whl",
+    "upload-time": "2026-12-07T20:10:29.642023Z",
+    "yanked": false
+   },
+   {
+    "filename": "openai-3.66.0.tar.gz",
+    "upload-time": "2026-12-07T20:10:32.089442Z",
+    "yanked": false
+   },
+   {
+    "filename": "openai-3.71.0-py3-none-any.whl",
+    "upload-time": "2026-12-16T06:52:49.547025Z",
+    "yanked": false
+   },
+   {
+    "filename": "openai-3.71.0.tar.gz",
+    "upload-time": "2026-12-16T06:52:51.729412Z",
+    "yanked": false
+   }
+  ],
+  "meta": {
+   "_last-serial": 45196989,
+   "api-version": "1.4"
+  },
+  "name": "openai",
+  "project-status": {
+   "status": "active"
+  },
+  "versions": [
+   "3.64.0",
+   "3.65.0",
+   "3.66.0",
+   "3.71.0"
+  ]
+ }
+}

@@ -13,6 +13,12 @@
 # L1 adds nothing, so its files equal L0's. Update the versions below, which a test keeps equal
 # to the locks.
 #
+# To move the subject's and the layers' own packages to their newest releases past a seven-day
+# cool-down, one command changes their pins in the layers' build.gradle.kts, regenerates the locks
+# this way and updates the versions below (ADR-0017; `--check` only reports the drift):
+#
+#   uv run python -m canitrace.refresh spring-ai-java
+#
 # The application's pipeline, in every layer and no layer's packages, is Spring Boot's own:
 # org.springframework.boot:spring-boot-starter-opentelemetry 4.2.0 (2026-11-19), which brings
 # micrometer-tracing-bridge-otel 1.8.0, micrometer-registry-otlp 1.18.0 and the OpenTelemetry
