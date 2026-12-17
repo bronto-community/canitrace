@@ -410,6 +410,14 @@ def _readings(check: Doc, points: Sequence[Point], context: _Context) -> tuple[V
 
 # --- duplicates (ADR-0031) ----------------------------------------------------------------
 
+NOTHING_TO_INSPECT = Verdict("not_applicable", "nothing to inspect")
+"""dup.http_span or dup.propagation on a run that recorded no span at all: a setup that records
+nothing has nothing to duplicate, so the check neither passes nor fails and earns it no pass
+(ADR-0031, amended 2026-12-17). A setup that records spans is scored as before, with or without
+HTTP spans or headers of its own, so every setup that records something is scored on the same
+checks. The other duplicate checks report missing without spans or metrics, as every check
+does."""
+
 
 def _to_mock(span: Span, hosts: frozenset[str]) -> bool:
     for name in _SERVER:
@@ -433,6 +441,8 @@ def _http_spans(spans: _Spans, repeat: Repeat) -> Verdict:
         and any(m in s.attributes for m in _HTTP_METHOD)
         and _to_mock(s, hosts)
     ]
+    if not spans.all:
+        return NOTHING_TO_INSPECT
     requests = len(repeat.journal)
     noun = "request" if requests == 1 else "requests"
     what = "HTTP span" if len(http) == 1 else "HTTP spans"
@@ -445,6 +455,8 @@ def _propagation(repeat: Repeat) -> Verdict:
         return Verdict("error", note(f"mock journal {repeat.journal.reason}"))
     if not repeat.journal:
         return MISSING
+    if not isinstance(repeat.spans, Unreadable) and not repeat.spans:
+        return NOTHING_TO_INSPECT
     counts: list[int] = []
     for entry in repeat.journal:
         headers = cast(Doc, entry.get("request") or {}).get("propagation_headers")

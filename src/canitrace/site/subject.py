@@ -73,7 +73,12 @@ def _counts(found: Standing) -> str:
     return f"{found.capability} of {found.capability_of} checks"
 
 
-def _lower(title: str) -> str:
+def in_sentence(title: str) -> str:
+    """The title inside a sentence: its first letter lower-case, unless the first word is a name
+    with capitals inside it, as OpenTelemetry is."""
+    word = title.split(" ", 1)[0]
+    if any(c.isupper() for c in word[1:]):
+        return title
     return title[:1].lower() + title[1:]
 
 
@@ -259,7 +264,7 @@ def options(entries: Sequence[Entry]) -> str:
             if missed:
                 why = (
                     f"Misses {plural(len(missed), 'check')} that the best setup passes: "
-                    + ", ".join(_lower(names.get(c, c)) for c in missed)
+                    + ", ".join(in_sentence(names.get(c, c)) for c in missed)
                     + "."
                 )
             else:
@@ -270,7 +275,7 @@ def options(entries: Sequence[Entry]) -> str:
             if extra:
                 why += (
                     f" Passes {len(extra)} the best setup misses: "
-                    + ", ".join(_lower(names.get(c, c)) for c in extra)
+                    + ", ".join(in_sentence(names.get(c, c)) for c in extra)
                     + "."
                 )
         cls = "win" if has_winner and found is best else ""
@@ -449,11 +454,11 @@ def _without_sidecar(subject: Subject, entries: Sequence[Entry], made: Doc | Non
             made, subject.runtime_name
         )
     return (
-        f"<details><summary>Without a sidecar: {esc(_lower(setup(best.layer).name))}, "
+        f"<details><summary>Without a sidecar: {esc(in_sentence(setup(best.layer).name))}, "
         f"{value}</summary><div>\n"
         "<p class=\"muted\">If you can't run privileged containers, or don't run Linux, the best "
         f"you get inside your process is {value} ({esc(_counts(best))}), with "
-        f'<a href="{esc(best.layer)}.html">{esc(_lower(setup(best.layer).name))}</a>.</p>\n'
+        f'<a href="{esc(best.layer)}.html">{esc(in_sentence(setup(best.layer).name))}</a>.</p>\n'
         f"{how}"
         '<h3 style="margin-top:1.2rem">What you get that way</h3>'
         f"{grid}</div></details>\n"

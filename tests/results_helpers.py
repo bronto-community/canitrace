@@ -84,7 +84,7 @@ def showcase(root: Path) -> Path:
         "observed": "metrics unreadable",
     }
     _check(result, "metric.token_usage")["conformance"] = {"outcome": "error"}
-    _check(result, "span.single")["capability"] = {
+    _check(result, "dup.call_span")["capability"] = {
         "outcome": "flaky",
         "per_repeat": ["pass", "fail", "pass"],
     }

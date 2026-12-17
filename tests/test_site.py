@@ -248,21 +248,22 @@ def test_agent_files_are_published() -> None:
 def test_headline_counts_are_computed_from_the_outcomes() -> None:
     by_place = {(e.subject_id, e.layer, e.scenario[0]): e.result for e in load_results(RESULTS)}
     openai_l3 = by_place[("openai-python", "L3", "chat.basic")]
-    assert headline(openai_l3) == "13/13 capability, 12/12 conformance"
+    assert headline(openai_l3) == "19/19 capability, 12/12 conformance"
+    # No telemetry at all, and no duplicates: dup.http_span and dup.propagation pass.
     openai_l0 = by_place[("openai-python", "L0", "chat.error")]
-    assert headline(openai_l0) == "0/9 capability, 0/8 conformance"
+    assert headline(openai_l0) == "2/15 capability, 0/8 conformance"
     langchain_l1 = by_place[("langchain-python", "L1", "chat.basic")]
-    assert headline(langchain_l1) == "5/13 capability, 4/12 conformance"
+    assert headline(langchain_l1) == "10/19 capability, 4/12 conformance"
     langchain_l3 = by_place[("langchain-python", "L3", "chat.basic")]
-    assert headline(langchain_l3) == "13/13 capability, 12/12 conformance"
+    assert headline(langchain_l3) == "19/19 capability, 12/12 conformance"
     pydantic_ai_l1 = by_place[("pydantic-ai-python", "L1", "chat.basic")]
-    assert headline(pydantic_ai_l1) == "12/13 capability, 11/12 conformance"
+    assert headline(pydantic_ai_l1) == "18/19 capability, 11/12 conformance"
 
 
 def test_not_applicable_is_not_scored(tmp_path: Path) -> None:
     (entry,) = load_results(showcase(tmp_path / "results"))
-    # 13 checks, one not applicable; 12 with a conformance axis, one not applicable.
-    assert headline(entry.result) == "9/12 capability, 8/11 conformance"
+    # 19 checks, one not applicable; 12 with a conformance axis, one not applicable.
+    assert headline(entry.result) == "15/18 capability, 8/11 conformance"
 
 
 def test_each_setup_page_names_every_input() -> None:
@@ -307,43 +308,49 @@ def _subject(subject: str) -> list[Entry]:
 
 
 def test_verdicts_of_the_committed_results() -> None:
-    found = {s: verdict(_subject(s)) for s in sorted({e.subject_id for e in load_results(RESULTS)})}
+    subjects = sorted({e.subject_id for e in load_results(RESULTS)})
+    found = {s: verdict(_subject(s), load_subject(s).beta) for s in subjects}
     summary = {
-        s: (v.winner.layer, v.decided_by, v.runner_up and v.runner_up.layer, bool(v.pre_release))
+        s: (v.winner.layer, v.decided_by, v.runner_up and v.runner_up.layer, v.is_pre_release)
         for s, v in found.items()
         if v is not None
     }
     assert summary == {
-        "anthropic-node": ("OBI", "capability", "L0", False),
+        "anthropic-node": ("OBI", "capability", "L0", True),
         "anthropic-python": ("L3", "capability", "OBI", True),
-        "azure-openai-python": ("L3", "capability", "L0", True),
+        "azure-openai-python": ("L3", "capability", "L3-auto", True),
         "bedrock-java": ("L3", "preference", "L3-auto", True),
-        "bedrock-node": ("L3", "preference", "L3-auto", False),
+        "bedrock-node": ("L3", "capability", "L3-auto", False),
         "bedrock-python": ("L3", "conformance", "L3-auto", True),
-        "gemini-python": ("OBI", "capability", "L0", False),
-        "langchain-python": ("L3", "preference", "OBI", True),
+        "gemini-python": ("OBI", "capability", "L3-auto", False),
+        "langchain-python": ("L3", "capability", "OBI", True),
         "langgraph-python": ("OBI", "capability", "L1", False),
-        "openai-java": ("OBI", "capability", "L0", False),
-        "openai-node": ("OBI", "capability", "L0", False),
-        "openai-python": ("L3", "preference", "OBI", True),
+        "openai-java": ("OBI", "capability", "L3-auto", False),
+        "openai-node": ("OBI", "capability", "L3-auto", False),
+        "openai-python": ("L3", "capability", "OBI", True),
         "spring-ai-java": ("OBI", "capability", "L0", False),
-        "vercel-ai-node": ("OBI", "capability", "L2", False),
-        "pydantic-ai-python": ("OBI", "capability", "L1", False),
+        "vercel-ai-node": ("L2", "capability", "OBI", False),
+        "pydantic-ai-python": ("L1", "preference", "L2", False),
     }
+    # anthropic-node runs agent.loop on a beta API: pre-release without a pre-release package.
+    anthropic_node = found["anthropic-node"]
+    assert anthropic_node is not None
+    assert anthropic_node.beta
+    assert not anthropic_node.pre_release
     pydantic_ai = found["pydantic-ai-python"]
     assert pydantic_ai is not None
     assert pydantic_ai.runner_up is not None
-    # OBI passes every check; L1 misses operation.duration and error.type.
-    assert (pydantic_ai.winner.capability, pydantic_ai.winner.conformance) == (36, 33)
-    assert (pydantic_ai.runner_up.capability, pydantic_ai.runner_up.conformance) == (32, 29)
-    assert not pydantic_ai.native
+    # The SDK's own instrumentation, at L1 and L2, scores the same; L1 comes first.
+    assert (pydantic_ai.winner.capability, pydantic_ai.winner.conformance) == (97, 60)
+    assert (pydantic_ai.runner_up.capability, pydantic_ai.runner_up.conformance) == (97, 60)
+    assert pydantic_ai.native
     openai = found["openai-python"]
     assert openai is not None
-    assert (openai.winner.capability, openai.winner.capability_of) == (36, 36)
-    assert (openai.winner.conformance, openai.winner.conformance_of) == (33, 33)
-    # L3 and OBI tie on both axes; OpenTelemetry's package comes before OBI.
+    assert (openai.winner.capability, openai.winner.capability_of) == (73, 73)
+    assert (openai.winner.conformance, openai.winner.conformance_of) == (45, 45)
+    # OBI misses checks L3 passes.
     assert openai.runner_up is not None
-    assert (openai.runner_up.capability, openai.runner_up.conformance) == (36, 33)
+    assert (openai.runner_up.capability, openai.runner_up.conformance) == (69, 45)
 
 
 def test_every_committed_layer_has_a_preference() -> None:
@@ -360,7 +367,7 @@ def _with_capability(entry: Entry, outcome: str, count: int) -> Entry:
 
 
 def test_a_layer_with_fewer_scenarios_is_not_compared() -> None:
-    # Without OBI, which passes every check here, L1 and L2 tie.
+    # Without OBI, L1 and L2 tie.
     entries = [e for e in _subject("pydantic-ai-python") if e.layer != "OBI"]
     # L2 measured on chat.basic only: L1 wins, whatever L2 scores there.
     fewer = [e for e in entries if e.layer != "L2" or e.scenario[0] == "chat.basic"]
@@ -368,14 +375,14 @@ def test_a_layer_with_fewer_scenarios_is_not_compared() -> None:
     assert found is not None
     assert (found.winner.layer, found.not_compared) == ("L1", ("L2",))
     assert found.runner_up is not None
-    assert found.runner_up.layer == "L0"
+    assert found.runner_up.layer == "L3-auto"
     page = render(fewer, {"pydantic-ai-python": load_subject("pydantic-ai-python")})
     text = page["subjects/pydantic-ai-python/index.html"].decode("utf-8")
     assert 'Not compared, because not measured on every scenario: <a href="L2.html">' in text
 
 
 def test_capability_then_conformance_then_preference() -> None:
-    # Without OBI, which passes every check here, L1 and L2 tie.
+    # Without OBI, L1 and L2 tie.
     entries = [e for e in _subject("pydantic-ai-python") if e.layer != "OBI"]
     # One capability flaky at L1: L2 wins on capability; flaky does not count.
     flaky = [_with_capability(e, "flaky", 1) if e.layer == "L1" else e for e in entries]
@@ -404,7 +411,12 @@ def test_capability_then_conformance_then_preference() -> None:
 
 
 def test_no_verdict_without_a_capability_pass() -> None:
-    entries = [e for e in _subject("openai-python") if e.layer in ("L0", "L1")]
+    # Setups that record nothing still pass the duplicate checks: fail every pass instead.
+    entries = [
+        _with_capability(e, "fail", len(e.result["checks"]))
+        for e in _subject("openai-python")
+        if e.layer in ("L0", "L1")
+    ]
     assert verdict(entries) is None
     pages = render(entries, {"openai-python": load_subject("openai-python")})
     subject = pages["subjects/openai-python/index.html"].decode("utf-8")
@@ -423,26 +435,27 @@ def test_pre_release_versions() -> None:
 def test_the_verdict_is_on_the_pages() -> None:
     pages = build(RESULTS)
     openai = pages["subjects/openai-python/index.html"].decode("utf-8")
+    # L0 records nothing; it passes the duplicate checks that need no telemetry.
     assert (
-        "Out of the box you get nothing. With OpenTelemetry instrumentation you get to "
+        "Out of the box you get <b>11</b>. With OpenTelemetry instrumentation you get to "
         '<span class="hl">100</span>.'
     ) in openai
-    assert "It ties with eBPF instrumentation (OBI) on every count" in openai
-    assert "Same score. On a tie we prefer the setup that runs in your process." in openai
+    assert "Misses 19 checks that the best setup passes: call span is a client span," in openai
     assert "Telemetry only" in openai
     assert '<span class="chip">pre-release</span>' in openai
     assert "<b>Pre-release.</b>" in openai
     assert 'href="layers.html#verdict-method"' in openai
     anthropic = pages["subjects/anthropic-node/index.html"].decode("utf-8")
     assert (
-        "Out of the box you get <b>72</b>. With eBPF instrumentation (OBI) you get to "
-        '<span class="hl">89</span>.'
+        "Out of the box you get <b>73</b>. With eBPF instrumentation (OBI) you get to "
+        '<span class="hl">83</span>.'
     ) in anthropic
-    assert "Without a sidecar: built in, 72" in anthropic
+    assert "Without a sidecar: built in, 73" in anthropic
     assert "<b>Linux only, privileged.</b>" in anthropic
-    assert "Misses 4 checks that the best setup passes" in anthropic
+    assert "Misses 5 checks that the best setup passes" in anthropic
+    assert "Passes 3 the best setup misses: calls and tools run under one agent span," in anthropic
     gemini = pages["subjects/gemini-python/index.html"].decode("utf-8")
-    assert "Without a sidecar: nothing" in gemini
+    assert "Without a sidecar: OpenTelemetry zero-code bundle, 14" in gemini
 
 
 # --- determinism ----------------------------------------------------------------------------

@@ -339,8 +339,13 @@ def test_steps_on_the_subject_pages(pages: dict[str, str]) -> None:
     assert "<pre><code>opentelemetry-instrument python app.py</code></pre>" in openai
     assert "<b>Pre-release.</b> opentelemetry-distro 0.67b1" in openai
     assert "Add <code>" not in openai
+    # OBI wins for LangGraph; the best setup inside the process comes with its steps.
+    langgraph = pages["subjects/langgraph-python/index.html"]
+    assert "How to set it up" in langgraph
+    assert "Import it before anything else: import telemetry" in langgraph
+    # Pydantic AI's own instrumentation wins: its steps lead the page.
     pydantic = pages["subjects/pydantic-ai-python/index.html"]
-    assert "How to set it up" in pydantic
+    assert "How to set it up" not in pydantic
     assert "Import it before anything else: import telemetry" in pydantic
     for text in pages.values():
         assert "canitrace-driver" not in text

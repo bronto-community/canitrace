@@ -14,8 +14,8 @@ from canitrace.site.agents import SCORED
 from canitrace.site.checks import AREA_ICONS, AREAS, area, semconv_text
 from canitrace.site.icons import ICONS
 from canitrace.site.layer import expected, what_is_checked
-from canitrace.site.recipe import caveats
-from canitrace.site.subject import sources
+from canitrace.site.recipe import CAVEAT_LENGTH, caveats
+from canitrace.site.subject import in_sentence, sources
 from canitrace.site.verdict import verdict
 from tests.results_helpers import RESULTS
 
@@ -113,7 +113,7 @@ def test_a_beta_api_makes_the_winner_pre_release() -> None:
     assert flagged.beta == (("chat.basic", "client.beta.example"),)
     assert flagged.is_pre_release
     # A beta scenario the results do not hold flags nothing.
-    other = verdict(entries, {"agent.loop": "client.beta.example"})
+    other = verdict(entries, {"chat.unmeasured": "client.beta.example"})
     assert other is not None
     assert not other.is_pre_release
 
@@ -135,6 +135,33 @@ def test_a_beta_api_is_a_pre_release_caveat() -> None:
             ),
         }
     ]
+
+
+def test_a_long_list_of_pre_release_packages_is_cut_to_fit() -> None:
+    """L3-auto's bootstrap can add a dozen pre-release instrumentations: name what fits."""
+
+    def package(name: str) -> dict[str, Any]:
+        return {"name": name, "version": "0.67b1", "role": "layer", "pre_release": True}
+
+    names = [f"opentelemetry-instrumentation-library-{n:02}" for n in range(14)]
+    install: dict[str, Any] = {
+        "packages": [package(n) for n in names],
+        "requires": {"version": "1.0.0"},
+        "ecosystem": "pypi",
+    }
+    expect: dict[str, Any] = {"gaps": [], "content": {}}
+    [found] = caveats(install, "L3-auto", expect)
+    text = found["text"]
+    assert len(text) <= CAVEAT_LENGTH
+    assert text.startswith(f"Pre-release packages: {names[0]} 0.67b1, ")
+    assert text.endswith(" more. Exact pins install them without --pre.")
+    shown = text.count("0.67b1")
+    assert f" and {14 - shown} more." in text
+    few = caveats({**install, "packages": install["packages"][:2]}, "L3-auto", expect)
+    assert few[0]["text"] == (
+        f"Pre-release packages: {names[0]} 0.67b1, {names[1]} 0.67b1. "
+        "Exact pins install them without --pre."
+    )
 
 
 def test_duplicate_call_spans_are_a_caveat_under_both_rubrics() -> None:
@@ -163,3 +190,9 @@ def test_the_beta_declarations_are_loaded() -> None:
         "agent.loop": "client.beta.messages.tool_runner"
     }
     assert dict(load_subject("openai-python").beta) == {}
+
+
+def test_a_setup_name_inside_a_sentence_keeps_its_proper_names() -> None:
+    assert in_sentence("Built in, all options on") == "built in, all options on"
+    assert in_sentence("OpenTelemetry zero-code bundle") == "OpenTelemetry zero-code bundle"
+    assert in_sentence("eBPF instrumentation (OBI)") == "eBPF instrumentation (OBI)"

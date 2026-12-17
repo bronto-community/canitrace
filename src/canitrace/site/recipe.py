@@ -484,6 +484,21 @@ def _names(packages: Iterable[Doc]) -> str:
     return ", ".join(f"{p['name']} {p['version']}" for p in packages)
 
 
+CAVEAT_LENGTH = 400
+"""The longest caveat text recipe.v1.json allows."""
+
+
+def _pre_release_text(packages: Sequence[Doc], how: str) -> str:
+    """Names every pre-release package, or as many as fit in a caveat and how many more."""
+    text = f"Pre-release packages: {_names(packages)}. {how}"
+    shown = len(packages)
+    while len(text) > CAVEAT_LENGTH and shown > 1:
+        shown -= 1
+        rest = len(packages) - shown
+        text = f"Pre-release packages: {_names(packages[:shown])} and {rest} more. {how}"
+    return text
+
+
 DUPLICATE_CALL_SPANS = ("span.single", "dup.call_span")
 """The check that a model call has one call span: rubric 1's, then rubric 2's (ADR-0031)."""
 
@@ -503,7 +518,7 @@ def caveats(
             if install_doc["ecosystem"] == "pypi"
             else "Expect changes between releases."
         )
-        found.append({"kind": "pre-release", "text": f"Pre-release packages: {_names(pre)}. {how}"})
+        found.append({"kind": "pre-release", "text": _pre_release_text(pre, how)})
     for scenario, api in beta:
         found.append(
             {

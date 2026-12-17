@@ -46,7 +46,8 @@ OUTCOMES: dict[str, tuple[str, str, str]] = {
     "not_applicable": (
         "\u2013",
         "n/a",
-        "Declared not applicable to the subject in its reviewed catalogue entry; never inferred.",
+        "Declared not applicable to the subject in its reviewed catalogue entry, or a duplicate "
+        "check on a run that recorded nothing it could count.",
     ),
     "error": ("!", "error", "The scorer could not evaluate the check, e.g. unreadable evidence."),
     "flaky": ("≈", "flaky", "The repeats disagree; the detail lists the outcome of each repeat."),

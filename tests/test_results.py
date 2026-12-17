@@ -55,8 +55,8 @@ def _masked(tables: dict[str, Any]) -> dict[str, Any]:
 
 def test_committed_results_name_their_inputs() -> None:
     for entry in load_results(RESULTS):
-        assert entry.result["inputs"]["rubric"] == "1"
-        assert entry.result["inputs"]["semconv"] == "1.41.0"
+        assert entry.result["inputs"]["rubric"] == "2"
+        assert entry.result["inputs"]["semconv"] == "genai-0.1.0"
         assert len(entry.manifests) == len(entry.result["inputs"]["evidence"]) >= 2
         assert all(not m["harness"]["dirty"] for m in entry.manifests)
 

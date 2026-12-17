@@ -194,3 +194,22 @@ same spans and also those without an instrumentation scope, as OBI leaves them.
    combination chosen by that rule; until then rules 1, 2 and 4 select combinations.
 4. The `dup.*` checks go into rubric v2 together with #29's other items, so all evidence is
    re-scored once.
+
+## Amendment, 2026-12-17: nothing to duplicate
+
+Measured under rubric 2, a setup that records nothing passed `dup.http_span` and
+`dup.propagation`: no HTTP span and no `traceparent` header means no duplicate. Every
+uninstrumented L0 then scored two passes per scenario, and its subject page read "Out of the box
+you get 11" for a setup that sends no telemetry.
+
+When a run recorded no span at all, both checks are `not_applicable` for that run, with the
+note "nothing to inspect": a setup that records nothing has nothing to duplicate, so the check
+neither passes nor fails and is not scored. A run with spans is scored as before, whether or not
+it has HTTP spans or `traceparent` headers of its own. Narrower rules (not applicable without an
+HTTP span, or without a header) were tried on the measured evidence and rejected: they gave
+layers that record no HTTP spans fewer scored checks, and the verdict, which compares counts of
+passes, then preferred the layers that do (bedrock-node's L3-auto over its L3, at 85% against
+90%). This amends ADR-0009's rule that `not_applicable` is only declared: it is inferred here,
+and only for these two checks. The other duplicate checks (`dup.call_span`, `dup.export`,
+`dup.metric`) already report `missing` without spans or metrics of their own, as every other
+check does. A setup whose repeats disagree on whether it records anything at all is `flaky`.

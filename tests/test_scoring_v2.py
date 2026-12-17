@@ -785,6 +785,32 @@ def test_propagation_headers_per_request() -> None:
     assert observed(doubled, "dup.propagation") == "request 1 carries 2 traceparent headers"
 
 
+def test_a_setup_that_records_nothing_passes_no_duplicate_check() -> None:
+    """An uninstrumented run: no spans, no metrics, no traceparent. Before the ADR-0031
+    amendment it passed dup.http_span and dup.propagation and scored above zero."""
+    for scenario in ("chat.basic", "agent.loop"):
+        result = run(scenario, b.traces_from(), metrics_of({}), journal(traceparent=0))
+        assert not passing(result), scenario
+        assert observed(result, "dup.http_span") == "nothing to inspect"
+        dup = {c: outcome(result, c)[0] for c in checks(result) if c.startswith("dup.")}
+        assert dup == {
+            "dup.call_span": "missing",
+            "dup.export": "missing",
+            "dup.http_span": "not_applicable",
+            "dup.metric": "missing",
+            "dup.propagation": "not_applicable",
+        }, scenario
+
+
+def test_spans_without_http_or_headers_are_scored_as_before() -> None:
+    """Only a run with no span at all has nothing to inspect: a setup that records GenAI spans
+    but no HTTP span or header is scored on the same checks as one that does."""
+    none = [s for s in agent_run() if not s["spanId"].startswith("e")]
+    result = agent(none, log=journal(traceparent=0))
+    assert outcome(result, "dup.http_span") == ("pass", None)
+    assert outcome(result, "dup.propagation") == ("pass", None)
+
+
 def test_a_journal_without_header_counts_is_an_error() -> None:
     """Evidence from before the mock counted headers must be measured again (ADR-0031)."""
     result = agent(log=journal(traceparent=None))
