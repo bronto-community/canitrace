@@ -10,10 +10,10 @@ dependencies = ["jsonschema==4.26.0"]
 
 [dependency-groups]
 dev = [
-    "anthropic==2.18.0",
-    "boto3==1.44.20",
-    "google-genai==3.8.0",
-    "openai==3.65.0",
+    "anthropic==2.19.0",
+    "boto3==1.44.22",
+    "google-genai==3.9.0",
+    "openai==3.66.0",
     "pre-commit==4.7.0",
     "pyright==1.1.414",
     "pytest==9.2.0",
