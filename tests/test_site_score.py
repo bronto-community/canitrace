@@ -85,10 +85,10 @@ def test_a_winner_outside_the_process_scores_as_usual_with_an_in_process_best() 
     entries = [e for e in load_results(RESULTS) if e.subject_id == "anthropic-node"]
     found = score(entries)
     assert found.best is not None
-    assert (found.best.layer, found.best_percent, found.base_percent) == ("OBI", 89, 72)
+    assert (found.best.layer, found.best_percent, found.base_percent) == ("OBI", 83, 73)
     inside = in_process(entries)
     assert inside is not None
-    assert (inside.winner.layer, inside.winner.capability) == ("L0", 26)
+    assert (inside.winner.layer, inside.winner.capability) == ("L0", 79)
 
 
 def test_a_pre_release_winner_scores_as_usual() -> None:
@@ -102,8 +102,8 @@ def test_different_scored_totals_show_the_percent_and_the_counts() -> None:
     entries = [e for e in load_results(RESULTS) if e.subject_id == "bedrock-python"]
     found = score(entries)
     assert found.best is not None
-    assert (found.best.capability, found.best.capability_of, found.best_percent) == (30, 32, 94)
-    assert "30 of 32 checks" in found.title()
+    assert (found.best.capability, found.best.capability_of, found.best_percent) == (65, 67, 97)
+    assert "65 of 67 checks" in found.title()
 
 
 def test_tiny_segments_stay_visible() -> None:
@@ -118,12 +118,21 @@ def test_the_gain_is_never_negative_for_the_committed_results() -> None:
         found = score([e for e in entries if e.subject_id == subject])
         assert found.gain >= 0, subject
         numbers[subject] = (found.base_percent, found.best_percent)
-    # ADR-0027's table, as percent.
-    assert numbers["openai-python"] == (0, 100)
-    assert numbers["anthropic-python"] == (72, 100)
-    assert numbers["anthropic-node"] == (72, 89)
-    assert numbers["azure-openai-python"] == (0, 92)
-    assert numbers["bedrock-python"] == (0, 94)
-    assert numbers["gemini-python"] == (0, 75)
-    assert numbers["langchain-python"] == (0, 100)
-    assert numbers["pydantic-ai-python"] == (0, 100)
+    # Under rubric 2, as percent: out of the box, then the best setup.
+    assert numbers == {
+        "anthropic-node": (73, 83),
+        "anthropic-python": (73, 85),
+        "azure-openai-python": (0, 95),
+        "bedrock-java": (0, 94),
+        "bedrock-node": (0, 91),
+        "bedrock-python": (0, 97),
+        "gemini-python": (0, 70),
+        "langchain-python": (0, 98),
+        "langgraph-python": (0, 81),
+        "openai-java": (0, 81),
+        "openai-node": (0, 81),
+        "openai-python": (0, 100),
+        "pydantic-ai-python": (0, 90),
+        "spring-ai-java": (75, 76),
+        "vercel-ai-node": (0, 92),
+    }

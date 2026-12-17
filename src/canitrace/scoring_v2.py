@@ -140,18 +140,33 @@ def classify(spans: Sequence[Span], rubric: Doc, truth: Truth) -> _Spans:
 # --- matching spans to the truth ----------------------------------------------------------
 
 
+def _same_call(span: Span, start: int, end: int) -> bool:
+    """Whether ``span`` belongs to the group spanning ``start`` to ``end``: it starts with it, or
+    it overlaps it for more than half of the shorter of the two. Spans of one call nest or
+    overlap almost entirely; the spans of consecutive calls touch at most at their edges, where
+    they can overlap by a fraction of a millisecond: the clocks of different processes (an eBPF
+    sidecar's and the application's) disagree that much, and a JavaScript SDK takes the start
+    from a millisecond clock and the end from a finer one."""
+    if span.start == start:
+        return True
+    shorter = min(span.end - span.start, end - start)
+    if shorter <= 0:
+        return start <= span.start < end
+    return 2 * (min(span.end, end) - max(span.start, start)) > shorter
+
+
 def turn_groups(calls: Sequence[Span]) -> list[tuple[Span, ...]]:
     """Call spans grouped by overlapping time, in start order: the model calls of an agent run
     one after another, while two instrumentations of one call nest or overlap."""
     groups: list[list[Span]] = []
-    end = 0
+    start = end = 0
     for span in _by_start(calls):
-        if groups and (span.start < end or span.start == groups[-1][0].start):
+        if groups and _same_call(span, start, end):
             groups[-1].append(span)
             end = max(end, span.end)
         else:
             groups.append([span])
-            end = span.end
+            start, end = span.start, span.end
     return [tuple(g) for g in groups]
 
 
@@ -395,6 +410,14 @@ def _readings(check: Doc, points: Sequence[Point], context: _Context) -> tuple[V
 
 # --- duplicates (ADR-0031) ----------------------------------------------------------------
 
+NOTHING_TO_INSPECT = Verdict("not_applicable", "nothing to inspect")
+"""dup.http_span or dup.propagation on a run that recorded no span at all: a setup that records
+nothing has nothing to duplicate, so the check neither passes nor fails and earns it no pass
+(ADR-0031, amended 2026-12-17). A setup that records spans is scored as before, with or without
+HTTP spans or headers of its own, so every setup that records something is scored on the same
+checks. The other duplicate checks report missing without spans or metrics, as every check
+does."""
+
 
 def _to_mock(span: Span, hosts: frozenset[str]) -> bool:
     for name in _SERVER:
@@ -418,6 +441,8 @@ def _http_spans(spans: _Spans, repeat: Repeat) -> Verdict:
         and any(m in s.attributes for m in _HTTP_METHOD)
         and _to_mock(s, hosts)
     ]
+    if not spans.all:
+        return NOTHING_TO_INSPECT
     requests = len(repeat.journal)
     noun = "request" if requests == 1 else "requests"
     what = "HTTP span" if len(http) == 1 else "HTTP spans"
@@ -430,6 +455,8 @@ def _propagation(repeat: Repeat) -> Verdict:
         return Verdict("error", note(f"mock journal {repeat.journal.reason}"))
     if not repeat.journal:
         return MISSING
+    if not isinstance(repeat.spans, Unreadable) and not repeat.spans:
+        return NOTHING_TO_INSPECT
     counts: list[int] = []
     for entry in repeat.journal:
         headers = cast(Doc, entry.get("request") or {}).get("propagation_headers")

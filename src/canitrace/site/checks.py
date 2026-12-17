@@ -1,7 +1,7 @@
 """Checks summed over a setup's scenarios: what a reader gets, what is missing, and how setups
 compare check by check (ADR-0027, levels 2 and 3)."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from canitrace.results import Entry
@@ -15,10 +15,46 @@ AREAS = (
     ("usage", "Token usage"),
     ("error", "Errors"),
     ("metric", "Metrics"),
+    ("agent", "Agent span"),
+    ("tool", "Tool spans"),
+    ("dup", "Duplicates"),
+    ("resource", "Service"),
+    ("scope", "Instrumentation scope"),
 )
-"""Areas of the rubric in the order pages show them, with their names; each has an icon of the
-same name."""
+"""Areas of the rubric in the order pages show them, with their names. Rubric 1 has the first
+five; rubric 2 adds the agent and tool checks of ADR-0033, ADR-0031's duplicate checks and issue
+#29's identity checks."""
 AREA_TITLES = dict(AREAS)
+
+AREA_ICONS = {
+    "span": ("span", "ic-span"),
+    "call": ("call", "ic-call"),
+    "usage": ("usage", "ic-usage"),
+    "error": ("error", "ic-error"),
+    "metric": ("metric", "ic-metric"),
+    "agent": ("agent", "ic-span"),
+    "tool": ("tool", "ic-span"),
+    "dup": ("copy", "ic-error"),
+    "resource": ("app", "ic-call"),
+    "scope": ("signals", "ic-call"),
+}
+"""Each area's icon and colour class; the first five areas have an icon and colour of their own
+name."""
+
+
+def area_icon(prefix: str) -> tuple[str, str]:
+    """The icon and colour class of an area; an unknown area gets the span's."""
+    return AREA_ICONS.get(prefix, AREA_ICONS["span"])
+
+
+def semconv_text(rubrics: Iterable[str], targets: Iterable[str]) -> str:
+    """The semantic conventions the results were scored against, with the other versions their
+    rubrics also read (ADR-0033): "1.41.0", or "genai-0.1.0 (also reads 1.41.0)"."""
+    versions = set(targets)
+    also = sorted({v for r in set(rubrics) for v in load_rubric(r).get("semconv_also", [])})
+    also = [v for v in also if v not in versions]
+    text = ", ".join(sorted(versions))
+    return f"{text} (also reads {', '.join(also)})" if also else text
 
 
 def area(check_id: str) -> str:

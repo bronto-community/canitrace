@@ -1,9 +1,9 @@
 {
   "schema": "canitrace.recipe-index/1",
-  "rubric": "1",
+  "rubric": "2",
   "measured": {
-    "from": "2026-12-11",
-    "to": "2026-12-15"
+    "from": "2026-12-16",
+    "to": "2026-12-17"
   },
   "packages": {
     "maven": {
@@ -23,8 +23,8 @@
           "basis": "same-major",
           "recommended": "OBI",
           "runs": "sidecar",
-          "in_process": null,
-          "percent": 100,
+          "in_process": "L3-auto",
+          "percent": 81,
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/openai-java.json"
@@ -47,7 +47,7 @@
           "recommended": "OBI",
           "runs": "sidecar",
           "in_process": "L0",
-          "percent": 86,
+          "percent": 76,
           "out_of_box": 75,
           "pre_release": false,
           "href": "subjects/spring-ai-java.json"
@@ -70,7 +70,7 @@
           "recommended": "L3",
           "runs": "in-process",
           "in_process": "L3",
-          "percent": 88,
+          "percent": 94,
           "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/bedrock-java.json"
@@ -95,9 +95,9 @@
           "recommended": "OBI",
           "runs": "sidecar",
           "in_process": "L0",
-          "percent": 89,
-          "out_of_box": 72,
-          "pre_release": false,
+          "percent": 83,
+          "out_of_box": 73,
+          "pre_release": true,
           "href": "subjects/anthropic-node.json"
         }
       ],
@@ -118,7 +118,7 @@
           "recommended": "L3",
           "runs": "in-process",
           "in_process": "L3",
-          "percent": 84,
+          "percent": 91,
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/bedrock-node.json"
@@ -138,10 +138,10 @@
           "measured_version": "7.1.4",
           "range": ">=7.1.4 <8.0.0",
           "basis": "same-major",
-          "recommended": "OBI",
-          "runs": "sidecar",
+          "recommended": "L2",
+          "runs": "in-process",
           "in_process": "L2",
-          "percent": 100,
+          "percent": 92,
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/vercel-ai-node.json"
@@ -163,8 +163,8 @@
           "basis": "same-major",
           "recommended": "OBI",
           "runs": "sidecar",
-          "in_process": null,
-          "percent": 100,
+          "in_process": "L3-auto",
+          "percent": 81,
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/openai-node.json"
@@ -189,8 +189,8 @@
           "recommended": "L3",
           "runs": "in-process",
           "in_process": "L3",
-          "percent": 100,
-          "out_of_box": 72,
+          "percent": 85,
+          "out_of_box": 73,
           "pre_release": true,
           "href": "subjects/anthropic-python.json"
         }
@@ -212,7 +212,7 @@
           "recommended": "L3",
           "runs": "in-process",
           "in_process": "L3",
-          "percent": 94,
+          "percent": 97,
           "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/bedrock-python.json"
@@ -234,10 +234,10 @@
           "basis": "same-major",
           "recommended": "OBI",
           "runs": "sidecar",
-          "in_process": null,
-          "percent": 75,
+          "in_process": "L3-auto",
+          "percent": 70,
           "out_of_box": 0,
-          "pre_release": false,
+          "pre_release": true,
           "href": "subjects/gemini-python.json"
         }
       ],
@@ -258,7 +258,7 @@
           "recommended": "L3",
           "runs": "in-process",
           "in_process": "L3",
-          "percent": 100,
+          "percent": 98,
           "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/langchain-python.json"
@@ -281,7 +281,7 @@
           "recommended": "OBI",
           "runs": "sidecar",
           "in_process": "L1",
-          "percent": 100,
+          "percent": 81,
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/langgraph-python.json"
@@ -304,7 +304,7 @@
           "recommended": "L3",
           "runs": "in-process",
           "in_process": "L3",
-          "percent": 92,
+          "percent": 95,
           "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/azure-openai-python.json"
@@ -345,10 +345,10 @@
           "measured_version": "2.79.0",
           "range": ">=2.79.0,<3",
           "basis": "same-major",
-          "recommended": "OBI",
-          "runs": "sidecar",
+          "recommended": "L1",
+          "runs": "in-process",
           "in_process": "L1",
-          "percent": 100,
+          "percent": 90,
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/pydantic-ai-python.json"
@@ -368,10 +368,10 @@
           "measured_version": "2.79.0",
           "range": ">=2.79.0,<3",
           "basis": "same-major",
-          "recommended": "OBI",
-          "runs": "sidecar",
+          "recommended": "L1",
+          "runs": "in-process",
           "in_process": "L1",
-          "percent": 100,
+          "percent": 90,
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/pydantic-ai-python.json"

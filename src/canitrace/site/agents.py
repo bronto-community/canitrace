@@ -200,6 +200,7 @@ def llms(documents: Mapping[str, Doc], found: Doc, base_url: str | None = None) 
     text = LLMS.format(
         root=root,
         rubric=found["rubric"],
+        scored=SCORED[found["rubric"]],
         start=found["measured"]["from"],
         end=found["measured"]["to"],
         subjects="\n".join(subjects),
@@ -216,6 +217,18 @@ def instrument(base_url: str | None = None) -> bytes:
     site = f"{base_url}/" if base_url else "the directory this file is in"
     return INSTRUMENT.format(root=_root(base_url), site=site).encode("utf-8")
 
+
+SCORED = {
+    "1": "- Only what the rubric checks is scored: model calls (spans, attributes, token usage, "
+    "errors, metrics). Message content, overhead and streaming are not scored by rubric 1.",
+    "2": "- Only what the rubric checks is scored: model calls (spans, attributes, token usage, "
+    "errors, metrics), each model call of the tool and agent scenarios, the tool and agent spans "
+    "of agent.loop, duplicate telemetry, the service name and the instrumentation scope. Rubric "
+    "2 targets the GenAI semantic conventions of semantic-conventions-genai v0.1.0 and also "
+    "reads semantic conventions 1.41.0: a name from either counts for conformance. Message "
+    "content, overhead and streaming are not scored by rubric 2.",
+}
+"""What each rubric scores, for the "Limits" of ``llms.txt`` (ADR-0033, section 5)."""
 
 LLMS = """\
 # canitrace
@@ -271,8 +284,7 @@ time.
 
 ## Limits
 
-- Only what the rubric checks is scored: model calls (spans, attributes, token usage, errors, \
-metrics). Message content, overhead and streaming are not scored by rubric 1.
+{scored}
 - Setups are measured one at a time, not combined.
 - The model is a mock that serves the provider's real response shapes; a real provider can \
 behave differently.

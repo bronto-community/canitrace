@@ -111,19 +111,37 @@ def test_changes_and_patch() -> None:
 
 def test_score_needs_the_recipes_passes_and_every_expected_check() -> None:
     passing = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "pass"})}}
-    exact = recipe(standing={"capability": {"passed": 2, "scored": 2}})
-    assert guards.score_guard(passing, {"s": exact}, {}).passed
-    more = recipe(standing={"capability": {"passed": 1, "scored": 2}})
-    g = guards.score_guard(passing, {"s": more}, {})
+    exact = {"s": passing["s"]}
+    assert guards.score_guard(passing, {"s": recipe()}, {}, exact).passed
+    more = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "fail"})}}
+    g = guards.score_guard(passing, {"s": recipe()}, {}, more)
     assert g.passed
     assert "more than" in g.notes[0]
     fewer = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "fail"})}}
-    g = guards.score_guard(fewer, {"s": exact}, {})
+    g = guards.score_guard(fewer, {"s": recipe()}, {}, exact)
     assert not g.passed
+    assert "s: 1 capability passes, the recipe (L3) has 2" in g.problems
     assert any("span.single is fail" in p for p in g.problems)
 
 
-def test_content_off_lowers_the_target_by_exactly_the_checks_it_loses() -> None:
+def test_score_compares_the_same_scenarios_and_checks_as_the_recipe() -> None:
+    """The committed results may be scored with another rubric than the attempt and cover
+    scenarios the repository does not run: only what both sides score counts."""
+    attempt = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "pass"})}}
+    newer = {
+        "chat.basic": result(**{"span.kind": "pass", "dup.calls": "pass"}),
+        "tool.call": result(**{"span.kind": "pass", "tool.name": "pass"}),
+    }
+    g = guards.score_guard(attempt, {"s": recipe()}, {}, {"s": newer})
+    assert g.passed, g.problems
+    assert not g.notes
+    assert guards.score_counts(attempt["s"], recipe(), newer) == (1, 1, "the recipe (L3)")
+    worse = {"s": {"chat.basic": result(**{"span.kind": "fail", "span.single": "pass"})}}
+    g = guards.score_guard(worse, {"s": recipe()}, {}, {"s": newer})
+    assert "s: 0 capability passes, the recipe (L3) has 1" in g.problems
+
+
+def test_content_off_leaves_out_exactly_the_checks_it_loses() -> None:
     content = {
         "captured": True,
         "setting": "default",
@@ -133,30 +151,28 @@ def test_content_off_lowers_the_target_by_exactly_the_checks_it_loses() -> None:
         "scored": False,
     }
     expect = {"get": [{"check": "span.kind"}, {"check": "span.single"}], "gaps": []}
-    records_content = recipe(
-        standing={"capability": {"passed": 2, "scored": 2}},
-        expect={**expect, "content": content},
-    )
+    records_content = {"s": recipe(expect={**expect, "content": content})}
+    reached = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "pass"})}}
     lost = {"s": {"chat.basic": result(**{"span.kind": "pass", "span.single": "missing"})}}
-    g = guards.score_guard(lost, {"s": records_content}, {})
+    g = guards.score_guard(lost, records_content, {}, reached)
     assert g.passed, g.problems
     other = {"s": {"chat.basic": result(**{"span.kind": "missing", "span.single": "pass"})}}
-    g = guards.score_guard(other, {"s": records_content}, {})
+    g = guards.score_guard(other, records_content, {}, reached)
     assert not g.passed
     assert any("span.kind is missing" in p for p in g.problems)
     both = {"s": {"chat.basic": result(**{"span.kind": "missing", "span.single": "missing"})}}
-    assert not guards.score_guard(both, {"s": records_content}, {}).passed
+    assert not guards.score_guard(both, records_content, {}, reached).passed
 
 
 def test_without_a_recipe_the_baseline_is_the_target() -> None:
     baseline = {"s": {"chat.basic": result(**{"span.kind": "pass"})}}
-    assert guards.score_guard(baseline, {"s": None}, baseline).passed
+    assert guards.score_guard(baseline, {"s": None}, baseline, {}).passed
     worse = {"s": {"chat.basic": result(**{"span.kind": "fail"})}}
-    assert not guards.score_guard(worse, {"s": None}, baseline).passed
+    assert not guards.score_guard(worse, {"s": None}, baseline, {}).passed
 
 
 def test_an_unmeasured_subject_fails() -> None:
-    assert not guards.score_guard({}, {"s": recipe()}, {}).passed
+    assert not guards.score_guard({}, {"s": recipe()}, {}, {}).passed
 
 
 # --- guard 2: pins -------------------------------------------------------------------------

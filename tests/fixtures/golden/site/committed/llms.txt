@@ -2,7 +2,7 @@
 
 > How much OpenTelemetry GenAI telemetry AI SDKs and frameworks emit, out of the box and with each setup measured, and how to set up the best one. Every number comes from running the SDK against a scripted mock model in a sealed sandbox and scoring what it exported against a versioned rubric. The recipes (packages, environment, set-up file, start command) are generated from what ran; none is written by hand.
 
-Rubric 1, measured 2026-12-11 to 2026-12-15. To instrument a repository, follow [instrument.md](instrument.md).
+Rubric 2, measured 2026-12-16 to 2026-12-17. To instrument a repository, follow [instrument.md](instrument.md).
 
 ## Instructions
 
@@ -18,21 +18,21 @@ Version 1 of the format lives under `api/v1/`. Optional fields may be added; any
 
 ## Subjects
 
-- [Anthropic TypeScript SDK on Node.js](api/v1/subjects/anthropic-node.json): npm `@anthropic-ai/sdk` 1.18.0; 72 out of the box, 89 with OBI. Page: [anthropic-node](subjects/anthropic-node/index.html)
-- [Anthropic Python SDK](api/v1/subjects/anthropic-python.json): pypi `anthropic` 2.18.0; 72 out of the box, 100 with L3. Page: [anthropic-python](subjects/anthropic-python/index.html)
-- [Azure OpenAI via the OpenAI Python SDK](api/v1/subjects/azure-openai-python.json): pypi `openai` 3.66.0; 0 out of the box, 92 with L3. Page: [azure-openai-python](subjects/azure-openai-python/index.html)
-- [Amazon Bedrock via the AWS SDK for Java 2.x](api/v1/subjects/bedrock-java.json): maven `software.amazon.awssdk:bedrockruntime` 2.60.4; 0 out of the box, 88 with L3. Page: [bedrock-java](subjects/bedrock-java/index.html)
-- [Amazon Bedrock via the AWS SDK for JavaScript v3 on Node.js](api/v1/subjects/bedrock-node.json): npm `@aws-sdk/client-bedrock-runtime` 3.1188.0; 0 out of the box, 84 with L3. Page: [bedrock-node](subjects/bedrock-node/index.html)
-- [Amazon Bedrock via the AWS SDK for Python (boto3)](api/v1/subjects/bedrock-python.json): pypi `boto3` 1.44.20; 0 out of the box, 94 with L3. Page: [bedrock-python](subjects/bedrock-python/index.html)
-- [Gemini API via the Google GenAI SDK for Python (google-genai)](api/v1/subjects/gemini-python.json): pypi `google-genai` 3.8.0; 0 out of the box, 75 with OBI. Page: [gemini-python](subjects/gemini-python/index.html)
-- [LangChain (Python)](api/v1/subjects/langchain-python.json): pypi `langchain` 1.5.2; 0 out of the box, 100 with L3. Page: [langchain-python](subjects/langchain-python/index.html)
-- [LangGraph (Python)](api/v1/subjects/langgraph-python.json): pypi `langgraph` 1.3.3; 0 out of the box, 100 with OBI. Page: [langgraph-python](subjects/langgraph-python/index.html)
-- [OpenAI Java SDK](api/v1/subjects/openai-java.json): maven `com.openai:openai-java` 5.2.0; 0 out of the box, 100 with OBI. Page: [openai-java](subjects/openai-java/index.html)
-- [OpenAI TypeScript SDK on Node.js](api/v1/subjects/openai-node.json): npm `openai` 7.72.0; 0 out of the box, 100 with OBI. Page: [openai-node](subjects/openai-node/index.html)
+- [Anthropic TypeScript SDK on Node.js](api/v1/subjects/anthropic-node.json): npm `@anthropic-ai/sdk` 1.18.0; 73 out of the box, 83 with OBI. Page: [anthropic-node](subjects/anthropic-node/index.html)
+- [Anthropic Python SDK](api/v1/subjects/anthropic-python.json): pypi `anthropic` 2.18.0; 73 out of the box, 85 with L3. Page: [anthropic-python](subjects/anthropic-python/index.html)
+- [Azure OpenAI via the OpenAI Python SDK](api/v1/subjects/azure-openai-python.json): pypi `openai` 3.66.0; 0 out of the box, 95 with L3. Page: [azure-openai-python](subjects/azure-openai-python/index.html)
+- [Amazon Bedrock via the AWS SDK for Java 2.x](api/v1/subjects/bedrock-java.json): maven `software.amazon.awssdk:bedrockruntime` 2.60.4; 0 out of the box, 94 with L3. Page: [bedrock-java](subjects/bedrock-java/index.html)
+- [Amazon Bedrock via the AWS SDK for JavaScript v3 on Node.js](api/v1/subjects/bedrock-node.json): npm `@aws-sdk/client-bedrock-runtime` 3.1188.0; 0 out of the box, 91 with L3. Page: [bedrock-node](subjects/bedrock-node/index.html)
+- [Amazon Bedrock via the AWS SDK for Python (boto3)](api/v1/subjects/bedrock-python.json): pypi `boto3` 1.44.20; 0 out of the box, 97 with L3. Page: [bedrock-python](subjects/bedrock-python/index.html)
+- [Gemini API via the Google GenAI SDK for Python (google-genai)](api/v1/subjects/gemini-python.json): pypi `google-genai` 3.8.0; 0 out of the box, 70 with OBI. Page: [gemini-python](subjects/gemini-python/index.html)
+- [LangChain (Python)](api/v1/subjects/langchain-python.json): pypi `langchain` 1.5.2; 0 out of the box, 98 with L3. Page: [langchain-python](subjects/langchain-python/index.html)
+- [LangGraph (Python)](api/v1/subjects/langgraph-python.json): pypi `langgraph` 1.3.3; 0 out of the box, 81 with OBI. Page: [langgraph-python](subjects/langgraph-python/index.html)
+- [OpenAI Java SDK](api/v1/subjects/openai-java.json): maven `com.openai:openai-java` 5.2.0; 0 out of the box, 81 with OBI. Page: [openai-java](subjects/openai-java/index.html)
+- [OpenAI TypeScript SDK on Node.js](api/v1/subjects/openai-node.json): npm `openai` 7.72.0; 0 out of the box, 81 with OBI. Page: [openai-node](subjects/openai-node/index.html)
 - [OpenAI Python SDK](api/v1/subjects/openai-python.json): pypi `openai` 3.65.0; 0 out of the box, 100 with L3. Page: [openai-python](subjects/openai-python/index.html)
-- [Pydantic AI (Python)](api/v1/subjects/pydantic-ai-python.json): pypi `pydantic-ai-slim` 2.79.0; 0 out of the box, 100 with OBI. Page: [pydantic-ai-python](subjects/pydantic-ai-python/index.html)
-- [Spring AI on Java](api/v1/subjects/spring-ai-java.json): maven `org.springframework.ai:spring-ai-starter-model-openai` 2.1.0; 75 out of the box, 86 with OBI. Page: [spring-ai-java](subjects/spring-ai-java/index.html)
-- [Vercel AI SDK on Node.js](api/v1/subjects/vercel-ai-node.json): npm `ai` 7.1.4; 0 out of the box, 100 with OBI. Page: [vercel-ai-node](subjects/vercel-ai-node/index.html)
+- [Pydantic AI (Python)](api/v1/subjects/pydantic-ai-python.json): pypi `pydantic-ai-slim` 2.79.0; 0 out of the box, 90 with L1. Page: [pydantic-ai-python](subjects/pydantic-ai-python/index.html)
+- [Spring AI on Java](api/v1/subjects/spring-ai-java.json): maven `org.springframework.ai:spring-ai-starter-model-openai` 2.1.0; 75 out of the box, 76 with OBI. Page: [spring-ai-java](subjects/spring-ai-java/index.html)
+- [Vercel AI SDK on Node.js](api/v1/subjects/vercel-ai-node.json): npm `ai` 7.1.4; 0 out of the box, 92 with L2. Page: [vercel-ai-node](subjects/vercel-ai-node/index.html)
 
 ## What the numbers mean
 
@@ -43,7 +43,7 @@ Version 1 of the format lives under `api/v1/`. Optional fields may be added; any
 
 ## Limits
 
-- Only what the rubric checks is scored: model calls (spans, attributes, token usage, errors, metrics). Message content, overhead and streaming are not scored by rubric 1.
+- Only what the rubric checks is scored: model calls (spans, attributes, token usage, errors, metrics), each model call of the tool and agent scenarios, the tool and agent spans of agent.loop, duplicate telemetry, the service name and the instrumentation scope. Rubric 2 targets the GenAI semantic conventions of semantic-conventions-genai v0.1.0 and also reads semantic conventions 1.41.0: a name from either counts for conformance. Message content, overhead and streaming are not scored by rubric 2.
 - Setups are measured one at a time, not combined.
 - The model is a mock that serves the provider's real response shapes; a real provider can behave differently.
 

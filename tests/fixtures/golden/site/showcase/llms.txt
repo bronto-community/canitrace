@@ -2,7 +2,7 @@
 
 > How much OpenTelemetry GenAI telemetry AI SDKs and frameworks emit, out of the box and with each setup measured, and how to set up the best one. Every number comes from running the SDK against a scripted mock model in a sealed sandbox and scoring what it exported against a versioned rubric. The recipes (packages, environment, set-up file, start command) are generated from what ran; none is written by hand.
 
-Rubric 1, measured 2026-12-11 to 2026-12-11. To instrument a repository, follow [instrument.md](instrument.md).
+Rubric 2, measured 2026-12-16 to 2026-12-16. To instrument a repository, follow [instrument.md](instrument.md).
 
 ## Instructions
 
@@ -18,7 +18,7 @@ Version 1 of the format lives under `api/v1/`. Optional fields may be added; any
 
 ## Subjects
 
-- [OpenAI Python SDK](api/v1/subjects/example-sdk.json): pypi `openai` 3.65.0; not measured out of the box, 75 with L2. Page: [example-sdk](subjects/example-sdk/index.html)
+- [OpenAI Python SDK](api/v1/subjects/example-sdk.json): pypi `openai` 3.65.0; not measured out of the box, 83 with L2. Page: [example-sdk](subjects/example-sdk/index.html)
 
 ## What the numbers mean
 
@@ -29,7 +29,7 @@ Version 1 of the format lives under `api/v1/`. Optional fields may be added; any
 
 ## Limits
 
-- Only what the rubric checks is scored: model calls (spans, attributes, token usage, errors, metrics). Message content, overhead and streaming are not scored by rubric 1.
+- Only what the rubric checks is scored: model calls (spans, attributes, token usage, errors, metrics), each model call of the tool and agent scenarios, the tool and agent spans of agent.loop, duplicate telemetry, the service name and the instrumentation scope. Rubric 2 targets the GenAI semantic conventions of semantic-conventions-genai v0.1.0 and also reads semantic conventions 1.41.0: a name from either counts for conformance. Message content, overhead and streaming are not scored by rubric 2.
 - Setups are measured one at a time, not combined.
 - The model is a mock that serves the provider's real response shapes; a real provider can behave differently.
 

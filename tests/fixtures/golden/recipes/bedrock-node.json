@@ -29,17 +29,18 @@
     }
   },
   "rubric": {
-    "version": "1",
-    "semconv": "1.41.0"
+    "version": "2",
+    "semconv": "genai-0.1.0"
   },
   "scenarios": [
     "chat.basic/1",
     "chat.cached/1",
-    "chat.error/1"
+    "chat.error/1",
+    "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-11",
-    "to": "2026-12-14"
+    "from": "2026-12-16",
+    "to": "2026-12-16"
   },
   "score": {
     "axis": "capability",
@@ -47,32 +48,32 @@
       "layer": "L0",
       "capability": {
         "passed": 0,
-        "scored": 32
+        "scored": 59
       },
       "conformance": {
         "passed": 0,
-        "scored": 29
+        "scored": 39
       },
       "percent": 0
     },
     "recommended": {
       "layer": "L3",
       "capability": {
-        "passed": 27,
-        "scored": 32
+        "passed": 61,
+        "scored": 67
       },
       "conformance": {
-        "passed": 18,
-        "scored": 29
+        "passed": 25,
+        "scored": 39
       },
-      "percent": 84
+      "percent": 91
     },
-    "gain": 84,
+    "gain": 91,
     "in_process": null
   },
   "verdict": {
     "layer": "L3",
-    "decided_by": "preference",
+    "decided_by": "capability",
     "runner_up": "L3-auto",
     "not_compared": []
   },
@@ -85,18 +86,18 @@
       "standing": {
         "layer": "L3",
         "capability": {
-          "passed": 27,
-          "scored": 32
+          "passed": 61,
+          "scored": 67
         },
         "conformance": {
-          "passed": 18,
-          "scored": 29
+          "passed": 25,
+          "scored": 39
         },
-        "percent": 84
+        "percent": 91
       },
       "measured": {
-        "from": "2026-12-14",
-        "to": "2026-12-14"
+        "from": "2026-12-16",
+        "to": "2026-12-16"
       },
       "install": {
         "ecosystem": "npm",
@@ -201,7 +202,7 @@
         "replaces": "node {entrypoint}"
       },
       "expect": {
-        "summary": "9 of 14 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model); token usage (output tokens). 5 checks have gaps.",
+        "summary": "14 of 20 checks pass in every scenario: spans (call span is a client span · call span name · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model); token usage (output tokens); duplicates (exactly one call span per model call · each span exported once · at most one HTTP client span per request · at most one traceparent header per request); service (service name is the configured one); instrumentation scope (call span has a named instrumentation scope). 6 checks have gaps.",
         "get": [
           {
             "check": "span.kind",
@@ -211,11 +212,6 @@
           {
             "check": "span.name",
             "title": "Call span name",
-            "area": "span"
-          },
-          {
-            "check": "span.single",
-            "title": "Exactly one span per model call",
             "area": "span"
           },
           {
@@ -247,6 +243,36 @@
             "check": "usage.output_tokens",
             "title": "Output tokens",
             "area": "usage"
+          },
+          {
+            "check": "dup.call_span",
+            "title": "Exactly one call span per model call",
+            "area": "dup"
+          },
+          {
+            "check": "dup.export",
+            "title": "Each span exported once",
+            "area": "dup"
+          },
+          {
+            "check": "dup.http_span",
+            "title": "At most one HTTP client span per request",
+            "area": "dup"
+          },
+          {
+            "check": "dup.propagation",
+            "title": "At most one traceparent header per request",
+            "area": "dup"
+          },
+          {
+            "check": "resource.service_name",
+            "title": "Service name is the configured one",
+            "area": "resource"
+          },
+          {
+            "check": "scope.name",
+            "title": "Call span has a named instrumentation scope",
+            "area": "scope"
           }
         ],
         "gaps": [
@@ -299,6 +325,16 @@
               "chat.cached/1"
             ],
             "observed": "gen_ai.client.token.usage: gen_ai.token.type=input sum 30, expected 1310"
+          },
+          {
+            "check": "dup.metric",
+            "title": "Metrics recorded once per operation",
+            "area": "dup",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
           }
         ],
         "content": {
@@ -314,55 +350,73 @@
       "evidence": [
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "9307d8a32c212832b8b1b4d237fca2c3cf848c719f0c24d14a2cf830f76978c8",
+          "result_sha256": "5634d7dbb1f357cf0fc184fce91426269fc32465a71be8f17225d95d857b5fdf",
           "bundles": [
             {
-              "digest": "40fc7eb4d019a08b407c54e758a765fa16a13c60cf2a052e650f04b3e3730eeb",
-              "release": "evidence-2026-12-14"
+              "digest": "000a6fae2760598283ea067f8c88b461d3cc3c340cec5471b7bbe8f335be86f2",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "a5fa11dec70d38a6750b29d1d0c04660b011858bfb78db437abfba749a89e38c",
-              "release": "evidence-2026-12-14"
+              "digest": "b236246430eea03c910fda6b66139e86007736d1550dd708a156abe56f0e8028",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "f53f02ca60f9ce96206910e6436e6aa7b3247516f3014a10f7eb944fc306376f",
-              "release": "evidence-2026-12-14"
+              "digest": "db19bbefcf2d9dc64f44897750e9cb7ff85530e0793eb5548f77f65d3ef350ce",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "d78b8eaf9f0a9a0f0aa04e440f700206a1710d564c590d22e90239b73c9fa398",
+          "result_sha256": "713daaaad744cbef917eb83acd4c3281e636a9e5098686acaf5a7f85921c4117",
           "bundles": [
             {
-              "digest": "516b1709c54155ccc55bf8defd13fce8f3f1955f3fc31e0f9a1ad29d86fea766",
-              "release": "evidence-2026-12-14"
+              "digest": "d7221bda41d88fa501193e47fac5a60b4ae96132a0e93f839ec3a234a93d5aa8",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "a35eee3f7fa679e171c146949bd179a49740c0effa6273dcdd3351fbf1d4c793",
-              "release": "evidence-2026-12-14"
+              "digest": "55d29b832c76fb050813d31e277539285ba1ef1a575b94a0aeca664f168565e1",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "6666534c058f7b7baaf7d4a52b760c1de1897216418167b795f5ba235b03bd27",
-              "release": "evidence-2026-12-14"
+              "digest": "1f35b6410b25c9cde94302ac3d9fa06ff92202dd3d039fb9120466f100ca4e8c",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "10b2c4e6eae8dbc526737d1386cb569ac7945ddf3c00090f51b0281f4848068c",
+          "result_sha256": "5ce47780a880a3069190fb520e672d12636316d2a9756cf705b4f6eb3077cf7d",
           "bundles": [
             {
-              "digest": "e978fb0a1d862135815ca6400ffa3459595ba1ac57b9cc4b4246cf3f932652d3",
-              "release": "evidence-2026-12-14"
+              "digest": "a470c5cc069f5143fd0807016d48a1b2e6be62bb7401b082f97d742eabbeb3fc",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "856a11f1ce9e28da05b9f05fcc5e2fbad83b60aba162dde69aabf489c0a4130d",
-              "release": "evidence-2026-12-14"
+              "digest": "552b7b6754d4bdf99d90e88fc3c17d40dfcb44d80822b17fb55d19bdb610d468",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "4f9272c2b900a7ed75797c3ec6261e6ece3fa21a6cf35fdcd4a13115d8cebba0",
-              "release": "evidence-2026-12-14"
+              "digest": "2d1747eceda863131c7483c4a725247a6dcf9bfe0c3953b359c306f82d1b4419",
+              "release": "evidence-2026-12-16"
+            }
+          ]
+        },
+        {
+          "scenario": "tool.call/1",
+          "result_sha256": "72591c1b467229097c05d59e648a169727a035011681ab93b787cd39913a0967",
+          "bundles": [
+            {
+              "digest": "153c1f70fbf31248b6042158cc6ffbb48009a4d1d3331c9a4daa835ac6001f2b",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "e23fd1b2dac4a4054fd53869e129a1f22644c24f3729e3a9930ae2de4f7a14ba",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "b151ef4fa03fbce9b80c5935c4c65ea6bf65f687609eae32d5cd232caf27b65f",
+              "release": "evidence-2026-12-16"
             }
           ]
         }
@@ -377,14 +431,14 @@
       "compared": true,
       "rank": 1,
       "capability": {
-        "passed": 27,
-        "scored": 32
+        "passed": 61,
+        "scored": 67
       },
       "conformance": {
-        "passed": 18,
-        "scored": 29
+        "passed": 25,
+        "scored": 39
       },
-      "percent": 84,
+      "percent": 91,
       "lost_on": null,
       "lacks": [],
       "page": "subjects/bedrock-node/L3.html"
@@ -396,70 +450,39 @@
       "compared": true,
       "rank": 2,
       "capability": {
-        "passed": 27,
-        "scored": 32
+        "passed": 57,
+        "scored": 67
       },
       "conformance": {
-        "passed": 18,
-        "scored": 29
+        "passed": 25,
+        "scored": 39
       },
-      "percent": 84,
-      "lost_on": "preference",
-      "lacks": [],
-      "page": "subjects/bedrock-node/L3-auto.html"
-    },
-    {
-      "layer": "L0",
-      "title": "Built in",
-      "runs": "in-process",
-      "compared": true,
-      "rank": 3,
-      "capability": {
-        "passed": 0,
-        "scored": 32
-      },
-      "conformance": {
-        "passed": 0,
-        "scored": 29
-      },
-      "percent": 0,
+      "percent": 85,
       "lost_on": "capability",
       "lacks": [
-        "span.kind",
-        "span.name",
-        "span.single",
-        "span.status_error",
-        "call.finish_reasons",
-        "call.operation",
-        "call.provider",
-        "call.request_model",
-        "usage.input_tokens",
-        "usage.output_tokens",
-        "metric.operation_duration",
-        "metric.token_usage"
+        "dup.http_span"
       ],
-      "page": "subjects/bedrock-node/L0.html"
+      "page": "subjects/bedrock-node/L3-auto.html"
     },
     {
       "layer": "OBI",
       "title": "eBPF instrumentation (OBI)",
       "runs": "sidecar",
       "compared": true,
-      "rank": 4,
+      "rank": 3,
       "capability": {
-        "passed": 0,
-        "scored": 32
+        "passed": 12,
+        "scored": 67
       },
       "conformance": {
         "passed": 0,
-        "scored": 29
+        "scored": 39
       },
-      "percent": 0,
+      "percent": 18,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
         "span.name",
-        "span.single",
         "span.status_error",
         "call.finish_reasons",
         "call.operation",
@@ -468,9 +491,51 @@
         "usage.input_tokens",
         "usage.output_tokens",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.metric",
+        "resource.service_name",
+        "scope.name"
       ],
       "page": "subjects/bedrock-node/OBI.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 0,
+        "scored": 59
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 39
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "metric.operation_duration",
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.export",
+        "dup.http_span",
+        "dup.metric",
+        "dup.propagation",
+        "resource.service_name",
+        "scope.name"
+      ],
+      "page": "subjects/bedrock-node/L0.html"
     }
   ],
   "links": {

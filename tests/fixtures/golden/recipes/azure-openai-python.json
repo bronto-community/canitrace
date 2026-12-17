@@ -29,17 +29,18 @@
     }
   },
   "rubric": {
-    "version": "1",
-    "semconv": "1.41.0"
+    "version": "2",
+    "semconv": "genai-0.1.0"
   },
   "scenarios": [
     "chat.basic/1",
     "chat.cached/1",
-    "chat.error/1"
+    "chat.error/1",
+    "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-11",
-    "to": "2026-12-11"
+    "from": "2026-12-16",
+    "to": "2026-12-16"
   },
   "score": {
     "axis": "capability",
@@ -47,33 +48,33 @@
       "layer": "L0",
       "capability": {
         "passed": 0,
-        "scored": 36
+        "scored": 65
       },
       "conformance": {
         "passed": 0,
-        "scored": 33
+        "scored": 45
       },
       "percent": 0
     },
     "recommended": {
       "layer": "L3",
       "capability": {
-        "passed": 33,
-        "scored": 36
+        "passed": 69,
+        "scored": 73
       },
       "conformance": {
-        "passed": 30,
-        "scored": 33
+        "passed": 41,
+        "scored": 45
       },
-      "percent": 92
+      "percent": 95
     },
-    "gain": 92,
+    "gain": 95,
     "in_process": null
   },
   "verdict": {
     "layer": "L3",
     "decided_by": "capability",
-    "runner_up": "L0",
+    "runner_up": "L3-auto",
     "not_compared": []
   },
   "recipes": [
@@ -85,18 +86,18 @@
       "standing": {
         "layer": "L3",
         "capability": {
-          "passed": 33,
-          "scored": 36
+          "passed": 69,
+          "scored": 73
         },
         "conformance": {
-          "passed": 30,
-          "scored": 33
+          "passed": 41,
+          "scored": 45
         },
-        "percent": 92
+        "percent": 95
       },
       "measured": {
-        "from": "2026-12-11",
-        "to": "2026-12-11"
+        "from": "2026-12-16",
+        "to": "2026-12-16"
       },
       "install": {
         "ecosystem": "pypi",
@@ -192,7 +193,7 @@
         "replaces": "python {entrypoint}"
       },
       "expect": {
-        "summary": "15 of 16 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (call duration metric · token usage metric). 1 check has gaps.",
+        "summary": "21 of 22 checks pass in every scenario: spans (call span is a client span · call span name · failed call has error status); call attributes (finish reasons · operation name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (call duration metric · token usage metric); duplicates (exactly one call span per model call · each span exported once · at most one HTTP client span per request · metrics recorded once per operation · at most one traceparent header per request); service (service name is the configured one); instrumentation scope (call span has a named instrumentation scope). 1 check has gaps.",
         "get": [
           {
             "check": "span.kind",
@@ -202,11 +203,6 @@
           {
             "check": "span.name",
             "title": "Call span name",
-            "area": "span"
-          },
-          {
-            "check": "span.single",
-            "title": "Exactly one span per model call",
             "area": "span"
           },
           {
@@ -268,6 +264,41 @@
             "check": "metric.token_usage",
             "title": "Token usage metric",
             "area": "metric"
+          },
+          {
+            "check": "dup.call_span",
+            "title": "Exactly one call span per model call",
+            "area": "dup"
+          },
+          {
+            "check": "dup.export",
+            "title": "Each span exported once",
+            "area": "dup"
+          },
+          {
+            "check": "dup.http_span",
+            "title": "At most one HTTP client span per request",
+            "area": "dup"
+          },
+          {
+            "check": "dup.metric",
+            "title": "Metrics recorded once per operation",
+            "area": "dup"
+          },
+          {
+            "check": "dup.propagation",
+            "title": "At most one traceparent header per request",
+            "area": "dup"
+          },
+          {
+            "check": "resource.service_name",
+            "title": "Service name is the configured one",
+            "area": "resource"
+          },
+          {
+            "check": "scope.name",
+            "title": "Call span has a named instrumentation scope",
+            "area": "scope"
           }
         ],
         "gaps": [
@@ -282,6 +313,16 @@
               "chat.error/1"
             ],
             "observed": "gen_ai.provider.name=\"openai\", expected \"azure.ai.openai\""
+          },
+          {
+            "check": "call.provider",
+            "title": "Provider name",
+            "area": "call",
+            "outcome": "fail",
+            "scenarios": [
+              "tool.call/1"
+            ],
+            "observed": "turn 1: gen_ai.provider.name=\"openai\", expected \"azure.ai.openai\""
           }
         ],
         "content": {
@@ -302,55 +343,73 @@
       "evidence": [
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "54d304e79199242234a45f896d8feca90084eceb43ac85cf6d078daa731512ca",
+          "result_sha256": "111d846b0ff026a21eb80a6b3819c1e4872e98f63402c5f682f4df5ae3e1bc5c",
           "bundles": [
             {
-              "digest": "f0d2b02c123af862401b0ed4d3ba247b606c467e15bc56acd2ac123560990e52",
-              "release": "evidence-2026-12-11"
+              "digest": "0ff9327d56ccae5370dbf7e3d08e1137c5a4f86ee2b35912c4caec9d4892d9af",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "015208a54100b8af9bf47eff56ba2b6c89f93c4a4adc14c5c398cd069c24f718",
-              "release": "evidence-2026-12-11"
+              "digest": "8fd70efa016a8061903daff21b03959dac79b1ea527df252cb92f9e4cf990304",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "c939625c90bbf7f0b5ed6d83f7b962bd81e3eb754353578146a0dbcce39f288f",
-              "release": "evidence-2026-12-11"
+              "digest": "9c9f30dda1e52fcba764c7e174b0546df10d60563827699a8af36c841827803f",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "4bf65e65919e4682c487e67e6fc386feb633a6feb372911081cfdadd9745a950",
+          "result_sha256": "ba6ddcc8c39fd7199e6e8280114f537b38a455fc18ccc036413b391d6d817f24",
           "bundles": [
             {
-              "digest": "4b5272b4fe8c2f09a8f40ee18e4219431c4b8818af099b0304f6a76f291ff4d5",
-              "release": "evidence-2026-12-11"
+              "digest": "31b0eaf89c37f1d35d75b96dab620362896795956928069e8502943b1168b150",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "df8057317000771bf76f57b086a31805b2899d63a988bc90ef0a7bbf1f596091",
-              "release": "evidence-2026-12-11"
+              "digest": "5574ee3026c7e75d0b0af0d2684072f09b366a6d50affc889e481b308069c602",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "ea25fc1b33d4a27b1b369347bfe21d69e20ef522f291da9fa9510bc4c9dcfbac",
-              "release": "evidence-2026-12-11"
+              "digest": "4b7d824ef8d19b3ad84a95a342a56f8470dc0abee814ec30e2fcd6ef8bcdcb27",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "803e277ae1ef87b44324cc61ce495894cf2798c1b3ce62093efcaa483a470c21",
+          "result_sha256": "448a0f3183748b9ceeb0c73312ea8cb818c7767eec2c25216ed9962fa785b7ad",
           "bundles": [
             {
-              "digest": "c67be8e7aba314479fba90e0b8732deb535a276359bcae62c862855e3de49b06",
-              "release": "evidence-2026-12-11"
+              "digest": "39a13f1909df38b2836ac8991333b281ccf9770deb987af5ecdf42962911c932",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "ec50df0d10572ee98452830210cc744e9a03788fc0f9b2bbcf9f4ee64f988400",
-              "release": "evidence-2026-12-11"
+              "digest": "dea78907274d7b87bcb001c10e78769a6eaee0cc4d64cb9b277eaf2698c7569f",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "7e580df6ccdc47ab17fa2289b4870a11702cae145c407552c6152ab16b69cb5b",
-              "release": "evidence-2026-12-11"
+              "digest": "df499dfb7f696829cbae9a0ccc69a98ccdb9e437f7b2a286fd24a1410721dde5",
+              "release": "evidence-2026-12-16"
+            }
+          ]
+        },
+        {
+          "scenario": "tool.call/1",
+          "result_sha256": "22f4eadb25a902b717cd3a3927be5732107b091ea0aeb700396d9eb38c6ea8f7",
+          "bundles": [
+            {
+              "digest": "f2cc549190f61436fb1736280b5b0baf94ac2cf617881bab0ee089ca287ade26",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "429baaf66b60b2b9d4d724ea05f9ba5c867b696f01de6f9d88ad8eb2b82ea198",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "2f8eeb5ea455498db97db7a982fdce31ba67fafe5624e38e4f27290c42c51a91",
+              "release": "evidence-2026-12-16"
             }
           ]
         }
@@ -365,108 +424,37 @@
       "compared": true,
       "rank": 1,
       "capability": {
-        "passed": 33,
-        "scored": 36
+        "passed": 69,
+        "scored": 73
       },
       "conformance": {
-        "passed": 30,
-        "scored": 33
+        "passed": 41,
+        "scored": 45
       },
-      "percent": 92,
+      "percent": 95,
       "lost_on": null,
       "lacks": [],
       "page": "subjects/azure-openai-python/L3.html"
-    },
-    {
-      "layer": "L0",
-      "title": "Built in",
-      "runs": "in-process",
-      "compared": true,
-      "rank": 2,
-      "capability": {
-        "passed": 0,
-        "scored": 36
-      },
-      "conformance": {
-        "passed": 0,
-        "scored": 33
-      },
-      "percent": 0,
-      "lost_on": "capability",
-      "lacks": [
-        "span.kind",
-        "span.name",
-        "span.single",
-        "span.status_error",
-        "call.finish_reasons",
-        "call.operation",
-        "call.request_model",
-        "call.response_id",
-        "call.response_model",
-        "usage.cache_read_input_tokens",
-        "usage.input_tokens",
-        "usage.output_tokens",
-        "error.type",
-        "metric.operation_duration",
-        "metric.token_usage"
-      ],
-      "page": "subjects/azure-openai-python/L0.html"
-    },
-    {
-      "layer": "L1",
-      "title": "Built in, all options on",
-      "runs": "in-process",
-      "compared": true,
-      "rank": 3,
-      "capability": {
-        "passed": 0,
-        "scored": 36
-      },
-      "conformance": {
-        "passed": 0,
-        "scored": 33
-      },
-      "percent": 0,
-      "lost_on": "capability",
-      "lacks": [
-        "span.kind",
-        "span.name",
-        "span.single",
-        "span.status_error",
-        "call.finish_reasons",
-        "call.operation",
-        "call.request_model",
-        "call.response_id",
-        "call.response_model",
-        "usage.cache_read_input_tokens",
-        "usage.input_tokens",
-        "usage.output_tokens",
-        "error.type",
-        "metric.operation_duration",
-        "metric.token_usage"
-      ],
-      "page": "subjects/azure-openai-python/L1.html"
     },
     {
       "layer": "L3-auto",
       "title": "OpenTelemetry zero-code bundle",
       "runs": "in-process",
       "compared": true,
-      "rank": 4,
+      "rank": 2,
       "capability": {
-        "passed": 0,
-        "scored": 36
+        "passed": 12,
+        "scored": 73
       },
       "conformance": {
         "passed": 0,
-        "scored": 33
+        "scored": 45
       },
-      "percent": 0,
+      "percent": 16,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
         "span.name",
-        "span.single",
         "span.status_error",
         "call.finish_reasons",
         "call.operation",
@@ -478,7 +466,11 @@
         "usage.output_tokens",
         "error.type",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.metric",
+        "resource.service_name",
+        "scope.name"
       ],
       "page": "subjects/azure-openai-python/L3-auto.html"
     },
@@ -487,21 +479,20 @@
       "title": "eBPF instrumentation (OBI)",
       "runs": "sidecar",
       "compared": true,
-      "rank": 5,
+      "rank": 3,
       "capability": {
-        "passed": 0,
-        "scored": 36
+        "passed": 12,
+        "scored": 73
       },
       "conformance": {
         "passed": 0,
-        "scored": 33
+        "scored": 45
       },
-      "percent": 0,
+      "percent": 16,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
         "span.name",
-        "span.single",
         "span.status_error",
         "call.finish_reasons",
         "call.operation",
@@ -513,9 +504,95 @@
         "usage.output_tokens",
         "error.type",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.metric",
+        "resource.service_name",
+        "scope.name"
       ],
       "page": "subjects/azure-openai-python/OBI.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 0,
+        "scored": 65
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 45
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.export",
+        "dup.http_span",
+        "dup.metric",
+        "dup.propagation",
+        "resource.service_name",
+        "scope.name"
+      ],
+      "page": "subjects/azure-openai-python/L0.html"
+    },
+    {
+      "layer": "L1",
+      "title": "Built in, all options on",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 5,
+      "capability": {
+        "passed": 0,
+        "scored": 65
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 45
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.export",
+        "dup.http_span",
+        "dup.metric",
+        "dup.propagation",
+        "resource.service_name",
+        "scope.name"
+      ],
+      "page": "subjects/azure-openai-python/L1.html"
     }
   ],
   "links": {

@@ -1,9 +1,9 @@
 {
   "schema": "canitrace.recipe-index/1",
-  "rubric": "1",
+  "rubric": "2",
   "measured": {
-    "from": "2026-12-11",
-    "to": "2026-12-11"
+    "from": "2026-12-16",
+    "to": "2026-12-16"
   },
   "packages": {
     "pypi": {
@@ -24,7 +24,7 @@
           "recommended": "L2",
           "runs": "in-process",
           "in_process": "L2",
-          "percent": 75,
+          "percent": 83,
           "out_of_box": null,
           "pre_release": true,
           "href": "subjects/example-sdk.json"

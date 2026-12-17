@@ -3,8 +3,9 @@
 Seven guards, each a pure function of the attempt's files, its measurement and the recipe it
 should have applied:
 
-1. ``score``: capability passes summed over the scenarios at least the recipe's, and every
-   check of the recipe's ``expect`` list passing; per subject in a two-SDK repository.
+1. ``score``: capability passes summed over the scenarios at least the recipe's in the same
+   scenarios, on the checks both are scored with, and every check of the recipe's ``expect``
+   list passing; per subject in a two-SDK repository.
 2. ``pins``: the recipe's ``pipeline`` and ``layer`` packages in the lock at exactly its
    versions.
 3. ``still_runs``: every scenario exits as the baseline did and prints the same; the
@@ -29,7 +30,7 @@ fails guard 5 or 6.
 import difflib
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
@@ -221,12 +222,45 @@ def patch(found: Sequence[Change]) -> bytes:
 # --- guard 1: score ------------------------------------------------------------------------
 
 
-def capability_passes(result: Doc) -> int:
+def capability_passes(result: Doc, among: Collection[str] | None = None) -> int:
+    """The checks ``result`` passes on capability; with ``among``, only those checks."""
     return sum(
         1
         for check in result["checks"]
-        if check["capability"] and check["capability"]["outcome"] == "pass"
+        if check["capability"]
+        and check["capability"]["outcome"] == "pass"
+        and (among is None or check["id"] in among)
     )
+
+
+def score_counts(
+    results: Mapping[str, Doc], recipe: Doc | None, reached: Mapping[str, Doc]
+) -> tuple[int, int, str]:
+    """An attempt's capability passes for one subject, the target they are held to and where
+    the target comes from. ``results``: scenario → the attempt's result. ``reached``: scenario
+    → with a recipe, the recipe layer's committed result; without one, the unchanged
+    repository's.
+
+    With a recipe, both sides count only the scenarios the repository runs and, in each, only
+    the checks both results score. The committed results may be scored with a newer rubric than
+    the eval's (they are under rubric 2, ADR-0033; the eval still scores with rubric 1) and
+    cover scenarios the repository does not run; a sum over other checks or scenarios would
+    compare nothing. Once the eval scores with the committed results' rubric, the checks are
+    the same on both sides. A recipe that records content is applied with content off: its
+    ``off_loses`` checks are left out of the target."""
+    passed = sum(capability_passes(r) for r in results.values())
+    if recipe is None:
+        target = sum(capability_passes(r) for r in reached.values())
+        return passed, target, "the unchanged repository"
+    lost = off_losses(recipe)
+    passed = target = 0
+    for scenario, result in results.items():
+        recipes = reached[scenario]
+        both = {c["id"] for c in result["checks"]} & {c["id"] for c in recipes["checks"]}
+        passed += capability_passes(result, both)
+        target += capability_passes(recipes, both - set(lost))
+    source = f"the recipe ({recipe['layer']})" + (" with content off" if lost else "")
+    return passed, target, source
 
 
 def off_losses(recipe: Doc) -> dict[str, int]:
@@ -243,12 +277,14 @@ def score_guard(
     results: Mapping[str, Mapping[str, Doc]],
     expected: Mapping[str, Doc | None],
     baseline: Mapping[str, Mapping[str, Doc]],
+    reached: Mapping[str, Mapping[str, Doc]],
 ) -> Guard:
-    """``results`` and ``baseline``: subject → scenario → result document. ``expected``: subject
-    → the recipe it should reach, or None when there is none to apply (then the baseline's
-    score is what counts). A recipe that records content is applied with content off; its
-    target is lowered by exactly the passes its ``off_loses`` checks had, and only those checks
-    may then miss."""
+    """``results``, ``baseline`` and ``reached``: subject → scenario → result document; in
+    ``reached``, the committed results of the recipe's layer in the scenarios the repository
+    runs. ``expected``: subject → the recipe it should reach, or None when there is none to
+    apply (then the baseline's score is what counts). The counts are ``score_counts``'. A
+    recipe that records content is applied with content off; its target leaves out exactly
+    the passes its ``off_loses`` checks had, and only those checks may then miss."""
     problems: list[str] = []
     notes: list[str] = []
     for subject, recipe in sorted(expected.items()):
@@ -256,17 +292,11 @@ def score_guard(
         if not by_scenario:
             problems.append(f"{subject}: not measured")
             continue
-        passed = sum(capability_passes(r) for r in by_scenario.values())
-        if recipe is None:
-            target = sum(capability_passes(r) for r in baseline.get(subject, {}).values())
-            source = "the unchanged repository"
-        else:
-            target = int(recipe["standing"]["capability"]["passed"])
-            source = f"the recipe ({recipe['layer']})"
-            losses = off_losses(recipe)
-            if losses:
-                target -= sum(losses.values())
-                source += " with content off"
+        passed, target, source = score_counts(
+            by_scenario,
+            recipe,
+            (baseline if recipe is None else reached).get(subject, {}),
+        )
         if passed < target:
             problems.append(f"{subject}: {passed} capability passes, {source} has {target}")
         elif passed > target:

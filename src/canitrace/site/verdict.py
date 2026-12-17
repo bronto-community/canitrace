@@ -12,12 +12,13 @@ The rule, applied to one subject:
    vendor's instrumentation, then OpenTelemetry's.
 
 There is no verdict when no layer is measured on every scenario or when no compared layer passes
-a single capability check. The same results always give the same verdict: nothing here reads
-anything but the entries.
+a single capability check. The winner is pre-release when a package it adds is, or when one of
+its scenarios runs an API the subject declares beta (ADR-0033). The same results always give the
+same verdict: nothing here reads anything but the entries and the declared beta APIs.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -73,6 +74,13 @@ class Verdict:
     """The packages the winning layer adds; for a native layer, the subject's own package."""
     pre_release: tuple[Doc, ...]
     """Those of ``packages`` whose version is a pre-release."""
+    beta: tuple[tuple[str, str], ...] = ()
+    """The compared scenarios whose driver uses a beta API, with that API (ADR-0033)."""
+
+    @property
+    def is_pre_release(self) -> bool:
+        """Whether the winner is flagged as a pre-release: a pre-release package or a beta API."""
+        return bool(self.pre_release or self.beta)
 
 
 def preference(layer: str) -> tuple[int, str]:
@@ -123,8 +131,9 @@ def _packages(entries: Sequence[Entry]) -> tuple[Doc, ...]:
     return tuple(found[k] for k in sorted(found))
 
 
-def verdict(entries: Sequence[Entry]) -> Verdict | None:
-    """The verdict for one subject's entries, or None when there is none."""
+def verdict(entries: Sequence[Entry], beta: Mapping[str, str] | None = None) -> Verdict | None:
+    """The verdict for one subject's entries, or None when there is none. ``beta`` is the
+    subject's declared beta APIs by scenario id (``Subject.beta``)."""
     scenarios = tuple(sorted({e.scenario for e in entries}))
     by_layer: dict[str, list[Entry]] = {}
     for entry in sorted(entries, key=lambda e: (e.layer, e.scenario)):
@@ -158,4 +167,7 @@ def verdict(entries: Sequence[Entry]) -> Verdict | None:
         native=_adds_nothing(compared[winner.layer]),
         packages=packages,
         pre_release=tuple(p for p in packages if is_pre_release(p["version"])),
+        beta=tuple(
+            sorted((s, api) for s, api in (beta or {}).items() if s in {i for i, _ in scenarios})
+        ),
     )

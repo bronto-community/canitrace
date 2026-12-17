@@ -29,56 +29,58 @@
     }
   },
   "rubric": {
-    "version": "1",
-    "semconv": "1.41.0"
+    "version": "2",
+    "semconv": "genai-0.1.0"
   },
   "scenarios": [
+    "agent.loop/1",
     "chat.basic/1",
     "chat.cached/1",
-    "chat.error/1"
+    "chat.error/1",
+    "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-11",
-    "to": "2026-12-14"
+    "from": "2026-12-16",
+    "to": "2026-12-17"
   },
   "score": {
     "axis": "capability",
     "out_of_box": {
       "layer": "L0",
       "capability": {
-        "passed": 26,
-        "scored": 36
+        "passed": 79,
+        "scored": 108
       },
       "conformance": {
-        "passed": 23,
-        "scored": 33
+        "passed": 46,
+        "scored": 70
       },
-      "percent": 72
+      "percent": 73
     },
     "recommended": {
       "layer": "OBI",
       "capability": {
-        "passed": 32,
-        "scored": 36
+        "passed": 90,
+        "scored": 108
       },
       "conformance": {
-        "passed": 31,
-        "scored": 33
+        "passed": 62,
+        "scored": 70
       },
-      "percent": 89
+      "percent": 83
     },
-    "gain": 17,
+    "gain": 10,
     "in_process": {
       "layer": "L0",
       "capability": {
-        "passed": 26,
-        "scored": 36
+        "passed": 79,
+        "scored": 108
       },
       "conformance": {
-        "passed": 23,
-        "scored": 33
+        "passed": 46,
+        "scored": 70
       },
-      "percent": 72
+      "percent": 73
     }
   },
   "verdict": {
@@ -96,18 +98,18 @@
       "standing": {
         "layer": "OBI",
         "capability": {
-          "passed": 32,
-          "scored": 36
+          "passed": 90,
+          "scored": 108
         },
         "conformance": {
-          "passed": 31,
-          "scored": 33
+          "passed": 62,
+          "scored": 70
         },
-        "percent": 89
+        "percent": 83
       },
       "measured": {
-        "from": "2026-12-14",
-        "to": "2026-12-14"
+        "from": "2026-12-16",
+        "to": "2026-12-17"
       },
       "install": {
         "ecosystem": "npm",
@@ -258,7 +260,7 @@
         }
       },
       "expect": {
-        "summary": "13 of 16 checks pass in every scenario: spans (call span is a client span · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (token usage metric). 3 checks have gaps.",
+        "summary": "26 of 38 checks pass in every scenario: spans (call span is a client span · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (token usage metric); agent span (exactly one root agent span · agent operation name · agent span is an internal span); tool spans (tool call id from the model · one tool span per tool call · tool name · tool operation name · tool span is an internal span · tool type); duplicates (each span exported once · at most one HTTP client span per request · at most one traceparent header per request); service (service name is the configured one). 12 checks have gaps.",
         "get": [
           {
             "check": "span.kind",
@@ -324,6 +326,71 @@
             "check": "metric.token_usage",
             "title": "Token usage metric",
             "area": "metric"
+          },
+          {
+            "check": "agent.count",
+            "title": "Exactly one root agent span",
+            "area": "agent"
+          },
+          {
+            "check": "agent.operation",
+            "title": "Agent operation name",
+            "area": "agent"
+          },
+          {
+            "check": "agent.span_kind",
+            "title": "Agent span is an internal span",
+            "area": "agent"
+          },
+          {
+            "check": "tool.call_id",
+            "title": "Tool call id from the model",
+            "area": "tool"
+          },
+          {
+            "check": "tool.count",
+            "title": "One tool span per tool call",
+            "area": "tool"
+          },
+          {
+            "check": "tool.name",
+            "title": "Tool name",
+            "area": "tool"
+          },
+          {
+            "check": "tool.operation",
+            "title": "Tool operation name",
+            "area": "tool"
+          },
+          {
+            "check": "tool.span_kind",
+            "title": "Tool span is an internal span",
+            "area": "tool"
+          },
+          {
+            "check": "tool.type",
+            "title": "Tool type",
+            "area": "tool"
+          },
+          {
+            "check": "dup.export",
+            "title": "Each span exported once",
+            "area": "dup"
+          },
+          {
+            "check": "dup.http_span",
+            "title": "At most one HTTP client span per request",
+            "area": "dup"
+          },
+          {
+            "check": "dup.propagation",
+            "title": "At most one traceparent header per request",
+            "area": "dup"
+          },
+          {
+            "check": "resource.service_name",
+            "title": "Service name is the configured one",
+            "area": "resource"
           }
         ],
         "gaps": [
@@ -338,17 +405,6 @@
             "observed": "\"anthropic.messages.create\", expected \"chat mock-chat\""
           },
           {
-            "check": "span.single",
-            "title": "Exactly one span per model call",
-            "area": "span",
-            "outcome": "fail",
-            "scenarios": [
-              "chat.basic/1",
-              "chat.cached/1"
-            ],
-            "observed": "2 spans for 1 call"
-          },
-          {
             "check": "metric.operation_duration",
             "title": "Call duration metric",
             "area": "metric",
@@ -357,6 +413,130 @@
               "chat.error/1"
             ],
             "observed": null
+          },
+          {
+            "check": "metric.tool_duration",
+            "title": "Tool duration metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.input_tokens",
+            "title": "Agent input tokens, over all calls",
+            "area": "agent",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.name",
+            "title": "Agent name",
+            "area": "agent",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.output_tokens",
+            "title": "Agent output tokens, over all calls",
+            "area": "agent",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.span_name",
+            "title": "Agent span name",
+            "area": "agent",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": "\"anthropic.messages.tool_runner\", expected \"invoke_agent weather_agent\""
+          },
+          {
+            "check": "agent.tree",
+            "title": "Calls and tools run under one agent span",
+            "area": "agent",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": "call span \"chat mock-chat\" in another trace"
+          },
+          {
+            "check": "tool.span_name",
+            "title": "Tool span name",
+            "area": "tool",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": "tool call 1: \"anthropic.custom_tool_use get_weather\", expected \"execute_tool get_weather\""
+          },
+          {
+            "check": "dup.call_span",
+            "title": "Exactly one call span per model call",
+            "area": "dup",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": "6 spans for 3 calls"
+          },
+          {
+            "check": "dup.call_span",
+            "title": "Exactly one call span per model call",
+            "area": "dup",
+            "outcome": "fail",
+            "scenarios": [
+              "chat.basic/1",
+              "chat.cached/1"
+            ],
+            "observed": "2 spans for 1 call"
+          },
+          {
+            "check": "dup.call_span",
+            "title": "Exactly one call span per model call",
+            "area": "dup",
+            "outcome": "fail",
+            "scenarios": [
+              "tool.call/1"
+            ],
+            "observed": "4 spans for 2 calls"
+          },
+          {
+            "check": "dup.metric",
+            "title": "Metrics recorded once per operation",
+            "area": "dup",
+            "outcome": "missing",
+            "scenarios": [
+              "chat.error/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "scope.name",
+            "title": "Call span has a named instrumentation scope",
+            "area": "scope",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1",
+              "chat.basic/1",
+              "chat.cached/1",
+              "tool.call/1"
+            ],
+            "observed": "no scope name on \"chat mock-chat\"; otel.scope.name on the resource"
           }
         ],
         "content": {
@@ -370,66 +550,106 @@
       },
       "caveats": [
         {
+          "kind": "pre-release",
+          "text": "Pre-release API: agent.loop runs client.beta.messages.toolRunner, which the SDK marks beta. Expect changes between releases."
+        },
+        {
           "kind": "out-of-process",
           "text": "Runs as a privileged container next to your application, on Linux only, sharing its PID namespace. You change the deployment, not the code."
         },
         {
           "kind": "duplicate-spans",
-          "text": "More than one span per model call in some scenarios (2 spans for 1 call)."
+          "text": "More than one span per model call in some scenarios (2 spans for 1 call; 4 spans for 2 calls; 6 spans for 3 calls)."
         }
       ],
       "evidence": [
         {
-          "scenario": "chat.basic/1",
-          "result_sha256": "db9580a84e89b1874aaf384d954d0a0148c9d8589bae15adec023948207c668e",
+          "scenario": "agent.loop/1",
+          "result_sha256": "1913092b9c4280c6010b000288a5926eca808bc4895096ffb94104c85e3d5662",
           "bundles": [
             {
-              "digest": "aca6da54271382389e0bd72ac170811731ad0173d2fa1b87bb4b6ec79f9685b3",
-              "release": "evidence-2026-12-14"
+              "digest": "424e350f3b9a06b2c96cca233875d24691d53b026cb42892273bb8362d2f5449",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "79e1963160e0c21948b372ba49d1b02a1cf09de5e3f5cb8225cc01c284185cfe",
-              "release": "evidence-2026-12-14"
+              "digest": "d7c002f7cdc4f617448f4a14342b86ba7f4f220824a4fc5097286ff8f42f8977",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "f8489afb4b36d4337e6bb869adb207ecb9444edad44605d7f02de93781492144",
-              "release": "evidence-2026-12-14"
+              "digest": "79844c90510e544a9885794d7ba00b95011ff713f0e7cdf5c307b0439a418adb",
+              "release": "evidence-2026-12-16"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "72d7d9c3d8023feff20a82e9202d7e2ffccf878916b2103000a9e246c9a3be29",
+          "bundles": [
+            {
+              "digest": "38758366ba8f264b13344e9a270da5c8edbeebc7d33b51e4d134d78715506d08",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "cb3314ce6253ea452dede5ddd5243793bc7eb69e4b978693f2a38c703df02591",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "7a8835170c6f51816e5a46a9f4000a8b8004846c768ef84104c3588720f1b1f8",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "43f8bbebcbcb3bc41e8b81d8b3bc9704d46c4684a239ff382ce3386f08529141",
+          "result_sha256": "78bc3002803aaeb39979686981bf118e2042d4076e4cd950c6fb6bbeb78dd959",
           "bundles": [
             {
-              "digest": "595e32a067a59401f4507c3d0defe7087056ade32673b405ed2a616f7e36ec72",
-              "release": "evidence-2026-12-14"
+              "digest": "1bfaf588c565a1b48213e42814c835da0c81d397540fed6bcaf21f810e3e51a7",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "ed889a1d516f803a7cdcaf318b7d3a5c05d5ef84f5e6207ef69ae414fd114ed3",
-              "release": "evidence-2026-12-14"
+              "digest": "c88ea6aeddee2e580d56b4c7d9e6866d519997b66f82941861709b9b53bf7525",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "42f21d927e34ecd13ef5cbbc3a257969585a88fc40024856b4ed4b4cd81bcc1d",
-              "release": "evidence-2026-12-14"
+              "digest": "249ef774de72f9ffc3327fc345c64489fef0703dd49935d6a7638c601ae06a77",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "d3e1a80cd156f1118435b48e8ebfa161b8a86818562e39e7400f901e5131f053",
+          "result_sha256": "8cb6350106a5ba93211c9a66fab1d1ce269a336d297368791a0985cb20776c68",
           "bundles": [
             {
-              "digest": "df96525814fca029010b1761f4a477600d98e060f8900653247298e7355d4323",
-              "release": "evidence-2026-12-14"
+              "digest": "72bef31f04896382157b410dc0ab416c23d580ebe6772cce397c311fa321c090",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "a3605b2e8705a5013d44be8b642e2c4d6b1857dc32d1a54b2ea91dadcbb3d516",
-              "release": "evidence-2026-12-14"
+              "digest": "e0ba50205da334bf043536400fab166f14ad8de0cd8ff61bd9554731ea09e6ba",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "45f11f3d9830239580b2e274dbf3c8aef343edb8966f88b509296823086a72c8",
-              "release": "evidence-2026-12-14"
+              "digest": "5ed328f926ba9d0fbea9db1a722fa8005838bdc4d098d9a8570a47f7045cefd4",
+              "release": "evidence-2026-12-16"
+            }
+          ]
+        },
+        {
+          "scenario": "tool.call/1",
+          "result_sha256": "fd3161da88892611538ae42632733aed3ce3826b6bed541ce30f7fd692994f84",
+          "bundles": [
+            {
+              "digest": "c157ff7134216e9bd1a4dfcd748740ded3399a0311de8c084223cb9e15d5952c",
+              "release": "evidence-2026-12-17"
+            },
+            {
+              "digest": "d402b337cd7cc2ffd8f6f5814c75037ed1162c96c2da42338e61f6eda06fe14e",
+              "release": "evidence-2026-12-17"
+            },
+            {
+              "digest": "50a18080300b2b872699ab8a188133f0bb807cbe385f9d00b816181fc2d9390a",
+              "release": "evidence-2026-12-17"
             }
           ]
         }
@@ -443,18 +663,18 @@
       "standing": {
         "layer": "L0",
         "capability": {
-          "passed": 26,
-          "scored": 36
+          "passed": 79,
+          "scored": 108
         },
         "conformance": {
-          "passed": 23,
-          "scored": 33
+          "passed": 46,
+          "scored": 70
         },
-        "percent": 72
+        "percent": 73
       },
       "measured": {
-        "from": "2026-12-14",
-        "to": "2026-12-14"
+        "from": "2026-12-16",
+        "to": "2026-12-16"
       },
       "install": {
         "ecosystem": "npm",
@@ -547,16 +767,11 @@
         "replaces": "node {entrypoint}"
       },
       "expect": {
-        "summary": "12 of 16 checks pass in every scenario: spans (call span is a client span · exactly one span per model call · failed call has error status); call attributes (operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call). 4 checks have gaps.",
+        "summary": "27 of 38 checks pass in every scenario: spans (call span is a client span · failed call has error status); call attributes (operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); agent span (exactly one root agent span · agent operation name · agent span is an internal span · calls and tools run under one agent span); tool spans (tool call id from the model · one tool span per tool call · tool name · tool operation name · tool span is an internal span · tool type); duplicates (exactly one call span per model call · each span exported once · at most one HTTP client span per request · at most one traceparent header per request); service (service name is the configured one); instrumentation scope (call span has a named instrumentation scope). 11 checks have gaps.",
         "get": [
           {
             "check": "span.kind",
             "title": "Call span is a client span",
-            "area": "span"
-          },
-          {
-            "check": "span.single",
-            "title": "Exactly one span per model call",
             "area": "span"
           },
           {
@@ -608,9 +823,100 @@
             "check": "error.type",
             "title": "Error type on a failed call",
             "area": "error"
+          },
+          {
+            "check": "agent.count",
+            "title": "Exactly one root agent span",
+            "area": "agent"
+          },
+          {
+            "check": "agent.operation",
+            "title": "Agent operation name",
+            "area": "agent"
+          },
+          {
+            "check": "agent.span_kind",
+            "title": "Agent span is an internal span",
+            "area": "agent"
+          },
+          {
+            "check": "agent.tree",
+            "title": "Calls and tools run under one agent span",
+            "area": "agent"
+          },
+          {
+            "check": "tool.call_id",
+            "title": "Tool call id from the model",
+            "area": "tool"
+          },
+          {
+            "check": "tool.count",
+            "title": "One tool span per tool call",
+            "area": "tool"
+          },
+          {
+            "check": "tool.name",
+            "title": "Tool name",
+            "area": "tool"
+          },
+          {
+            "check": "tool.operation",
+            "title": "Tool operation name",
+            "area": "tool"
+          },
+          {
+            "check": "tool.span_kind",
+            "title": "Tool span is an internal span",
+            "area": "tool"
+          },
+          {
+            "check": "tool.type",
+            "title": "Tool type",
+            "area": "tool"
+          },
+          {
+            "check": "dup.call_span",
+            "title": "Exactly one call span per model call",
+            "area": "dup"
+          },
+          {
+            "check": "dup.export",
+            "title": "Each span exported once",
+            "area": "dup"
+          },
+          {
+            "check": "dup.http_span",
+            "title": "At most one HTTP client span per request",
+            "area": "dup"
+          },
+          {
+            "check": "dup.propagation",
+            "title": "At most one traceparent header per request",
+            "area": "dup"
+          },
+          {
+            "check": "resource.service_name",
+            "title": "Service name is the configured one",
+            "area": "resource"
+          },
+          {
+            "check": "scope.name",
+            "title": "Call span has a named instrumentation scope",
+            "area": "scope"
           }
         ],
         "gaps": [
+          {
+            "check": "span.name",
+            "title": "Call span name",
+            "area": "span",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1",
+              "tool.call/1"
+            ],
+            "observed": "turn 1: \"anthropic.messages.create\", expected \"chat mock-chat\""
+          },
           {
             "check": "span.name",
             "title": "Call span name",
@@ -629,8 +935,10 @@
             "area": "call",
             "outcome": "missing",
             "scenarios": [
+              "agent.loop/1",
               "chat.basic/1",
-              "chat.cached/1"
+              "chat.cached/1",
+              "tool.call/1"
             ],
             "observed": null
           },
@@ -640,9 +948,11 @@
             "area": "metric",
             "outcome": "missing",
             "scenarios": [
+              "agent.loop/1",
               "chat.basic/1",
               "chat.cached/1",
-              "chat.error/1"
+              "chat.error/1",
+              "tool.call/1"
             ],
             "observed": null
           },
@@ -652,8 +962,84 @@
             "area": "metric",
             "outcome": "missing",
             "scenarios": [
+              "agent.loop/1",
               "chat.basic/1",
-              "chat.cached/1"
+              "chat.cached/1",
+              "tool.call/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "metric.tool_duration",
+            "title": "Tool duration metric",
+            "area": "metric",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.input_tokens",
+            "title": "Agent input tokens, over all calls",
+            "area": "agent",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.name",
+            "title": "Agent name",
+            "area": "agent",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.output_tokens",
+            "title": "Agent output tokens, over all calls",
+            "area": "agent",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": null
+          },
+          {
+            "check": "agent.span_name",
+            "title": "Agent span name",
+            "area": "agent",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": "\"anthropic.messages.tool_runner\", expected \"invoke_agent weather_agent\""
+          },
+          {
+            "check": "tool.span_name",
+            "title": "Tool span name",
+            "area": "tool",
+            "outcome": "fail",
+            "scenarios": [
+              "agent.loop/1"
+            ],
+            "observed": "tool call 1: \"anthropic.custom_tool_use get_weather\", expected \"execute_tool get_weather\""
+          },
+          {
+            "check": "dup.metric",
+            "title": "Metrics recorded once per operation",
+            "area": "dup",
+            "outcome": "missing",
+            "scenarios": [
+              "agent.loop/1",
+              "chat.basic/1",
+              "chat.cached/1",
+              "chat.error/1",
+              "tool.call/1"
             ],
             "observed": null
           }
@@ -667,59 +1053,100 @@
           "off_loses": null
         }
       },
-      "caveats": [],
+      "caveats": [
+        {
+          "kind": "pre-release",
+          "text": "Pre-release API: agent.loop runs client.beta.messages.toolRunner, which the SDK marks beta. Expect changes between releases."
+        }
+      ],
       "evidence": [
         {
-          "scenario": "chat.basic/1",
-          "result_sha256": "b85b5118c63286201d8ba9dec1980736a4306d0e1a373b6e47822c3aae9d7c76",
+          "scenario": "agent.loop/1",
+          "result_sha256": "fa7521ce4f4365e8c65e555fcef0ad33a0b7cb0856470deadca7678dcf66e502",
           "bundles": [
             {
-              "digest": "ce41dcb934d85aba4b5ef0be94b5aea299044e95db31ba6f347fadcd129ec317",
-              "release": "evidence-2026-12-14"
+              "digest": "1f87b90bffadfa89ad34ca6b8a4920aa69ec5d4c1231733f2fc231599df8cf68",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "f929ee62ea629ad2de026bae3fdb1336b273989d0615f1d1fd867e213af51d71",
-              "release": "evidence-2026-12-14"
+              "digest": "e350ed94290ffbdc0482fa444da8a00817e1aab071dae2438519293d8237fc36",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "a42fd07f0d2da09b43d3da756f3d7c866020721d46d9acd89da5142431af0854",
-              "release": "evidence-2026-12-14"
+              "digest": "5066c75508dc7af60cbd834f5afef4b45ff62672bfe1ca79eccce11bd56f3096",
+              "release": "evidence-2026-12-16"
+            }
+          ]
+        },
+        {
+          "scenario": "chat.basic/1",
+          "result_sha256": "213216bd2eaa5dfa3565278f5ec8c7faa4e0d682ce327c42e17afd9b0af14576",
+          "bundles": [
+            {
+              "digest": "9bdd085312cf2df8a0ab18b0b5a9e101024ff18e3c3de048e9978b8b1d37c4b2",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "0fa45b52144581ac6f00a27d2ebe8ef1741bdf7fbad48d853d85d4e4fc82d48e",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "21a30343d56d05edcd104288a20b55739d6154eb6d9c8754e772775fb516ca2e",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "74839faf6fe632254320378a9a7f7218ca4bb3e518593763a0a5b3a22b9f70a6",
+          "result_sha256": "d0ced8088e7b62b73becd6e12cbbc2146013845f1ca2094e0d3d049cdee0c38f",
           "bundles": [
             {
-              "digest": "332c8f5c240d08b9fcdb5b5ada777a378dc1dbbedc5dc84d60f4d78cc4517a56",
-              "release": "evidence-2026-12-14"
+              "digest": "a75d05d07238ba406dafa264e1defc3ed269cae2b056744b5f22700816461150",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "c164ca2945daefbee74db55c99e2cc4dbf60471a20c27908f05b6cc8e7921c85",
-              "release": "evidence-2026-12-14"
+              "digest": "8474c427da0435f1c02b2ac88655d812e7406bd1a6fe69a679e9bd6ee1057cf4",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "583f0cb1f661d6b59bffde5fdc03c618137394eb31a7236ca73fb2eb5123a440",
-              "release": "evidence-2026-12-14"
+              "digest": "64d387a3fdc31217d9b008c1db5aa9430e29532044fede387989ae9498f6e31d",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "b380ace0bd42018fb6e1df9ea49f483dcb9fc12e73e74395c44d9596886cd8c4",
+          "result_sha256": "e56db6531cad03d73f816555f449f7139693701d6a41fc238e93f7ede2a4accd",
           "bundles": [
             {
-              "digest": "aa3faa44fd8a995cbd6b8066275e66b1d75bcf4506c3f2e2b7d2eb1acecfe548",
-              "release": "evidence-2026-12-14"
+              "digest": "9003685741df61a8d2deb37b06d035998bb27bcb1ffa88cdfbe2ae537f2a7303",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "767155ecb818d0b2d5e005003cf4b167371e145ed193fc7343a07b900c789811",
-              "release": "evidence-2026-12-14"
+              "digest": "1bb173620f3b7d1f45493dfabef168752503f7bd689c6fcb0bc63059dc87682a",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "12f12ff8c2f8993dcca4cdaf5745c7d86bb0709e096069f72382f2f3ac7be31c",
-              "release": "evidence-2026-12-14"
+              "digest": "2012968396c03ac8c80bbaf380e526f578196c54498beb219b279bb4553c55b4",
+              "release": "evidence-2026-12-16"
+            }
+          ]
+        },
+        {
+          "scenario": "tool.call/1",
+          "result_sha256": "e18e5ae98633fd3f16386a5e144824885106a151d794a61db55fb2088f73e73c",
+          "bundles": [
+            {
+              "digest": "eb8891e4bd31d6d845a86168992cd65a79e4dcfb7a9968ee56e6c618cc445a3c",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "7d81a2f471368af68c5bf0994410cf91a946eee33677676ac4384f11a3264c8e",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "889eb9235b6603615d307c9afb853736030f74bd04226173044cf94ed220699a",
+              "release": "evidence-2026-12-16"
             }
           ]
         }
@@ -734,14 +1161,14 @@
       "compared": true,
       "rank": 1,
       "capability": {
-        "passed": 32,
-        "scored": 36
+        "passed": 90,
+        "scored": 108
       },
       "conformance": {
-        "passed": 31,
-        "scored": 33
+        "passed": 62,
+        "scored": 70
       },
-      "percent": 89,
+      "percent": 83,
       "lost_on": null,
       "lacks": [],
       "page": "subjects/anthropic-node/OBI.html"
@@ -753,20 +1180,21 @@
       "compared": true,
       "rank": 2,
       "capability": {
-        "passed": 26,
-        "scored": 36
+        "passed": 79,
+        "scored": 108
       },
       "conformance": {
-        "passed": 23,
-        "scored": 33
+        "passed": 46,
+        "scored": 70
       },
-      "percent": 72,
+      "percent": 73,
       "lost_on": "capability",
       "lacks": [
         "span.name",
         "call.finish_reasons",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.metric"
       ],
       "page": "subjects/anthropic-node/L0.html"
     },
@@ -777,20 +1205,21 @@
       "compared": true,
       "rank": 3,
       "capability": {
-        "passed": 26,
-        "scored": 36
+        "passed": 79,
+        "scored": 108
       },
       "conformance": {
-        "passed": 23,
-        "scored": 33
+        "passed": 46,
+        "scored": 70
       },
-      "percent": 72,
+      "percent": 73,
       "lost_on": "capability",
       "lacks": [
         "span.name",
         "call.finish_reasons",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.metric"
       ],
       "page": "subjects/anthropic-node/L1.html"
     },
@@ -801,20 +1230,21 @@
       "compared": true,
       "rank": 4,
       "capability": {
-        "passed": 26,
-        "scored": 36
+        "passed": 79,
+        "scored": 108
       },
       "conformance": {
-        "passed": 23,
-        "scored": 33
+        "passed": 46,
+        "scored": 70
       },
-      "percent": 72,
+      "percent": 73,
       "lost_on": "capability",
       "lacks": [
         "span.name",
         "call.finish_reasons",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.metric"
       ],
       "page": "subjects/anthropic-node/L3.html"
     },
@@ -825,20 +1255,22 @@
       "compared": true,
       "rank": 5,
       "capability": {
-        "passed": 26,
-        "scored": 36
+        "passed": 74,
+        "scored": 108
       },
       "conformance": {
-        "passed": 23,
-        "scored": 33
+        "passed": 46,
+        "scored": 70
       },
-      "percent": 72,
+      "percent": 69,
       "lost_on": "capability",
       "lacks": [
         "span.name",
         "call.finish_reasons",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.metric",
+        "dup.propagation"
       ],
       "page": "subjects/anthropic-node/L3-auto.html"
     }

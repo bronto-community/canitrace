@@ -1,7 +1,15 @@
 """Driver for langgraph-python: runs one canitrace scenario against the mock (ADR-0013).
 
-A one-node LangGraph graph (START -> model -> END) per scenario; the node makes one non-streamed
-``ChatOpenAI.invoke`` with ``max_retries=0``, so a 429 stays one request. The sandbox wiring comes
+A LangGraph graph per scenario whose model node makes non-streamed ``ChatOpenAI.invoke`` calls with
+``max_retries=0``, so a 429 stays one request. The chat scenarios run a one-node graph (START ->
+model -> END). The tool scenarios (ADR-0033) run the tool-calling graph LangGraph's prebuilt
+``ToolNode`` and ``tools_condition`` are for: a model node bound to the tools, a tools node, and a
+conditional edge that routes to the tools while the last reply asks for one and ends otherwise.
+LangGraph 1.x deprecates its own prebuilt agent, ``create_react_agent``, in favour of
+``langchain.agents.create_agent``, which needs the langchain package this application does not
+install (langgraph-prebuilt 1.1.3, ``chat_agent_executor.py``); ``ToolNode``'s docstring names
+custom workflows as its use. So agent.loop invokes a graph the application defines, a workflow
+(``agent_entrypoint``), compiled with the name weather_agent. The sandbox wiring comes
 from the environment: OPENAI_BASE_URL and OPENAI_API_KEY (the mock), OTEL_EXPORTER_OTLP_ENDPOINT
 (the collector), CANITRACE_SCENARIO and CANITRACE_REQUEST_MODEL (what to do) and CANITRACE_LAYER
 (baked into the image). The pipeline, the exit codes and the flush at exit are shared with the
@@ -28,17 +36,23 @@ from typing import Any, TypedDict
 
 import openai
 from canitrace_driver import (
+    AGENT_NAME,
+    AGENT_PROMPT,
     PROMPT,
+    TOOL_PROMPT,
     SetupError,
     Telemetry,
+    get_time,
+    get_weather,
     main,
     pipeline,
     report,
     zero_code_bundle,
 )
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_openai import ChatOpenAI
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
 
 INSTRUMENTATION = "opentelemetry-instrumentation-genai-langchain"
 
@@ -84,14 +98,16 @@ class State(TypedDict):
     reply: AIMessage | None
 
 
+def chat_model(name: str) -> ChatOpenAI:
+    return ChatOpenAI(model=name, base_url=os.environ["OPENAI_BASE_URL"], max_retries=0, timeout=30)
+
+
 def graph(name: str) -> Any:
     """START -> model -> END; the model node asks the chat model once."""
-    chat_model = ChatOpenAI(
-        model=name, base_url=os.environ["OPENAI_BASE_URL"], max_retries=0, timeout=30
-    )
+    model_ = chat_model(name)
 
     def model(state: State) -> State:
-        return {"reply": chat_model.invoke([("user", PROMPT)])}
+        return {"reply": model_.invoke([("user", PROMPT)])}
 
     builder = StateGraph(State)
     builder.add_node("model", model)
@@ -131,13 +147,64 @@ def chat_rate_limited(name: str) -> int:
     return 1
 
 
+def tool_graph(name: str, tools: list[Any], graph_name: str | None = None) -> Any:
+    """START -> model; model -> tools while the last reply asks for a tool, else END;
+    tools -> model. The model node asks the chat model, bound to the tools, with the messages so
+    far; ToolNode runs the tools the reply asks for."""
+    bound = chat_model(name).bind_tools(tools)
+
+    def model(state: MessagesState) -> dict[str, Any]:
+        return {"messages": [bound.invoke(state["messages"])]}
+
+    builder = StateGraph(MessagesState)
+    builder.add_node("model", model)
+    builder.add_node("tools", ToolNode(tools))
+    builder.add_edge(START, "model")
+    builder.add_conditional_edges("model", tools_condition, {"tools": "tools", END: END})
+    builder.add_edge("tools", "model")
+    return builder.compile(name=graph_name)
+
+
+def run_tools(name: str, tools: list[Any], prompt: str, graph_name: str | None = None) -> int:
+    state = tool_graph(name, tools, graph_name).invoke({"messages": [HumanMessage(prompt)]})
+    replies = [m for m in state["messages"] if isinstance(m, AIMessage)]
+    called = [call["name"] for m in replies for call in m.tool_calls]
+    reasons = [m.response_metadata.get("finish_reason") for m in replies]
+    report(
+        outcome="completed",
+        ids=[m.response_metadata.get("id") for m in replies],
+        finish_reasons=reasons,
+        tools_called=called,
+    )
+    expected = [t.__name__ for t in tools]
+    return 0 if called == expected and len(replies) == len(tools) + 1 else 1
+
+
+def tool_call(name: str) -> int:
+    """tool.call: one tool round trip through the graph: the model asks for get_weather, the
+    tools node runs it, the model answers."""
+    return run_tools(name, [get_weather], TOOL_PROMPT)
+
+
+def agent_loop(name: str) -> int:
+    """agent.loop: the same graph, named weather_agent, with both tools; it loops until the
+    model answers."""
+    return run_tools(name, [get_weather, get_time], AGENT_PROMPT, AGENT_NAME)
+
+
 LAYERS = {
     "L0": pipeline,
     "L1": langsmith_otel,
     "L3": zero_code,
     "L3-auto": zero_code_bundle,
 }
-SCENARIOS = {"chat.basic": chat, "chat.cached": chat, "chat.error": chat_rate_limited}
+SCENARIOS = {
+    "agent.loop": agent_loop,
+    "chat.basic": chat,
+    "chat.cached": chat,
+    "chat.error": chat_rate_limited,
+    "tool.call": tool_call,
+}
 
 if __name__ == "__main__":
     sys.exit(main(LAYERS, SCENARIOS))

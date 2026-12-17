@@ -248,6 +248,9 @@ class Subject:
     agent_entrypoint: str = "agent"
     """What the agent.loop driver invokes: an agent, or a workflow the application defines,
     which rubric v2's agent.operation expects as invoke_workflow (ADR-0033)."""
+    beta: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+    """Scenarios whose driver uses an API under a beta namespace: scenario id to that API. Their
+    results are pre-release (ADR-0033, ADR-0020)."""
 
     def layer(self, layer_id: str) -> Layer:
         if layer_id not in self.layers:
@@ -655,6 +658,7 @@ def load_subject(subject_id: str, root: Path = CATALOGUE_DIR) -> Subject:
         lookup_hint=document.get("lookup", {}).get("hint"),
         lookup_also=tuple(document.get("lookup", {}).get("also", ())),
         agent_entrypoint=document.get("agent_entrypoint", "agent"),
+        beta={b["scenario"]: b["api"] for b in document.get("beta", [])},
     )
     if not problems:
         problems = _runtime_problems(subject) + _lookup_problems(subject)

@@ -14,10 +14,12 @@ from canitrace.rubric import (
     load_rubric,
     load_scenario,
     manifest_api,
+    tool_calls,
     truth_keys,
     unreported_keys,
 )
-from canitrace.site.checks import AREA_TITLES, area, check_order
+from canitrace.scoring_v2 import derived_truth
+from canitrace.site.checks import AREA_TITLES, area, check_order, semconv_text
 from canitrace.site.icons import icon
 from canitrace.site.markup import (
     INDEX_PAGE,
@@ -44,7 +46,8 @@ OUTCOMES: dict[str, tuple[str, str, str]] = {
     "not_applicable": (
         "\u2013",
         "n/a",
-        "Declared not applicable to the subject in its reviewed catalogue entry; never inferred.",
+        "Declared not applicable to the subject in its reviewed catalogue entry, or a duplicate "
+        "check on a run that recorded nothing it could count.",
     ),
     "error": ("!", "error", "The scorer could not evaluate the check, e.g. unreadable evidence."),
     "flaky": ("≈", "flaky", "The repeats disagree; the detail lists the outcome of each repeat."),
@@ -91,58 +94,182 @@ def headline(result: Doc) -> str:
     return f"{cap}/{cap_of} capability, {conf}/{conf_of} conformance"
 
 
+_ON = {"call": "the call span", "tool": "each tool span", "agent": "the root agent span"}
+"""Which spans a check reads (rubric 2's ``span``; rubric 1 reads only call spans)."""
+
+_DUPLICATES = {
+    "export": "Each span is exported once: no span arrives twice under the same trace and span id.",
+    "http_span": "At most one HTTP client span per request the mock received; more means the "
+    "HTTP call is instrumented twice.",
+    "metric": "GenAI metrics are recorded once per operation: no more data points than "
+    "operations, and no token counter at a multiple of the true total.",
+    "propagation": "At most one traceparent header per request the mock received; more means "
+    "two instrumentations inject context.",
+}
+
+
+def _on(check: Doc) -> str:
+    return _ON.get(check.get("span", "call"), _ON["call"])
+
+
+def _measure_text(measured: Doc) -> str:
+    text = f"{measured['metric']}, a {measured['instrument']} with unit {measured['unit']}"
+    found = measured.get("filter")
+    if found:
+        value = found.get("value", "the call's")
+        text += f", where {found['attribute']} is {value}"
+    return text
+
+
 def what_is_checked(check: Doc) -> str:
     probe = check["probe"]
     kind = probe["type"]
+    span = check.get("span", "call")
     if kind == "span_attribute":
-        return f"Span attribute {probe['attribute']} ({probe['value_type']}) on the call span."
+        return f"Span attribute {probe['attribute']} ({probe['value_type']}) on {_on(check)}."
     if kind == "metric":
         attributes = ", ".join(probe["required_attributes"]) or "none"
         return (
             f"Metric {probe['metric']}: a {probe['instrument']} with unit {probe['unit']}, "
             f"required attributes {attributes}."
         )
+    if kind == "metric_readings":
+        readings = [
+            f"under {r['semconv']}, " + " and ".join(_measure_text(m) for m in r["measures"])
+            for r in probe["readings"]
+        ]
+        return "Metric, under the names of either convention version: " + "; ".join(readings) + "."
     if kind == "span_kind":
-        return "Span kind of the call span."
+        return f"Span kind of {_on(check)}."
     if kind == "span_name":
-        return f"Name of the call span, in the form {probe['expect']}."
+        return f"Name of {_on(check)}, in the form {probe['expect']}."
     if kind == "span_status":
         return "Status of the call span."
     if kind == "span_count":
+        if span == "tool":
+            return "Number of tool spans: one per tool call the model asked for."
+        if span == "agent":
+            return "Number of agent spans with no agent span above them."
         return "Number of call spans for each model call; catches double instrumentation."
+    if kind == "duplicates":
+        return _DUPLICATES.get(probe["of"], f"Duplicates of {probe['of']}.")
+    if kind == "service_name":
+        return "Resource attribute service.name of the call spans: the configured service name."
+    if kind == "scope_name":
+        return "Instrumentation scope of the call spans: it has a name."
+    if kind == "span_tree":
+        return (
+            "One root agent span; every call span and tool span of the run is in its trace and "
+            "descends from it."
+        )
     return f"Probe {kind}."
 
 
-def expected(check: Doc, scenario: Scenario, api: str = DEFAULT_API) -> str:
+def _units(check: Doc, known: Doc) -> list[tuple[str, Doc]]:
+    """The truths a check compares against, one per unit it is scored on (rubric 2, ADR-0033):
+    per turn for call spans, per tool call for tool spans, and the scenario's own otherwise."""
+    span = check.get("span", "call")
+    if span == "tool":
+        return [
+            (
+                f"tool call {n}",
+                {
+                    **known,
+                    "tool_name": call["name"],
+                    **({"tool_call_id": call["id"]} if "id" in call else {}),
+                },
+            )
+            for n, call in enumerate(tool_calls(known), 1)
+        ]
+    turns = cast(list[Doc], known.get("turns", []))
+    if span == "call" and turns and check["probe"]["type"] in ("span_attribute", "span_name"):
+        return [(f"turn {n}", {**known, **turn}) for n, turn in enumerate(turns, 1)]
+    return [("", known)]
+
+
+def _per_unit(check: Doc, known: Doc, render: Callable[[Doc], str]) -> str:
+    """One expectation, or one per unit when the units differ."""
+    units = [(label, render(truth)) for label, truth in _units(check, known)]
+    if len({text for _, text in units}) <= 1:
+        return units[0][1] if units else ""
+    return "; ".join(f"{label}: {text}" for label, text in units)
+
+
+def _attribute(probe: Doc, known: Doc) -> str:
+    expect = probe["expect"]
+    if "truth" in expect:
+        key = expect["truth"]
+        others = known.get("equivalents", {}).get(key, [])
+        alternatives = "".join(f" or {json.dumps(v)}" for v in others)
+        return f"{probe['attribute']} = {json.dumps(known[key])}{alternatives}"
+    if "value" in expect:
+        return f"{probe['attribute']} = {json.dumps(expect['value'])}"
+    return f"{probe['attribute']} present"
+
+
+def _metric_expect(metric: str, expect: Doc, known: Doc) -> str:
+    if "count" in expect:
+        return f"{plural(known[expect['count']], 'recording')} of {metric}"
+    if "sum" in expect:
+        return f"sum of {metric}: {known[expect['sum']]}"
+    sums = expect["sum_by"]
+    parts = [f"{sums['attribute']}={k}: {known[v]}" for k, v in sorted(sums["values"].items())]
+    return f"sum of {metric} by " + ", ".join(parts)
+
+
+def expected(
+    check: Doc, scenario: Scenario, api: str = DEFAULT_API, agent_entrypoint: str = "agent"
+) -> str:
     """What the scenario's truth makes the check expect."""
     probe = check["probe"]
-    expect = probe["expect"]
-    known = truth(scenario, api)
     kind = probe["type"]
+    known = derived_truth(truth(scenario, api), agent_entrypoint)
     unreported = sorted(truth_keys(check) & unreported_keys(known))
     if unreported:
         return f"nothing: the API does not report {', '.join(unreported)}"
+    expect = probe.get("expect")
     if kind == "span_attribute":
-        if "truth" in expect:
-            key = expect["truth"]
-            others = known.get("equivalents", {}).get(key, [])
-            alternatives = "".join(f" or {json.dumps(v)}" for v in others)
-            return f"{probe['attribute']} = {json.dumps(known[key])}{alternatives}"
-        return f"{probe['attribute']} present"
+        return _per_unit(check, known, lambda k: _attribute(probe, k))
     if kind == "metric":
-        if "count" in expect:
-            return f"{plural(known[expect['count']], 'recording')} of {probe['metric']}"
-        sums = expect["sum_by"]
-        parts = [f"{sums['attribute']}={k}: {known[v]}" for k, v in sorted(sums["values"].items())]
-        return f"sum of {probe['metric']} by " + ", ".join(parts)
+        return _metric_expect(probe["metric"], probe["expect"], known)
+    if kind == "metric_readings":
+        return " or ".join(
+            " and ".join(_metric_expect(m["metric"], m["expect"], known) for m in r["measures"])
+            for r in probe["readings"]
+        )
     if kind == "span_name":
-        return "name " + _PLACEHOLDER.sub(lambda m: str(known[m[1]]), expect)
+        return _per_unit(
+            check,
+            known,
+            lambda k: "name " + _PLACEHOLDER.sub(lambda m: str(k[m[1]]), cast(str, expect)),
+        )
     if kind == "span_kind":
         return f"kind {expect}"
     if kind == "span_status":
         return f"status {expect}"
     if kind == "span_count":
+        span = check.get("span", "call")
+        if span == "tool":
+            return plural(known["tool_calls"], "tool span")
+        if span == "agent":
+            return plural(cast(Doc, expect)["value"], "root agent span")
         return f"{plural(known['calls'], 'call span')} for {plural(known['calls'], 'call')}"
+    if kind == "duplicates":
+        if probe["of"] == "http_span":
+            return f"at most {plural(known['calls'], 'HTTP client span')} to the mock"
+        if probe["of"] == "propagation":
+            return "at most 1 traceparent header per request"
+        if probe["of"] == "metric":
+            return "each operation recorded once"
+        return "each span once"
+    if kind == "service_name":
+        return "the configured service.name"
+    if kind == "scope_name":
+        return "a named instrumentation scope"
+    if kind == "span_tree":
+        calls = plural(known["calls"], "call span")
+        tools = plural(known.get("tool_calls", 0), "tool span")
+        return f"{calls} and {tools} under one root agent span"
     return ""
 
 
@@ -268,7 +395,12 @@ def provenance(layer: str, entries: Sequence[Entry], evidence_url: str | None = 
         facts(
             [
                 ("Rubric", _lines(_distinct(esc(i["rubric"]) for i in inputs))),
-                ("Semantic conventions", _lines(_distinct(esc(i["semconv"]) for i in inputs))),
+                (
+                    "Semantic conventions",
+                    esc(
+                        semconv_text((i["rubric"] for i in inputs), (i["semconv"] for i in inputs))
+                    ),
+                ),
                 ("Scorer", _lines(scorers)),
                 (
                     "Subject package",
@@ -393,7 +525,12 @@ def _axis_detail(axis: str, outcome: Doc | None) -> str:
     return "".join(parts)
 
 
-def _details(layer: str, scenarios: Sequence[Scenario], by_scenario: dict[Scenario, Entry]) -> str:
+def _details(
+    layer: str,
+    scenarios: Sequence[Scenario],
+    by_scenario: dict[Scenario, Entry],
+    agent_entrypoint: str = "agent",
+) -> str:
     rows = _layer_rows([by_scenario[s] for s in scenarios if s in by_scenario])
     out = ['<h2 id="details" style="margin-top:2.4rem">Check details</h2>\n']
     for check_id, definition in rows:
@@ -409,7 +546,7 @@ def _details(layer: str, scenarios: Sequence[Scenario], by_scenario: dict[Scenar
             ("What is checked", esc(what_is_checked(definition))),
             ("Spec backing", esc(backing)),
         ]
-        if probe["type"] in ("span_attribute", "metric"):
+        if probe["type"] in ("span_attribute", "metric") or aliases:
             pairs.append(("Other names that count for capability", alias_text))
         body: list[str] = []
         for scenario in scenarios:
@@ -422,7 +559,7 @@ def _details(layer: str, scenarios: Sequence[Scenario], by_scenario: dict[Scenar
             body.append(
                 f'<tr id="{esc(check_id)}-{esc(scenario_anchor(scenario))}">'
                 f'<th scope="row">{esc(scenario_label(scenario))}</th>'
-                f"<td>{esc(expected(definition, scenario, api))}</td>"
+                f"<td>{esc(expected(definition, scenario, api, agent_entrypoint))}</td>"
                 f"<td>{_axis_detail('capability', check['capability'])}</td>"
                 f"<td>{_axis_detail('conformance', check['conformance'])}</td></tr>\n"
             )
@@ -479,7 +616,7 @@ def layer_page(
         f"{legend()}"
         f'<h2 id="matrix" style="margin-top:2rem">{icon("checked")} Checks by scenario</h2>\n'
         f"{_matrix(layer, scenarios, by_scenario)}"
-        f"{_details(layer, scenarios, by_scenario)}"
+        f"{_details(layer, scenarios, by_scenario, subject.agent_entrypoint)}"
         '<section aria-labelledby="scenarios">\n<h2 id="scenarios" style="margin-top:2.4rem">'
         "Scenarios</h2>\n"
         + facts(

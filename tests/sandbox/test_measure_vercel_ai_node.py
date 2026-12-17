@@ -17,13 +17,24 @@ import pytest
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from canitrace.rubric import DEFAULT_API
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+from tests.sandbox.measure_helpers import (
+    VOLATILE,
+    Subjects,
+    otlp_sizes,
+    requests,
+    scenarios,
+    span_scopes,
+)
 
 pytestmark = pytest.mark.docker
 
 SUBJECT = "vercel-ai-node"
 REPEATS = 2
-CASES = [(SUBJECT, layer, scenario) for layer in ("L0", "L2", "L3-auto") for scenario in SCENARIOS]
+CASES = [
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L2", "L3-auto")
+    for scenario in scenarios(SUBJECT)
+]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {
     (SUBJECT, "L2"): {"gen_ai"},
@@ -40,8 +51,11 @@ BUNDLE_VOLATILE = re.compile(
 )
 """The bundle's spans and resource also carry the containers' addresses on the run's network and
 an ephemeral port, which Docker picks per run, and the container's id."""
-DURATION_VOLATILE = re.compile(r"\.attributes\[gen_ai\.client\.operation\.duration\]\.doubleValue$")
-"""@ai-sdk/otel puts the measured response time on the chat span as an attribute."""
+DURATION_VOLATILE = re.compile(
+    r"\.attributes\[gen_ai\.(client\.operation|execute_tool)\.duration\]\.doubleValue$"
+)
+"""@ai-sdk/otel puts measured times on its spans as attributes: the response time on the chat
+span, and in the tool scenarios the time the tool took on the execute_tool span."""
 
 
 @pytest.fixture(scope="module")
@@ -73,8 +87,8 @@ def test_outcomes_match_the_golden(
 
 @pytest.mark.parametrize(("subject", "layer", "scenario"), CASES)
 def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenario: str) -> None:
-    """Spans and logs vary only in times, ids, addresses and the response time @ai-sdk/otel
-    records on its span. The bundle's runtime metrics (event loop, heap, GC) differ from run to
+    """Spans and logs vary only in times, ids, addresses and the durations @ai-sdk/otel records
+    on its spans. The bundle's runtime metrics (event loop, heap, GC) differ from run to
     run by nature; the golden pins what its metrics carry."""
     summary = measurements[subject][layer, scenario].summary
     assert summary["flaky_checks"] == []
@@ -93,7 +107,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
     """The AI SDK has no OpenTelemetry code of its own: nothing until an integration is
     registered."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for sizes in otlp_sizes(measurements[subject]["L0", scenario]):
             assert set(sizes.values()) == {0}
 
@@ -102,7 +116,7 @@ def test_l0_emits_nothing(measurements: Subjects, subject: str) -> None:
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -110,7 +124,7 @@ def test_spans_come_from_the_layers_instrumentation(
 @pytest.mark.parametrize("subject", [SUBJECT])
 def test_l2_emits_traces_and_metrics_but_no_logs(measurements: Subjects, subject: str) -> None:
     """@ai-sdk/otel records spans and its duration histogram, and no logs."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for sizes in otlp_sizes(measurements[subject]["L2", scenario]):
             assert sizes["otlp-traces"] > 0
             assert sizes["otlp-metrics"] > 0
@@ -120,17 +134,19 @@ def test_l2_emits_traces_and_metrics_but_no_logs(measurements: Subjects, subject
 @pytest.mark.parametrize("subject", [SUBJECT])
 def test_requests_reach_the_chat_completions_route(measurements: Subjects, subject: str) -> None:
     """openai.chat(model) calls Chat Completions, which the mock serves (the provider's default,
-    the Responses API, it does not); the AI SDK propagates no trace context of its own."""
-    for (layer, _), measurement in measurements[subject].items():
+    the Responses API, it does not); the AI SDK propagates no trace context of its own. Its
+    ToolLoopAgent (agent.loop) puts its own token before the SDK's in the user agent."""
+    for (layer, scenario), measurement in measurements[subject].items():
+        agent = "ai-sdk-agent/tool-loop " if scenario == "agent.loop" else ""
         for outcome in measurement.outcomes:
             journal = (outcome.run_dir / "mock-journal.jsonl").read_text("utf-8").splitlines()
             entries = [json.loads(line) for line in journal]
             assert [(e["path"], e["violation"]) for e in entries] == [
                 ("/v1/chat/completions", None)
-            ]
-            request = entries[0]["request"]
-            assert request["user_agent"].startswith("ai/7.1.4 ")
-            assert ("traceparent" in request["header_names"]) == (layer == "L3-auto")
+            ] * requests(measurement)
+            for request in (e["request"] for e in entries):
+                assert request["user_agent"].startswith(f"{agent}ai/7.1.4 "), scenario
+                assert ("traceparent" in request["header_names"]) == (layer == "L3-auto")
 
 
 @pytest.mark.parametrize("subject", [SUBJECT])

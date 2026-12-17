@@ -29,17 +29,18 @@
     }
   },
   "rubric": {
-    "version": "1",
-    "semconv": "1.41.0"
+    "version": "2",
+    "semconv": "genai-0.1.0"
   },
   "scenarios": [
     "chat.basic/1",
     "chat.cached/1",
-    "chat.error/1"
+    "chat.error/1",
+    "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-11",
-    "to": "2026-12-11"
+    "from": "2026-12-16",
+    "to": "2026-12-16"
   },
   "score": {
     "axis": "capability",
@@ -47,23 +48,23 @@
       "layer": "L0",
       "capability": {
         "passed": 0,
-        "scored": 36
+        "scored": 65
       },
       "conformance": {
         "passed": 0,
-        "scored": 33
+        "scored": 45
       },
       "percent": 0
     },
     "recommended": {
       "layer": "L3",
       "capability": {
-        "passed": 36,
-        "scored": 36
+        "passed": 73,
+        "scored": 73
       },
       "conformance": {
-        "passed": 33,
-        "scored": 33
+        "passed": 45,
+        "scored": 45
       },
       "percent": 100
     },
@@ -72,7 +73,7 @@
   },
   "verdict": {
     "layer": "L3",
-    "decided_by": "preference",
+    "decided_by": "capability",
     "runner_up": "OBI",
     "not_compared": []
   },
@@ -85,18 +86,18 @@
       "standing": {
         "layer": "L3",
         "capability": {
-          "passed": 36,
-          "scored": 36
+          "passed": 73,
+          "scored": 73
         },
         "conformance": {
-          "passed": 33,
-          "scored": 33
+          "passed": 45,
+          "scored": 45
         },
         "percent": 100
       },
       "measured": {
-        "from": "2026-12-11",
-        "to": "2026-12-11"
+        "from": "2026-12-16",
+        "to": "2026-12-16"
       },
       "install": {
         "ecosystem": "pypi",
@@ -192,7 +193,7 @@
         "replaces": "python {entrypoint}"
       },
       "expect": {
-        "summary": "16 of 16 checks pass in every scenario: spans (call span is a client span · call span name · exactly one span per model call · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (call duration metric · token usage metric). No gaps.",
+        "summary": "22 of 22 checks pass in every scenario: spans (call span is a client span · call span name · failed call has error status); call attributes (finish reasons · operation name · provider name · requested model · response id · model that answered); token usage (input tokens read from cache · input tokens, cached tokens included · output tokens); errors (error type on a failed call); metrics (call duration metric · token usage metric); duplicates (exactly one call span per model call · each span exported once · at most one HTTP client span per request · metrics recorded once per operation · at most one traceparent header per request); service (service name is the configured one); instrumentation scope (call span has a named instrumentation scope). No gaps.",
         "get": [
           {
             "check": "span.kind",
@@ -202,11 +203,6 @@
           {
             "check": "span.name",
             "title": "Call span name",
-            "area": "span"
-          },
-          {
-            "check": "span.single",
-            "title": "Exactly one span per model call",
             "area": "span"
           },
           {
@@ -273,6 +269,41 @@
             "check": "metric.token_usage",
             "title": "Token usage metric",
             "area": "metric"
+          },
+          {
+            "check": "dup.call_span",
+            "title": "Exactly one call span per model call",
+            "area": "dup"
+          },
+          {
+            "check": "dup.export",
+            "title": "Each span exported once",
+            "area": "dup"
+          },
+          {
+            "check": "dup.http_span",
+            "title": "At most one HTTP client span per request",
+            "area": "dup"
+          },
+          {
+            "check": "dup.metric",
+            "title": "Metrics recorded once per operation",
+            "area": "dup"
+          },
+          {
+            "check": "dup.propagation",
+            "title": "At most one traceparent header per request",
+            "area": "dup"
+          },
+          {
+            "check": "resource.service_name",
+            "title": "Service name is the configured one",
+            "area": "resource"
+          },
+          {
+            "check": "scope.name",
+            "title": "Call span has a named instrumentation scope",
+            "area": "scope"
           }
         ],
         "gaps": [],
@@ -294,55 +325,73 @@
       "evidence": [
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "65b309ac0d1c1c4d8134acf27182e6083c45381bdcb4d2deeac187634931a317",
+          "result_sha256": "fc55fe5d9b62b329b125d29f282ea23a6c6bc65aa2bfd178e09326626a71ecb6",
           "bundles": [
             {
-              "digest": "d0c026b0b056de422a0a673db992533559a4fccdb48a94092743dca4ce9a9f02",
-              "release": "evidence-2026-12-11"
+              "digest": "2285328894225fdb78469b2119bb9d7cb25af3ac945868732989ae9707b48529",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "ef27815a654bff7cf34e25924686d53c05a53428fbe44c42f1ccc2397ccd7c29",
-              "release": "evidence-2026-12-11"
+              "digest": "d55667734dba64b53d70f9fc9af208cc7fb1e4c884731362d425c7127c60c9aa",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "036af035c10ebcb51a73f7d62b92323126b3dab12135433a0e7f8642e8c40d0b",
-              "release": "evidence-2026-12-11"
+              "digest": "105b79d07c27dbc79d7f4307cd0303925ddd8bb11a9949df9871e7283ff37132",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "4f02926b15764663ee878453e8c082c67225f99986ba368b573961212501c712",
+          "result_sha256": "d291749d15f5dccb13b66412addef09cf2ed50841e99615460030661d37a86c8",
           "bundles": [
             {
-              "digest": "41f876c5885bcfd6bccf1b616e778c7ac7e5526339f891f66a571066183a8d53",
-              "release": "evidence-2026-12-11"
+              "digest": "7a2769a4e981526ea5ddd259145f2db285d4c0bb06372a00d494a0fb73795505",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "4870024568051906dcd3f33a1b3b6144c65d3686326d969992e9be43e8a299f7",
-              "release": "evidence-2026-12-11"
+              "digest": "bee472e31b9e564a9ab7ec2096996ec0bfc3a851f7f7c7f836b7a72486052477",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "53a223cb0c92c5973a20bf30bfd84b826af275e498a5f476f3eff95924a08b2c",
-              "release": "evidence-2026-12-11"
+              "digest": "14970b976899e351c7360ada752884869b76397648d78223f383bc7db9507f5d",
+              "release": "evidence-2026-12-16"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "9f544b13fba6144b52268715c2a71d0631bea09c9da7f8f5871f008968dbb031",
+          "result_sha256": "3e60a9766fb39b721976c4793892ac0a04ac24c6610c89ba7a9f1a695030829f",
           "bundles": [
             {
-              "digest": "e880f4761506e906725db0f16a77bba172a8ba681c915e738910dc41d3f41e17",
-              "release": "evidence-2026-12-11"
+              "digest": "33902b7c29c0cd8fd97784b4a493eb218558abf305e7f82e22d22cbaacf2a2b8",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "09f651c3ebe3dc5cd0ca70f0baa7d89b30a0c14feb82bb8801184a7099f634bd",
-              "release": "evidence-2026-12-11"
+              "digest": "9be8d2e7af2e55e7953a7795f8339b0457e1055481a3036c28f05c651869c2aa",
+              "release": "evidence-2026-12-16"
             },
             {
-              "digest": "7dbde5d039e3152470c519ebb89e904887984e67eec1ed734734fd392fe9eb4f",
-              "release": "evidence-2026-12-11"
+              "digest": "42c366caed62dbda61394b66b77ace362d50122c0a7380e2ef861663831e4691",
+              "release": "evidence-2026-12-16"
+            }
+          ]
+        },
+        {
+          "scenario": "tool.call/1",
+          "result_sha256": "432884a47c22cc9fd8d9bb1e5486a6be2297ac8fe1238c04d8bfdd40fc5faaac",
+          "bundles": [
+            {
+              "digest": "e72488727e2857594fd63f9fc4ae6fec6f56f0dd1b8b686254b9bf98ad0b6ea9",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "f6388059e0e06af3776d96a137692afafd66997a3fdacaa6ce05aed0459f75d2",
+              "release": "evidence-2026-12-16"
+            },
+            {
+              "digest": "7d9145c0350777ea380a332cc681f019be41c116b59a6a8da89656b78760c85b",
+              "release": "evidence-2026-12-16"
             }
           ]
         }
@@ -357,12 +406,12 @@
       "compared": true,
       "rank": 1,
       "capability": {
-        "passed": 36,
-        "scored": 36
+        "passed": 73,
+        "scored": 73
       },
       "conformance": {
-        "passed": 33,
-        "scored": 33
+        "passed": 45,
+        "scored": 45
       },
       "percent": 100,
       "lost_on": null,
@@ -376,38 +425,39 @@
       "compared": true,
       "rank": 2,
       "capability": {
-        "passed": 36,
-        "scored": 36
+        "passed": 69,
+        "scored": 73
       },
       "conformance": {
-        "passed": 33,
-        "scored": 33
+        "passed": 45,
+        "scored": 45
       },
-      "percent": 100,
-      "lost_on": "preference",
-      "lacks": [],
+      "percent": 95,
+      "lost_on": "capability",
+      "lacks": [
+        "scope.name"
+      ],
       "page": "subjects/openai-python/OBI.html"
     },
     {
-      "layer": "L0",
-      "title": "Built in",
+      "layer": "L3-auto",
+      "title": "OpenTelemetry zero-code bundle",
       "runs": "in-process",
       "compared": true,
       "rank": 3,
       "capability": {
-        "passed": 0,
-        "scored": 36
+        "passed": 12,
+        "scored": 73
       },
       "conformance": {
         "passed": 0,
-        "scored": 33
+        "scored": 45
       },
-      "percent": 0,
+      "percent": 16,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
         "span.name",
-        "span.single",
         "span.status_error",
         "call.finish_reasons",
         "call.operation",
@@ -420,7 +470,53 @@
         "usage.output_tokens",
         "error.type",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.metric",
+        "resource.service_name",
+        "scope.name"
+      ],
+      "page": "subjects/openai-python/L3-auto.html"
+    },
+    {
+      "layer": "L0",
+      "title": "Built in",
+      "runs": "in-process",
+      "compared": true,
+      "rank": 4,
+      "capability": {
+        "passed": 0,
+        "scored": 65
+      },
+      "conformance": {
+        "passed": 0,
+        "scored": 45
+      },
+      "percent": 0,
+      "lost_on": "capability",
+      "lacks": [
+        "span.kind",
+        "span.name",
+        "span.status_error",
+        "call.finish_reasons",
+        "call.operation",
+        "call.provider",
+        "call.request_model",
+        "call.response_id",
+        "call.response_model",
+        "usage.cache_read_input_tokens",
+        "usage.input_tokens",
+        "usage.output_tokens",
+        "error.type",
+        "metric.operation_duration",
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.export",
+        "dup.http_span",
+        "dup.metric",
+        "dup.propagation",
+        "resource.service_name",
+        "scope.name"
       ],
       "page": "subjects/openai-python/L0.html"
     },
@@ -429,57 +525,20 @@
       "title": "Built in, all options on",
       "runs": "in-process",
       "compared": true,
-      "rank": 4,
-      "capability": {
-        "passed": 0,
-        "scored": 36
-      },
-      "conformance": {
-        "passed": 0,
-        "scored": 33
-      },
-      "percent": 0,
-      "lost_on": "capability",
-      "lacks": [
-        "span.kind",
-        "span.name",
-        "span.single",
-        "span.status_error",
-        "call.finish_reasons",
-        "call.operation",
-        "call.provider",
-        "call.request_model",
-        "call.response_id",
-        "call.response_model",
-        "usage.cache_read_input_tokens",
-        "usage.input_tokens",
-        "usage.output_tokens",
-        "error.type",
-        "metric.operation_duration",
-        "metric.token_usage"
-      ],
-      "page": "subjects/openai-python/L1.html"
-    },
-    {
-      "layer": "L3-auto",
-      "title": "OpenTelemetry zero-code bundle",
-      "runs": "in-process",
-      "compared": true,
       "rank": 5,
       "capability": {
         "passed": 0,
-        "scored": 36
+        "scored": 65
       },
       "conformance": {
         "passed": 0,
-        "scored": 33
+        "scored": 45
       },
       "percent": 0,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
         "span.name",
-        "span.single",
         "span.status_error",
         "call.finish_reasons",
         "call.operation",
@@ -492,9 +551,16 @@
         "usage.output_tokens",
         "error.type",
         "metric.operation_duration",
-        "metric.token_usage"
+        "metric.token_usage",
+        "dup.call_span",
+        "dup.export",
+        "dup.http_span",
+        "dup.metric",
+        "dup.propagation",
+        "resource.service_name",
+        "scope.name"
       ],
-      "page": "subjects/openai-python/L3-auto.html"
+      "page": "subjects/openai-python/L1.html"
     }
   ],
   "links": {

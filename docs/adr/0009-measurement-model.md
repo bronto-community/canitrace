@@ -59,7 +59,8 @@ semantic conventions version. Each check states its **spec backing**: `stable`, 
 - `fail`: present but wrong (wrong value, type or placement).
 - `missing`: expected and not emitted.
 - `not_applicable`: the subject cannot do what the scenario asks. This is declared in the subject's
-  catalogue entry and reviewed, never inferred from missing telemetry.
+  catalogue entry and reviewed, never inferred from missing telemetry. One exception, ADR-0031's
+  amendment of 2026-12-17: a duplicate check on a run with nothing it could count.
 - `error`: the scorer could not evaluate the check.
 - `flaky`: repeats disagree. The per-repeat outcomes are then recorded with it.
 

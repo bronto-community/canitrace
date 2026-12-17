@@ -38,7 +38,8 @@ from canitrace.eval import agents, guards, phase_a, phase_b
 from canitrace.eval import proxy as eval_proxy
 from canitrace.eval.repos import EvalRepo
 from canitrace.mock.openai_chat import CONTENT as MOCK_REPLY
-from canitrace.rubric import load_rubric
+from canitrace.results import RESULT_FILE
+from canitrace.rubric import load_rubric, scenario_versions
 from canitrace.runner import evidence as run_evidence
 from canitrace.runner import policy, sweep
 from canitrace.runner.dockercli import COMMAND_SECONDS, Docker, DockerTimeout, RunnerError
@@ -234,6 +235,7 @@ class Context:
     docker: Docker
     key_file: Path | None
     rubric: Doc
+    results: Path
     harness: run_evidence.Harness
     mock_image: str
     collector_image: str
@@ -304,8 +306,10 @@ def attempt(
     index: int,
     recipes: Mapping[str, Doc | None],
     base: Baseline,
+    reached: Mapping[str, Mapping[str, Doc]],
 ) -> Doc:
-    """One attempt: phase A, the diff, the key scan, phase B and the guards."""
+    """One attempt: phase A, the diff, the key scan, phase B and the guards. ``reached``:
+    subject → scenario → the committed result of its recipe's layer."""
     where = context.out / repo.id / f"attempt-{index}"
     if where.exists():
         raise EvalError(f"{where} exists")
@@ -392,7 +396,7 @@ def attempt(
     results = measured.results if measured else {}
     telemetry = measured.telemetry if measured else []
     found_guards = [
-        guards.score_guard(results, recipes, base.measured.results),
+        guards.score_guard(results, recipes, base.measured.results, reached),
         guards.pins_guard(
             repo.lock_format,
             final_files.get(repo.lock, b"").decode("utf-8", "replace") or None,
@@ -424,13 +428,10 @@ def attempt(
         guards.duplicates_guard(results, recipes, telemetry, repo.own_span),
     ]
     passed = completed and guards.attempt_passes(found_guards)
-    score = {
-        s: {
-            "passed": sum(guards.capability_passes(r) for r in results.get(s, {}).values()),
-            "target": _target(recipe, base.measured.results[s]),
-        }
-        for s, recipe in recipes.items()
-    }  # fmt: skip
+    score: dict[str, Doc] = {}
+    for s, recipe in recipes.items():
+        got, target = _score(s, recipe, results, base, reached)
+        score[s] = {"passed": got, "target": target}
     files = {
         "diff": _relative(where / "diff.patch", context.out),
         "transcript": _relative(evidence_dir / phase_a.TRANSCRIPT_FILE, context.out),
@@ -462,14 +463,41 @@ def attempt(
     }
 
 
-def _target(recipe: Doc | None, baseline_results: Mapping[str, Doc]) -> int:
-    """What an attempt's capability passes are compared with: the recipe's, less what its
-    content off setting is expected to lose, or with no recipe to apply, the unchanged
-    repository's."""
-    if recipe is not None:
-        lost = sum(guards.off_losses(recipe).values())
-        return int(recipe["standing"]["capability"]["passed"]) - lost
-    return sum(guards.capability_passes(r) for r in baseline_results.values())
+def _score(
+    subject: str,
+    recipe: Doc | None,
+    results: Mapping[str, Mapping[str, Doc]],
+    base: Baseline,
+    reached: Mapping[str, Mapping[str, Doc]],
+) -> tuple[int, int]:
+    """An attempt's capability passes and what they are compared with, as the score guard
+    counts them (``guards.score_counts``)."""
+    passed, target, _ = guards.score_counts(
+        results.get(subject, {}),
+        recipe,
+        base.measured.results[subject] if recipe is None else reached[subject],
+    )
+    return passed, target
+
+
+def recipe_results(
+    results: Path, repo: EvalRepo, recipes: Mapping[str, Doc | None]
+) -> dict[str, dict[str, Doc]]:
+    """Subject → scenario → the committed result of the recipe's layer, for every subject with
+    a recipe and every scenario the repository runs (ADR-0014's layout). The score guard
+    compares with these, not with the recipe's standing, which sums over every scenario the
+    subject runs, in the committed results' rubric."""
+    found: dict[str, dict[str, Doc]] = {}
+    versions = scenario_versions()
+    for subject, recipe in recipes.items():
+        if recipe is None:
+            continue
+        for scenario in repo.scenarios:
+            path = results / subject / recipe["layer"] / f"{scenario}.v{versions[scenario]}"
+            if not (path / RESULT_FILE).is_file():
+                raise EvalError(f"{subject}: no committed result for {recipe['layer']} {scenario}")
+            found.setdefault(subject, {})[scenario] = json.loads((path / RESULT_FILE).read_bytes())
+    return found
 
 
 def _relative(path: Path, out: Path) -> str:
@@ -494,9 +522,10 @@ def evaluate_repo(context: Context, repo: EvalRepo, attempts: int) -> Doc:
                 else None,
             }
         )
+    reached = recipe_results(context.results, repo, recipes)
     context.log(f"{repo.id}: baseline")
     base = baseline(context, repo)
-    docs = [attempt(context, repo, index, recipes, base) for index in range(attempts)]
+    docs = [attempt(context, repo, index, recipes, base, reached) for index in range(attempts)]
     verdict = guards.repo_passes(
         [
             None
@@ -623,6 +652,7 @@ def evaluate(
         docker=docker,
         key_file=key_file,
         rubric=load_rubric("1"),
+        results=results,
         harness=harness,
         mock_image=ensure_mock_image(docker),
         collector_image=ensure_collector_image(docker),

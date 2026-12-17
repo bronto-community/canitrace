@@ -123,7 +123,7 @@ def test_the_index_is_derived_from_the_subject_documents(site: dict[str, bytes])
             assert entry["recommended"] == document["recipes"][0]["layer"]
             assert entry["runs"] == document["recipes"][0]["runs"]
         assert entry["percent"] == document["score"]["recommended"]["percent"]
-    assert index["rubric"] == "1"
+    assert index["rubric"] == "2"
 
 
 def test_lookup_hint_and_also_from_the_catalogue(site: dict[str, bytes]) -> None:

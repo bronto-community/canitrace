@@ -16,7 +16,7 @@ import pytest
 from canitrace.catalogue import load_subject
 from canitrace.documents import canonical_json, validate
 from canitrace.runner.plan import AZURE_OPENAI_HOST
-from tests.sandbox.measure_helpers import SCENARIOS, VOLATILE, Subjects, otlp_sizes, span_scopes
+from tests.sandbox.measure_helpers import VOLATILE, Subjects, otlp_sizes, scenarios, span_scopes
 
 pytestmark = pytest.mark.docker
 
@@ -24,7 +24,9 @@ SUBJECT = "azure-openai-python"
 API = "azure.ai.openai.chat_completions"
 REPEATS = 2
 CASES = [
-    (SUBJECT, layer, scenario) for layer in ("L0", "L1", "L3", "L3-auto") for scenario in SCENARIOS
+    (SUBJECT, layer, scenario)
+    for layer in ("L0", "L1", "L3", "L3-auto")
+    for scenario in scenarios(SUBJECT)
 ]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 SCOPES = {
@@ -93,7 +95,7 @@ def test_repeats_agree(measurements: Subjects, subject: str, layer: str, scenari
 def test_spans_come_from_the_layers_instrumentation(
     measurements: Subjects, subject: str, layer: str
 ) -> None:
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for outcome in measurements[subject][layer, scenario].outcomes:
             assert span_scopes(outcome) == SCOPES[subject, layer], scenario
 
@@ -101,7 +103,7 @@ def test_spans_come_from_the_layers_instrumentation(
 @pytest.mark.parametrize(("subject", "layer"), [(SUBJECT, "L0"), (SUBJECT, "L1")])
 def test_native_layers_emit_nothing(measurements: Subjects, subject: str, layer: str) -> None:
     """The SDK has no OpenTelemetry support: L0, and L1 with its debug logging, export nothing."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         for sizes in otlp_sizes(measurements[subject][layer, scenario]):
             assert sizes["otlp-traces"] == sizes["otlp-metrics"] == sizes["otlp-logs"] == 0
 
@@ -119,7 +121,7 @@ def test_l3_names_the_provider_openai_at_the_azure_host(
 ) -> None:
     """The finding this subject exists for (ADR-0025): the instrumentation sees the Azure host
     and still names the provider ``openai``, not ``azure.ai.openai``."""
-    for scenario in SCENARIOS:
+    for scenario in scenarios(SUBJECT):
         spans = _spans(measurements, subject, "L3", scenario)
         assert spans, scenario
         for attributes in spans:
@@ -136,7 +138,8 @@ def test_requests_reach_the_v1_route_by_the_azure_host(
             journal = (outcome.run_dir / "mock-journal.jsonl").read_text("utf-8").splitlines()
             entries = [json.loads(line) for line in journal]
             path = "/openai/v1/chat/completions"
-            assert [(e["path"], e["violation"]) for e in entries] == [(path, None)]
+            # One request per model call; the tool and agent scenarios make several.
+            assert {(e["path"], e["violation"]) for e in entries} == {(path, None)}
             request = entries[0]["request"]
             assert request["model"] == "gpt-5-mini"
             assert request["user_agent"].startswith("OpenAI/Python")
