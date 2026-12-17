@@ -2,7 +2,8 @@
 # at most one pull request per ecosystem and group each week. Never auto-merged.
 # The subjects' locks (subjects/*/L*/requirements.txt, package-lock.json and gradle.lockfile) are not listed on
 # purpose: they are measured inputs whose versions subject.toml declares and whose layers share
-# L0's pins, which Dependabot cannot keep in step (ADR-0017).
+# L0's pins, which Dependabot cannot keep in step (ADR-0017). The ci workflow's weekly drift report
+# tracks them instead, and `python -m canitrace.refresh` moves them.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -15,8 +15,12 @@
 #   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
 #     subjects/anthropic-python/L3-auto/requirements.in -o subjects/anthropic-python/L3-auto/requirements.txt
 #
-# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
-# a test keeps equal to the locks.
+# To move the subject's and the layers' own packages to their newest releases past a seven-day
+# cool-down, one command changes their pins in the layers' requirements.in, regenerates the locks
+# this way and updates the versions below, which a test keeps equal to the locks (ADR-0017;
+# `--check` only reports the drift):
+#
+#   uv run python -m canitrace.refresh anthropic-python
 #
 # Layers, researched 2026-12-08 (ADR-0013: chosen by dated research, never from memory):
 # - native: anthropic 2.18.0 (2026-12-07; depends on httpx2 and opentelemetry-api) traces every

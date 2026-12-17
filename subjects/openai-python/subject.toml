@@ -14,8 +14,12 @@
 #   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
 #     subjects/openai-python/L3-auto/requirements.in -o subjects/openai-python/L3-auto/requirements.txt
 #
-# Add --upgrade (or --upgrade-package NAME) to move pins; then update the versions below, which
-# a test keeps equal to the locks.
+# To move the subject's and the layers' own packages to their newest releases past a seven-day
+# cool-down, one command changes their pins in the layers' requirements.in, regenerates the locks
+# this way and updates the versions below, which a test keeps equal to the locks (ADR-0017;
+# `--check` only reports the drift):
+#
+#   uv run python -m canitrace.refresh openai-python
 #
 # Layers, researched 2026-12-07 (ADR-0013: chosen by dated research, never from memory):
 # - native: openai 3.65.0 (depends on httpx2) has no OpenTelemetry support. Its only telemetry

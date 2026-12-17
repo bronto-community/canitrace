@@ -1,0 +1,40 @@
+{
+ "recorded": "Recorded from the public registry on 2026-12-16, trimmed to the versions the tests use.",
+ "url": "https://pypi.org/simple/opentelemetry-distro/",
+ "body": {
+  "files": [
+   {
+    "filename": "opentelemetry_distro-0.66b3-py3-none-any.whl",
+    "upload-time": "2026-12-01T09:40:25.995062Z",
+    "yanked": false
+   },
+   {
+    "filename": "opentelemetry_distro-0.66b3.tar.gz",
+    "upload-time": "2026-12-01T09:41:16.086941Z",
+    "yanked": false
+   },
+   {
+    "filename": "opentelemetry_distro-0.67b1-py3-none-any.whl",
+    "upload-time": "2026-12-04T21:30:50.602168Z",
+    "yanked": false
+   },
+   {
+    "filename": "opentelemetry_distro-0.67b1.tar.gz",
+    "upload-time": "2026-12-04T21:31:45.991444Z",
+    "yanked": false
+   }
+  ],
+  "meta": {
+   "_last-serial": 44606612,
+   "api-version": "1.4"
+  },
+  "name": "opentelemetry-distro",
+  "project-status": {
+   "status": "active"
+  },
+  "versions": [
+   "0.66b3",
+   "0.67b1"
+  ]
+ }
+}
