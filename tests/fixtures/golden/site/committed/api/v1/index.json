@@ -25,7 +25,7 @@
           "runs": "sidecar",
           "in_process": "L3-auto",
           "percent": 81,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/openai-java.json"
         }
@@ -71,7 +71,7 @@
           "runs": "in-process",
           "in_process": "L3",
           "percent": 94,
-          "out_of_box": 12,
+          "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/bedrock-java.json"
         }
@@ -119,7 +119,7 @@
           "runs": "in-process",
           "in_process": "L3",
           "percent": 91,
-          "out_of_box": 12,
+          "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/bedrock-node.json"
         }
@@ -142,7 +142,7 @@
           "runs": "in-process",
           "in_process": "L2",
           "percent": 92,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/vercel-ai-node.json"
         }
@@ -165,7 +165,7 @@
           "runs": "sidecar",
           "in_process": "L3-auto",
           "percent": 81,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/openai-node.json"
         }
@@ -213,7 +213,7 @@
           "runs": "in-process",
           "in_process": "L3",
           "percent": 97,
-          "out_of_box": 12,
+          "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/bedrock-python.json"
         }
@@ -236,7 +236,7 @@
           "runs": "sidecar",
           "in_process": "L3-auto",
           "percent": 70,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/gemini-python.json"
         }
@@ -259,7 +259,7 @@
           "runs": "in-process",
           "in_process": "L3",
           "percent": 98,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/langchain-python.json"
         }
@@ -282,7 +282,7 @@
           "runs": "sidecar",
           "in_process": "L1",
           "percent": 81,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/langgraph-python.json"
         }
@@ -305,7 +305,7 @@
           "runs": "in-process",
           "in_process": "L3",
           "percent": 95,
-          "out_of_box": 11,
+          "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/azure-openai-python.json"
         },
@@ -326,7 +326,7 @@
           "runs": "in-process",
           "in_process": "L3",
           "percent": 100,
-          "out_of_box": 11,
+          "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/openai-python.json"
         }
@@ -349,7 +349,7 @@
           "runs": "in-process",
           "in_process": "L1",
           "percent": 90,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/pydantic-ai-python.json"
         }
@@ -372,7 +372,7 @@
           "runs": "in-process",
           "in_process": "L1",
           "percent": 90,
-          "out_of_box": 9,
+          "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/pydantic-ai-python.json"
         }

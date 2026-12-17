@@ -47,14 +47,14 @@
     "out_of_box": {
       "layer": "L0",
       "capability": {
-        "passed": 8,
-        "scored": 73
+        "passed": 0,
+        "scored": 65
       },
       "conformance": {
         "passed": 0,
         "scored": 45
       },
-      "percent": 11
+      "percent": 0
     },
     "recommended": {
       "layer": "L3",
@@ -68,7 +68,7 @@
       },
       "percent": 95
     },
-    "gain": 84,
+    "gain": 95,
     "in_process": null
   },
   "verdict": {
@@ -505,14 +505,14 @@
       "compared": true,
       "rank": 4,
       "capability": {
-        "passed": 8,
-        "scored": 73
+        "passed": 0,
+        "scored": 65
       },
       "conformance": {
         "passed": 0,
         "scored": 45
       },
-      "percent": 11,
+      "percent": 0,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
@@ -531,7 +531,9 @@
         "metric.token_usage",
         "dup.call_span",
         "dup.export",
+        "dup.http_span",
         "dup.metric",
+        "dup.propagation",
         "resource.service_name",
         "scope.name"
       ],
@@ -544,14 +546,14 @@
       "compared": true,
       "rank": 5,
       "capability": {
-        "passed": 8,
-        "scored": 73
+        "passed": 0,
+        "scored": 65
       },
       "conformance": {
         "passed": 0,
         "scored": 45
       },
-      "percent": 11,
+      "percent": 0,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
@@ -570,7 +572,9 @@
         "metric.token_usage",
         "dup.call_span",
         "dup.export",
+        "dup.http_span",
         "dup.metric",
+        "dup.propagation",
         "resource.service_name",
         "scope.name"
       ],

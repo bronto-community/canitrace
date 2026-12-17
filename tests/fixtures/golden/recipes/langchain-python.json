@@ -48,14 +48,14 @@
     "out_of_box": {
       "layer": "L0",
       "capability": {
-        "passed": 10,
-        "scored": 108
+        "passed": 0,
+        "scored": 98
       },
       "conformance": {
         "passed": 0,
         "scored": 70
       },
-      "percent": 9
+      "percent": 0
     },
     "recommended": {
       "layer": "L3",
@@ -69,7 +69,7 @@
       },
       "percent": 98
     },
-    "gain": 89,
+    "gain": 98,
     "in_process": null
   },
   "verdict": {
@@ -667,14 +667,14 @@
       "compared": true,
       "rank": 5,
       "capability": {
-        "passed": 10,
-        "scored": 108
+        "passed": 0,
+        "scored": 98
       },
       "conformance": {
         "passed": 0,
         "scored": 70
       },
-      "percent": 9,
+      "percent": 0,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
@@ -708,7 +708,9 @@
         "tool.type",
         "dup.call_span",
         "dup.export",
+        "dup.http_span",
         "dup.metric",
+        "dup.propagation",
         "resource.service_name",
         "scope.name"
       ],

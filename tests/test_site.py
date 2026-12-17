@@ -249,9 +249,9 @@ def test_headline_counts_are_computed_from_the_outcomes() -> None:
     by_place = {(e.subject_id, e.layer, e.scenario[0]): e.result for e in load_results(RESULTS)}
     openai_l3 = by_place[("openai-python", "L3", "chat.basic")]
     assert headline(openai_l3) == "19/19 capability, 12/12 conformance"
-    # No telemetry at all, and no duplicates: dup.http_span and dup.propagation pass.
+    # No telemetry at all: dup.http_span and dup.propagation have nothing to inspect.
     openai_l0 = by_place[("openai-python", "L0", "chat.error")]
-    assert headline(openai_l0) == "2/15 capability, 0/8 conformance"
+    assert headline(openai_l0) == "0/13 capability, 0/8 conformance"
     langchain_l1 = by_place[("langchain-python", "L1", "chat.basic")]
     assert headline(langchain_l1) == "10/19 capability, 4/12 conformance"
     langchain_l3 = by_place[("langchain-python", "L3", "chat.basic")]
@@ -411,12 +411,7 @@ def test_capability_then_conformance_then_preference() -> None:
 
 
 def test_no_verdict_without_a_capability_pass() -> None:
-    # Setups that record nothing still pass the duplicate checks: fail every pass instead.
-    entries = [
-        _with_capability(e, "fail", len(e.result["checks"]))
-        for e in _subject("openai-python")
-        if e.layer in ("L0", "L1")
-    ]
+    entries = [e for e in _subject("openai-python") if e.layer in ("L0", "L1")]
     assert verdict(entries) is None
     pages = render(entries, {"openai-python": load_subject("openai-python")})
     subject = pages["subjects/openai-python/index.html"].decode("utf-8")
@@ -435,9 +430,8 @@ def test_pre_release_versions() -> None:
 def test_the_verdict_is_on_the_pages() -> None:
     pages = build(RESULTS)
     openai = pages["subjects/openai-python/index.html"].decode("utf-8")
-    # L0 records nothing; it passes the duplicate checks that need no telemetry.
     assert (
-        "Out of the box you get <b>11</b>. With OpenTelemetry instrumentation you get to "
+        "Out of the box you get nothing. With OpenTelemetry instrumentation you get to "
         '<span class="hl">100</span>.'
     ) in openai
     assert "Misses 19 checks that the best setup passes: call span is a client span," in openai

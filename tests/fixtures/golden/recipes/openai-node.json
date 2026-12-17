@@ -48,14 +48,14 @@
     "out_of_box": {
       "layer": "L0",
       "capability": {
-        "passed": 10,
-        "scored": 108
+        "passed": 0,
+        "scored": 98
       },
       "conformance": {
         "passed": 0,
         "scored": 70
       },
-      "percent": 9
+      "percent": 0
     },
     "recommended": {
       "layer": "OBI",
@@ -69,7 +69,7 @@
       },
       "percent": 81
     },
-    "gain": 72,
+    "gain": 81,
     "in_process": {
       "layer": "L3-auto",
       "capability": {
@@ -1360,14 +1360,14 @@
       "compared": true,
       "rank": 3,
       "capability": {
-        "passed": 10,
-        "scored": 108
+        "passed": 0,
+        "scored": 98
       },
       "conformance": {
         "passed": 0,
         "scored": 70
       },
-      "percent": 9,
+      "percent": 0,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
@@ -1387,7 +1387,9 @@
         "metric.token_usage",
         "dup.call_span",
         "dup.export",
+        "dup.http_span",
         "dup.metric",
+        "dup.propagation",
         "resource.service_name"
       ],
       "page": "subjects/openai-node/L0.html"
@@ -1399,14 +1401,14 @@
       "compared": true,
       "rank": 4,
       "capability": {
-        "passed": 10,
-        "scored": 108
+        "passed": 0,
+        "scored": 98
       },
       "conformance": {
         "passed": 0,
         "scored": 70
       },
-      "percent": 9,
+      "percent": 0,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
@@ -1426,7 +1428,9 @@
         "metric.token_usage",
         "dup.call_span",
         "dup.export",
+        "dup.http_span",
         "dup.metric",
+        "dup.propagation",
         "resource.service_name"
       ],
       "page": "subjects/openai-node/L1.html"
@@ -1438,14 +1442,14 @@
       "compared": true,
       "rank": 5,
       "capability": {
-        "passed": 10,
-        "scored": 108
+        "passed": 0,
+        "scored": 98
       },
       "conformance": {
         "passed": 0,
         "scored": 70
       },
-      "percent": 9,
+      "percent": 0,
       "lost_on": "capability",
       "lacks": [
         "span.kind",
@@ -1465,7 +1469,9 @@
         "metric.token_usage",
         "dup.call_span",
         "dup.export",
+        "dup.http_span",
         "dup.metric",
+        "dup.propagation",
         "resource.service_name"
       ],
       "page": "subjects/openai-node/L3.html"
