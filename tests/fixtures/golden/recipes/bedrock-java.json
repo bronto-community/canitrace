@@ -119,13 +119,55 @@
             "pre_release": false
           },
           {
+            "name": "io.opentelemetry.contrib:opentelemetry-aws-xray-propagator",
+            "version": "1.62.1-alpha",
+            "role": "layer",
+            "pre_release": true,
+            "transitive": true
+          },
+          {
+            "name": "io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2",
+            "version": "2.34.0-alpha",
+            "role": "layer",
+            "pre_release": true,
+            "transitive": true
+          },
+          {
             "name": "io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2-autoconfigure",
             "version": "2.34.0-alpha",
             "role": "layer",
             "pre_release": true
+          },
+          {
+            "name": "io.opentelemetry.instrumentation:opentelemetry-instrumentation-api",
+            "version": "2.34.0",
+            "role": "layer",
+            "pre_release": false,
+            "transitive": true
+          },
+          {
+            "name": "io.opentelemetry.instrumentation:opentelemetry-instrumentation-api-incubator",
+            "version": "2.34.0-alpha",
+            "role": "layer",
+            "pre_release": true,
+            "transitive": true
+          },
+          {
+            "name": "io.opentelemetry.semconv:opentelemetry-semconv",
+            "version": "1.45.0",
+            "role": "layer",
+            "pre_release": false,
+            "transitive": true
+          },
+          {
+            "name": "io.opentelemetry:opentelemetry-api-incubator",
+            "version": "1.68.0-alpha",
+            "role": "layer",
+            "pre_release": true,
+            "transitive": true
           }
         ],
-        "command": "implementation(\"io.opentelemetry:opentelemetry-exporter-otlp:1.68.0\")\nimplementation(\"io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:1.68.0\")\nimplementation(\"io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2-autoconfigure:2.34.0-alpha\")",
+        "command": "implementation(\"io.opentelemetry:opentelemetry-exporter-otlp:1.68.0\")\nimplementation(\"io.opentelemetry:opentelemetry-sdk-extension-autoconfigure:1.68.0\")\nimplementation(\"io.opentelemetry.contrib:opentelemetry-aws-xray-propagator:1.62.1-alpha\")\nimplementation(\"io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2:2.34.0-alpha\")\nimplementation(\"io.opentelemetry.instrumentation:opentelemetry-aws-sdk-2.2-autoconfigure:2.34.0-alpha\")\nimplementation(\"io.opentelemetry.instrumentation:opentelemetry-instrumentation-api:2.34.0\")\nimplementation(\"io.opentelemetry.instrumentation:opentelemetry-instrumentation-api-incubator:2.34.0-alpha\")\nimplementation(\"io.opentelemetry.semconv:opentelemetry-semconv:1.45.0\")\nimplementation(\"io.opentelemetry:opentelemetry-api-incubator:1.68.0-alpha\")",
         "lock": {
           "format": "gradle-lockfile",
           "path": "subjects/bedrock-java/L3/gradle.lockfile",

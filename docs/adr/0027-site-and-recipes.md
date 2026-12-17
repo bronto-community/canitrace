@@ -404,3 +404,30 @@ render, and `llms.txt` and `instrument.md` next to them. What this phase settled
   and the schema gains the field then.
 - **The schemas stay drafts.** The site is not public yet, and ADR-0030's eval, which decides
   when this phase is done, has not run; both may still change version 1.
+
+## Amendment, 2026-12-17: recipes pin the OpenTelemetry packages a layer brings in
+
+A recipe listed only the layer's direct requirements, so the packages they bring in were left to
+their ranges. `opentelemetry-instrumentation-genai-openai==1.3b0` takes any
+`opentelemetry-util-genai` from 1.3b0 below 2; util-genai 1.4b0 (2026-12-16,
+[#1255](https://github.com/open-telemetry/opentelemetry-python-genai/pull/1255)) records the
+token metrics under their new names (`gen_ai.client.inference.usage.*`) and no longer
+`gen_ai.client.token.usage`. Anyone following the openai-python L3 recipe from then on got
+other telemetry than the one measured, and so did the eval's stub.
+
+- **Rule.** `install.packages` also lists the OpenTelemetry project's packages (lock keys
+  starting `opentelemetry-`, `@opentelemetry/`, `io.opentelemetry`) that are in the layer's
+  lock but are not declared in its dependency files (requirements, dependencies or platforms),
+  and are not in L0's lock at the same version (every one when the subject has no L0): what
+  the layer's requirements brought in. They
+  are `layer` packages at the lock's version, marked `transitive: true`. A recipe whose layer
+  shares L0's lock (L0, OBI) gets none. npm packages nested under another are left out: a
+  dependency file cannot pin them.
+- **From the lock, not a list.** Which packages they are follows from the locks; only the
+  namespace is fixed. That covers util-genai and its equivalents elsewhere (`opentelemetry-
+  instrumentation`, and in Java the library instrumentation and `opentelemetry-semconv` an
+  autoconfigure module brings in), and a package the layer names itself stays a direct one.
+- **Schema.** One optional field, `transitive` (only `true`, left out otherwise). Adding an
+  optional field is not a new version (section 4). `instrument.md` says to install these too;
+  the subject page names them under the install command. The pins guard (ADR-0030) checks them
+  like the other pins, so an agent that lets them drift fails it.
