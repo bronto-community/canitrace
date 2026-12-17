@@ -445,7 +445,15 @@ def test_langsmith_records_content_and_hiding_it_loses_token_usage(subject_id: s
 def test_langgraph_python_entry() -> None:
     subject = load_subject("langgraph-python")
     assert subject.package == Package("pypi", "langgraph", subject.package.version)
-    assert subject.scenarios == ("chat.basic", "chat.cached", "chat.error")
+    assert subject.scenarios == (
+        "agent.loop",
+        "chat.basic",
+        "chat.cached",
+        "chat.error",
+        "tool.call",
+    )
+    # agent.loop invokes a graph the application defines: invoke_workflow (ADR-0033).
+    assert subject.agent_entrypoint == "workflow"
     assert sorted(subject.layers) == ["L0", "L1", "L3", "L3-auto", "OBI"]
     assert subject.layers["L0"].packages == subject.layers["L1"].packages == ()
     assert subject.layers["L0"].config == {}

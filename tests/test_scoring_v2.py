@@ -443,6 +443,22 @@ def test_turn_groups_follow_overlap() -> None:
     assert groups == [(first, nested), (second, same_start)]
 
 
+def test_turn_groups_tolerate_clock_skew_between_processes() -> None:
+    """An eBPF sidecar's span of the second call can start a fraction of a millisecond before
+    the application's span of the first call ends: different clocks (measured: 0.05 ms in 42 ms)."""
+
+    def at(start: float, end: float) -> Span:
+        return Span("chat", "CLIENT", "UNSET", {}, start=int(start * MS), end=int(end * MS))
+
+    sdk_1, obi_1 = at(0, 20.64), at(3.5, 9.69)
+    obi_2, sdk_2 = at(20.59, 62.96), at(21.83, 65.8)
+    groups = turn_groups([sdk_2, obi_2, obi_1, sdk_1])
+    assert groups == [(sdk_1, obi_1), (obi_2, sdk_2)]
+    # A Node SDK's consecutive calls, measured: the second starts at a whole millisecond.
+    first, second = at(0, 23.16), at(23, 28.65)
+    assert turn_groups([first, second]) == [(first,), (second,)]
+
+
 def test_tool_call_scenario_scores_call_checks_only() -> None:
     """tool.call: the application runs the tool; tool spans may appear but are not scored."""
     truth = load_scenario("tool.call", 1)["truth"]

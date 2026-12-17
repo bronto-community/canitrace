@@ -140,18 +140,33 @@ def classify(spans: Sequence[Span], rubric: Doc, truth: Truth) -> _Spans:
 # --- matching spans to the truth ----------------------------------------------------------
 
 
+def _same_call(span: Span, start: int, end: int) -> bool:
+    """Whether ``span`` belongs to the group spanning ``start`` to ``end``: it starts with it, or
+    it overlaps it for more than half of the shorter of the two. Spans of one call nest or
+    overlap almost entirely; the spans of consecutive calls touch at most at their edges, where
+    they can overlap by a fraction of a millisecond: the clocks of different processes (an eBPF
+    sidecar's and the application's) disagree that much, and a JavaScript SDK takes the start
+    from a millisecond clock and the end from a finer one."""
+    if span.start == start:
+        return True
+    shorter = min(span.end - span.start, end - start)
+    if shorter <= 0:
+        return start <= span.start < end
+    return 2 * (min(span.end, end) - max(span.start, start)) > shorter
+
+
 def turn_groups(calls: Sequence[Span]) -> list[tuple[Span, ...]]:
     """Call spans grouped by overlapping time, in start order: the model calls of an agent run
     one after another, while two instrumentations of one call nest or overlap."""
     groups: list[list[Span]] = []
-    end = 0
+    start = end = 0
     for span in _by_start(calls):
-        if groups and (span.start < end or span.start == groups[-1][0].start):
+        if groups and _same_call(span, start, end):
             groups[-1].append(span)
             end = max(end, span.end)
         else:
             groups.append([span])
-            end = span.end
+            start, end = span.start, span.end
     return [tuple(g) for g in groups]
 
 
