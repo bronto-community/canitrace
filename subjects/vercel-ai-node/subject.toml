@@ -13,6 +13,12 @@
 # Update the versions below, which a test keeps equal to the locks. `ai` and @ai-sdk/otel are
 # released together and @ai-sdk/otel depends on exactly one `ai` version: move them together.
 #
+# To move the subject's and the layers' own packages to their newest releases past a seven-day
+# cool-down, one command changes their pins in every layer's package.json, regenerates the locks
+# this way and updates the versions below (ADR-0017; `--check` only reports the drift):
+#
+#   uv run python -m canitrace.refresh vercel-ai-node
+#
 # The application's pipeline, in every layer and no layer's packages, is anthropic-node's:
 # @opentelemetry/sdk-node 0.302.0 (NodeSDK) with the OTLP/HTTP protobuf exporters 0.302.0,
 # @opentelemetry/sdk-metrics and sdk-logs 3.1.2 and @opentelemetry/api 1.10.0.

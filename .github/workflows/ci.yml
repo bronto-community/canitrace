@@ -254,13 +254,82 @@ jobs:
       - if: env.VERCEL_TOKEN != ''
         run: npx --yes vercel@69.2.0 deploy --prebuilt --prod --token "$VERCEL_TOKEN"
 
+  drift:
+    # The weekly drift report (ADR-0017): how far each subject's declared packages are behind
+    # their registries (PyPI, npm, Maven Central), with Dependabot's seven-day cool-down. It only
+    # reads the public registries: it changes no file, commits nothing and opens no pull request.
+    # Exit status 1 (something is behind) is the report, not a failure; 2 (a registry could not
+    # be read) fails the job, and with it the canary.
+    name: drift
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: |
+          status=0
+          uv run python -m canitrace.refresh --check --json --issue-body drift.md > drift.json || status=$?
+          echo "refresh --check exited $status"
+          test "$status" -le 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drift
+          path: |
+            drift.json
+            drift.md
+          if-no-files-found: error
+          retention-days: 14
+
+  drift-report:
+    # Writes the drift report into one tracking issue, "Subject drift report", opened once and
+    # rewritten every week; nothing else. It holds `issues: write` and nothing more, checks
+    # nothing out and runs no repository code: it posts the body the drift job rendered. The
+    # body ends with the month's research item; once ticked, it stays ticked for that month.
+    name: drift report
+    if: github.event_name == 'schedule'
+    needs: [drift]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # opens and rewrites the tracking issue
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: drift
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Subject drift report
+        run: |
+          issue=$(gh issue list --state open --author "app/github-actions" --search "\"$TITLE\" in:title" \
+            --json number,title --jq "map(select(.title == \"$TITLE\")) | first | .number // empty")
+          if [ -z "$issue" ]; then
+            gh issue create --title "$TITLE" --body-file drift.md
+            exit 0
+          fi
+          month=$(grep -m1 '^### Monthly, ' drift.md)
+          old=$(gh issue view "$issue" --json body --jq .body | tr -d '\r')
+          if grep -qxF -- "$month" <<<"$old" && grep -q '^- \[x\] ' <<<"$old"; then
+            sed -i 's/^- \[ \] /- [x] /' drift.md
+          fi
+          gh issue edit "$issue" --body-file drift.md
+
   canary:
     # Reports the weekly run (ADR-0017): a failure opens one tracking issue or comments on the
-    # open one; a later success comments and closes it. Only this job may write issues; it checks
-    # nothing out and runs no repository code.
+    # open one; a later success comments and closes it. Only this job and the drift report may
+    # write issues; neither checks anything out or runs repository code.
     name: canary
     if: always() && github.event_name == 'schedule'
-    needs: [check, sandbox, evidence, site]
+    needs: [check, sandbox, evidence, site, drift]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
