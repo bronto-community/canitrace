@@ -33,6 +33,7 @@ from canitrace.runner.dockercli import (
     COMMAND_SECONDS,
     Docker,
     DockerTimeout,
+    KeyedLocks,
     Result,
     RunnerError,
     subprocess_docker,
@@ -58,6 +59,7 @@ from canitrace.runner.plan import (
 
 __all__ = [
     "COMMAND_SECONDS",
+    "IMAGE_LOCKS",
     "Docker",
     "DockerTimeout",
     "Execution",
@@ -78,6 +80,9 @@ BUILD_SECONDS = 900
 READY_SECONDS = 60
 READY_CHECK_SECONDS = 10
 """Per readiness check; one that takes longer counts as not ready, until READY_SECONDS."""
+IMAGE_LOCKS = KeyedLocks()
+"""Measurements running at once (``canitrace.measure --jobs``) pull or build an image they share
+one at a time: the first makes it, the others then find it."""
 SRC_ROOT = Path(canitrace.__file__).resolve().parent.parent
 MOCK_IMAGE_DIR = Path(__file__).resolve().parent / "mock_image"
 
@@ -374,8 +379,9 @@ def inspect_image(docker: Docker, reference: str) -> evidence.SubjectImage:
 def ensure_pinned_image(docker: Docker, key: str) -> str:
     """The pinned image ``key``, pulled by digest unless it is there. Returns its reference."""
     reference = pinned_images()[key].reference
-    if docker(["docker", "image", "inspect", reference], timeout=COMMAND_SECONDS).code != 0:
-        _ok(docker, ["docker", "pull", "--quiet", reference], timeout=BUILD_SECONDS)
+    with IMAGE_LOCKS.hold(reference):
+        if docker(["docker", "image", "inspect", reference], timeout=COMMAND_SECONDS).code != 0:
+            _ok(docker, ["docker", "pull", "--quiet", reference], timeout=BUILD_SECONDS)
     return reference
 
 
@@ -398,22 +404,23 @@ def mock_image_tag() -> str:
 
 def ensure_mock_image(docker: Docker) -> str:
     tag = mock_image_tag()
-    if docker(["docker", "image", "inspect", tag], timeout=COMMAND_SECONDS).code != 0:
-        _ok(
-            docker,
-            [
-                "docker",
-                "build",
-                "--quiet",
-                "--load",
-                "--label=canitrace.role=mock-image",
-                f"--build-arg=PYTHON_IMAGE={pinned_images()['python'].reference}",
-                f"--build-arg=CANITRACE_VERSION={canitrace.__version__}",
-                f"--tag={tag}",
-                str(MOCK_IMAGE_DIR),
-            ],
-            timeout=BUILD_SECONDS,
-        )
+    with IMAGE_LOCKS.hold(tag):
+        if docker(["docker", "image", "inspect", tag], timeout=COMMAND_SECONDS).code != 0:
+            _ok(
+                docker,
+                [
+                    "docker",
+                    "build",
+                    "--quiet",
+                    "--load",
+                    "--label=canitrace.role=mock-image",
+                    f"--build-arg=PYTHON_IMAGE={pinned_images()['python'].reference}",
+                    f"--build-arg=CANITRACE_VERSION={canitrace.__version__}",
+                    f"--tag={tag}",
+                    str(MOCK_IMAGE_DIR),
+                ],
+                timeout=BUILD_SECONDS,
+            )
     return tag
 
 

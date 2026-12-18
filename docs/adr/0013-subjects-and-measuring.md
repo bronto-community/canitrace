@@ -397,3 +397,62 @@ Python, it now says "the runtime's":
   declines the SDK (L3), `@opentelemetry/auto-instrumentations-node` 0.84.1 (L3-auto, with the
   same declining instrumentation) and OBI. ADR-0026's second 2026-12-10 amendment has the
   reasoning and the sources.
+
+## Amendment, 2026-12-16: several cases at once, and a measure workflow
+
+A full re-measure is every layer of every subject on every scenario it runs, each with its
+repeats, one after the other: about an hour on one machine. Two changes make it shorter without
+changing what a measurement is.
+
+**`--jobs`.** `python -m canitrace.measure` takes `--subject` more than once, or `--all` for the
+whole catalogue; without `--layer` a subject is measured on every layer it has, without
+`--scenario` on every scenario it runs (a requested one it lacks or skips is named on stderr and
+left out). `--jobs N` (default 1, capped at 4) measures N cases at once, a case being one subject,
+layer and scenario with its repeats, which stay in order. Cases are planned in one order (subjects
+as given or sorted, layers L0 to OBI, scenarios as the subject lists them), and one JSON summary
+per case is printed in that order whatever finishes first; the measurement directories and their
+results are what a serial run writes. The exit code is 1 if any case failed; the others still run.
+
+What runs at once could share, and how it is kept apart (`canitrace.measure.parallel`):
+
+- Networks and containers are named after each run's own UUID, each run has its own mock and
+  collector on its own internal network, and the policy refuses `--publish`: there is no host
+  port to collide on. Output goes to each case's own directory, temporary files to fresh
+  temporary directories. Cases run as threads of one process, so the leftover sweep before each
+  run (ADR-0012) sees their owner alive and never removes another case's sandbox.
+- Images are shared: a subject image by the cases of its subject and layer (and OBI's by L0's),
+  the mock, collector and OBI images by all. Building or pulling holds a lock per tag, so one
+  case makes an image and the others find it.
+- OBI runs with eBPF capabilities in the subject's PID namespace, not the host's, but its probes
+  are kernel-wide and its readiness is timed; OBI cases run one at a time, next to cases of other
+  layers, and are started first because they cannot overlap.
+- A signal reaches only the main thread, and docker commands run in their own session. On Ctrl-C
+  or SIGTERM no further case starts, every running docker command is killed, commands that would
+  create or start something are refused, and each running case removes its sandbox as before.
+
+With one job everything runs in the calling thread exactly as before.
+
+**The `measure` workflow** (`.github/workflows/measure.yml`, manual only). Inputs: subject ids
+(empty for all) and repeats (default 3). One job per subject, listed from the catalogue, measures
+every layer and scenario on `ubuntu-24.04` with `--jobs 2`, OBI included: the hosted runners run
+eBPF, as the `sandbox` jobs of the ci workflow show every day. Each job adds what it measured to a
+results tree with `results add`, which verifies, privacy-scans and packs each repeat's evidence
+into a bundle on the runner, and updates the subject's golden from the summaries (`python -m
+tools.measured_goldens`, as `CANITRACE_UPDATE_GOLDEN=1` does). A last job merges the jobs'
+artifacts into one, `measured`, laid out like the checkout: `results/<subject>/...`,
+`tests/fixtures/golden/measure/<subject>.json` and `evidence-store/<digest>.tar.gz`, checked with
+`results check --evidence`. Artifacts are kept 14 days. A full pass (308 cases, 924 runs) is about
+35 MB: some 31 MB of bundles at ADR-0024's 34 KB a run, and under 4 MB of results.
+
+The workflow has `contents: read` and no secret: measuring talks only to the harness's mocks with
+dummy keys (ADR-0006), and it never uploads evidence, which stays a maintainer's step (ADR-0024).
+The loop is: run the workflow, then locally
+
+    gh run download <run-id> --name measured --dir measured
+    uv run python -m tools.apply_measured measured
+
+which refuses the artifact unless every entry loads and every repeat's bundle verifies against
+its result, then replaces the measured entries in `results/`, copies the goldens and puts the
+bundles into the local store, `evidence-store/`, and runs `python -m canitrace.evidence upload`
+(`--dry-run` to see what it would upload, `--no-upload` to only place the files). Then the diff is
+reviewed and goes into a pull request as any other measurement.

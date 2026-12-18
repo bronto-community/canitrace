@@ -40,6 +40,7 @@ from canitrace.runner import evidence
 from canitrace.runner.execute import (
     BUILD_SECONDS,
     COMMAND_SECONDS,
+    IMAGE_LOCKS,
     Docker,
     Outcome,
     Result,
@@ -124,6 +125,12 @@ def subject_image_tag(subject: Subject, layer: Layer) -> str:
 def ensure_subject_image(subject: Subject, layer: Layer, docker: Docker = subprocess_docker) -> str:
     """Build the layer's image unless an image with its content tag exists. Returns the tag."""
     tag = subject_image_tag(subject, layer)
+    # Measurements running at once build one tag one at a time; the others then find it.
+    with IMAGE_LOCKS.hold(tag):
+        return _ensure(subject, layer, tag, docker)
+
+
+def _ensure(subject: Subject, layer: Layer, tag: str, docker: Docker) -> str:
     if docker(["docker", "image", "inspect", tag], timeout=COMMAND_SECONDS).code == 0:
         return tag
     shared = shared_context(subject)
