@@ -23,8 +23,8 @@ jobs:
   check:
     name: check (python ${{ matrix.python }})
     runs-on: ubuntu-24.04
-    # pytest alone takes over 10 minutes on Python 3.14.
-    timeout-minutes: 20
+    # pytest alone takes 16 to 20 minutes since the rubric 2 site tests (2026-12-17).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
