@@ -1,0 +1,157 @@
+name: measure
+
+# A full re-measure on GitHub's runners (ADR-0013, amendment of 2026-12-16): one job per subject
+# measures every layer and scenario the subject has, and a last job merges what they measured into
+# one artifact laid out like the checkout: results/, the measure goldens and evidence-store/, the
+# evidence bundles, packed and privacy-scanned on the runner by `results add`. A maintainer takes
+# it in and uploads the evidence with `python -m tools.apply_measured` (ADR-0024: uploading is
+# never CI's). Manual only. Measuring talks to the harness's own mocks with dummy keys, so no job
+# needs a secret (ADR-0006).
+
+on:
+  workflow_dispatch:
+    inputs:
+      subjects:
+        description: "Subject ids, separated by spaces or commas (empty: every subject)"
+        required: false
+        default: ""
+      repeats:
+        description: "Repeats per subject, layer and scenario"
+        required: true
+        default: "3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  subjects:
+    # The catalogue's subjects, or the requested ones, checked against it.
+    name: subjects
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.list.outputs.ids }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - id: list
+        env:
+          SUBJECTS: ${{ inputs.subjects }}
+          REPEATS: ${{ inputs.repeats }}
+        run: |
+          case "$REPEATS" in
+            [1-9] | 10) ;;
+            *) echo "::error::repeats must be from 1 to 10, not '$REPEATS'"; exit 1 ;;
+          esac
+          ids=$(uv run python - <<'PY'
+          import json, os, re, sys
+          from canitrace.catalogue import subject_ids
+          known = subject_ids()
+          wanted = list(dict.fromkeys(re.split(r"[\s,]+", os.environ["SUBJECTS"].strip()) or []))
+          wanted = [w for w in wanted if w] or known
+          unknown = sorted(set(wanted) - set(known))
+          if unknown:
+              sys.exit(f"unknown subjects: {unknown}; the catalogue has {known}")
+          print(json.dumps(wanted))
+          PY
+          )
+          echo "subjects: $ids"
+          test "$ids" != "[]"
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+
+  measure:
+    # Every layer and scenario of one subject, OBI included: GitHub's ubuntu-24.04 runners can run
+    # eBPF, which the sandbox (OBI) jobs of the ci workflow rely on as well (ADR-0021). Two cases
+    # at a time (--jobs, OBI one at a time), on a runner of 2 or 4 vCPUs. Images are built fresh.
+    name: measure (${{ matrix.subject }})
+    needs: subjects
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        subject: ${{ fromJSON(needs.subjects.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: docker version
+      - name: Measure
+        env:
+          SUBJECT: ${{ matrix.subject }}
+          REPEATS: ${{ inputs.repeats }}
+        run: >-
+          uv run python -m canitrace.measure --subject "$SUBJECT" --repeats "$REPEATS"
+          --jobs 2 --out measurements
+      # What did produce a result is kept even if another case failed; the job still fails.
+      - name: Lay out results and golden
+        if: ${{ !cancelled() }}
+        env:
+          SUBJECT: ${{ matrix.subject }}
+        run: |
+          mapfile -t measured < <(find measurements -mindepth 4 -maxdepth 4 -name result.json -printf '%h\n' | sort)
+          if [ "${#measured[@]}" -eq 0 ]; then
+            echo "::warning::nothing of $SUBJECT was measured"
+            exit 0
+          fi
+          uv run python -m canitrace.results add "${measured[@]}" --to out/results \
+            --evidence-store out/evidence-store
+          uv run python -m tools.measured_goldens measurements
+          mkdir -p out/tests/fixtures/golden/measure
+          cp "tests/fixtures/golden/measure/$SUBJECT.json" out/tests/fixtures/golden/measure/
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measured-${{ matrix.subject }}
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
+
+  merge:
+    # One artifact, `measured`, holding results/<subject>/...,
+    # tests/fixtures/golden/measure/<subject>.json and evidence-store/<digest>.tar.gz of every
+    # subject that produced results, each bundle verified against its result. Runs also when some
+    # subjects failed, to keep the rest. About 35 MB for a full pass of 3 repeats.
+    name: merge
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.14"
+      - run: uv sync --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: measured-*
+          merge-multiple: true
+          path: measured/
+      - run: >-
+          uv run python -m canitrace.results check --results measured/results
+          --evidence measured/evidence-store
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measured
+          path: measured/
+          if-no-files-found: error
+          retention-days: 14
