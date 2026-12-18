@@ -16,14 +16,14 @@
     "package": {
       "ecosystem": "pypi",
       "name": "openai",
-      "version": "3.65.0"
+      "version": "3.66.0"
     },
     "api": "openai.chat_completions",
     "lookup": {
       "names": [
         "openai"
       ],
-      "range": ">=3.65.0,<4",
+      "range": ">=3.66.0,<4",
       "basis": "same-major",
       "hint": "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint."
     }
@@ -39,8 +39,8 @@
     "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-16",
-    "to": "2026-12-16"
+    "from": "2026-12-18",
+    "to": "2026-12-18"
   },
   "score": {
     "axis": "capability",
@@ -96,15 +96,15 @@
         "percent": 100
       },
       "measured": {
-        "from": "2026-12-16",
-        "to": "2026-12-16"
+        "from": "2026-12-18",
+        "to": "2026-12-18"
       },
       "install": {
         "ecosystem": "pypi",
         "requires": {
           "ecosystem": "pypi",
           "name": "openai",
-          "version": "3.65.0"
+          "version": "3.66.0"
         },
         "packages": [
           {
@@ -150,7 +150,7 @@
         "lock": {
           "format": "requirements-txt",
           "path": "subjects/openai-python/L3/requirements.txt",
-          "sha256": "21745aa579ea534db81b574062f01e40b5612a74b8eefa1314e4cf1c46a9f331"
+          "sha256": "5e70ae07838174f7141d5ad668cf117ee46a462006ebc716bb132bc4ad4308dc"
         }
       },
       "env": [
@@ -325,73 +325,73 @@
       "evidence": [
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "fc55fe5d9b62b329b125d29f282ea23a6c6bc65aa2bfd178e09326626a71ecb6",
+          "result_sha256": "5e732639b6055ca6a4d4aaadcea4b9fe088cc23437900fbf1ac57441ff47846e",
           "bundles": [
             {
-              "digest": "2285328894225fdb78469b2119bb9d7cb25af3ac945868732989ae9707b48529",
-              "release": "evidence-2026-12-16"
+              "digest": "a7cd4974463635a8b7379a0a66920c37ffd925ebf4391a2bc858061036956b17",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "d55667734dba64b53d70f9fc9af208cc7fb1e4c884731362d425c7127c60c9aa",
-              "release": "evidence-2026-12-16"
+              "digest": "c570b89e4317fae7dcfe24979bc18345b90aebf70e68f2b53e22fcc07493880e",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "105b79d07c27dbc79d7f4307cd0303925ddd8bb11a9949df9871e7283ff37132",
-              "release": "evidence-2026-12-16"
+              "digest": "0303f2cdad54e2f1e401f6c85a42fd6dc35aeb7532cff0258d93508b4c284dcb",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "d291749d15f5dccb13b66412addef09cf2ed50841e99615460030661d37a86c8",
+          "result_sha256": "120df57acaee8d85a325fbce1242549e4a822279234bb7b4efa57a408ff0079e",
           "bundles": [
             {
-              "digest": "7a2769a4e981526ea5ddd259145f2db285d4c0bb06372a00d494a0fb73795505",
-              "release": "evidence-2026-12-16"
+              "digest": "30eb8176431774ce54ecbe3ad84d90e27ac6b7d7b5e0f0e95bf816ff48d78a25",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "bee472e31b9e564a9ab7ec2096996ec0bfc3a851f7f7c7f836b7a72486052477",
-              "release": "evidence-2026-12-16"
+              "digest": "8ac28ec8cf58ff2ae138bf72f9ea88c66185f188601ccd15fec4179120d774b7",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "14970b976899e351c7360ada752884869b76397648d78223f383bc7db9507f5d",
-              "release": "evidence-2026-12-16"
+              "digest": "82ce885bb91b67fbe1bb57ce5bb82021477357dccf674a3010026f108d5bd0cb",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "3e60a9766fb39b721976c4793892ac0a04ac24c6610c89ba7a9f1a695030829f",
+          "result_sha256": "46e0f2bdd472e749ce12976ae0a02b449e3dfc287bc3c14f25e357b8edda36f7",
           "bundles": [
             {
-              "digest": "33902b7c29c0cd8fd97784b4a493eb218558abf305e7f82e22d22cbaacf2a2b8",
-              "release": "evidence-2026-12-16"
+              "digest": "82223a2a350cf8f3fbc50498d82eae4738bd407b605978cbf9aad646d73aceff",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "9be8d2e7af2e55e7953a7795f8339b0457e1055481a3036c28f05c651869c2aa",
-              "release": "evidence-2026-12-16"
+              "digest": "df5a8536343be76aaf512af1e5f9c01cede245e870b009029e71a90fded06d55",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "42c366caed62dbda61394b66b77ace362d50122c0a7380e2ef861663831e4691",
-              "release": "evidence-2026-12-16"
+              "digest": "c7528cbc2958dd389033ac64a908be4e90b6030dcf29d84eb10f9a0310529360",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "tool.call/1",
-          "result_sha256": "432884a47c22cc9fd8d9bb1e5486a6be2297ac8fe1238c04d8bfdd40fc5faaac",
+          "result_sha256": "cc7bd78ee6bc33fb30c8592c88f103202aafba80b5bde62256c56e0b5f5467a8",
           "bundles": [
             {
-              "digest": "e72488727e2857594fd63f9fc4ae6fec6f56f0dd1b8b686254b9bf98ad0b6ea9",
-              "release": "evidence-2026-12-16"
+              "digest": "416c96b22ae79c5af80162d1ebeb4fd3d6c7c4cdb1b635cb01645666a29c6360",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "f6388059e0e06af3776d96a137692afafd66997a3fdacaa6ce05aed0459f75d2",
-              "release": "evidence-2026-12-16"
+              "digest": "bf1f8e979bb0df83f308ac97bcc5a535f0a4f4264b3d6c5c7a3707c16db15f83",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "7d9145c0350777ea380a332cc681f019be41c116b59a6a8da89656b78760c85b",
-              "release": "evidence-2026-12-16"
+              "digest": "1f75445222f68e7fefcea8778d5273a25da19bcbe768dac69047c0fe928c1802",
+              "release": "evidence-2026-12-18"
             }
           ]
         }

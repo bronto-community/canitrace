@@ -2,7 +2,7 @@
 
 > How much OpenTelemetry GenAI telemetry AI SDKs and frameworks emit, out of the box and with each setup measured, and how to set up the best one. Every number comes from running the SDK against a scripted mock model in a sealed sandbox and scoring what it exported against a versioned rubric. The recipes (packages, environment, set-up file, start command) are generated from what ran; none is written by hand.
 
-Rubric 2, measured 2026-12-16 to 2026-12-16. To instrument a repository, follow [instrument.md](instrument.md).
+Rubric 2, measured 2026-12-18 to 2026-12-18. To instrument a repository, follow [instrument.md](instrument.md).
 
 ## Instructions
 
@@ -18,7 +18,7 @@ Version 1 of the format lives under `api/v1/`. Optional fields may be added; any
 
 ## Subjects
 
-- [OpenAI Python SDK](api/v1/subjects/example-sdk.json): pypi `openai` 3.65.0; not measured out of the box, 83 with L2. Page: [example-sdk](subjects/example-sdk/index.html)
+- [OpenAI Python SDK](api/v1/subjects/example-sdk.json): pypi `openai` 3.66.0; not measured out of the box, 83 with L2. Page: [example-sdk](subjects/example-sdk/index.html)
 
 ## What the numbers mean
 

@@ -39,8 +39,8 @@
     "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-16",
-    "to": "2026-12-16"
+    "from": "2026-12-18",
+    "to": "2026-12-18"
   },
   "score": {
     "axis": "capability",
@@ -96,8 +96,8 @@
         "percent": 94
       },
       "measured": {
-        "from": "2026-12-16",
-        "to": "2026-12-16"
+        "from": "2026-12-18",
+        "to": "2026-12-18"
       },
       "install": {
         "ecosystem": "maven",
@@ -351,73 +351,73 @@
       "evidence": [
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "0eb856dc07966f5f939a93df9a4ca3c12ab239f4d96e31504097ecb8d6a70aca",
+          "result_sha256": "2ff87b14ecbe8a39b69a5ad485f74a35d6fa95886e919ff38570a97d80bcac79",
           "bundles": [
             {
-              "digest": "e26134ba2aefa885851132f16d8a329f8d3f398c6b12420c9ad3388c0d8a7b60",
-              "release": "evidence-2026-12-16"
+              "digest": "1d6118e15d9488bfb0a0ea25a58acddf545fc2916198d1eb8cfa8527b1f938cc",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "821483876b11fbd4d9b4491b9a0a69c98d1c02f0a0785ccdebccc96a5db0a1fd",
-              "release": "evidence-2026-12-16"
+              "digest": "1c564e292b3f0f5e21b067e50ef3108e17ef4de214f390685c40cbeec8dbfc39",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "fed88f3c7214cca464755780706ddcb3daae45085b7ae61d4508c367568600a2",
-              "release": "evidence-2026-12-16"
+              "digest": "2e8672fb34b5fe371814030a7a872083daf978a2ffee6c01023ea49488445e22",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "c0cacce931c38bc409c6a78b9eef67769df71c9ee9154cb07010c666888ac6e4",
+          "result_sha256": "3d0b2a3390dd0c100da1e748c8b258167c0e6ba8d2fc2d42b16d5ad2e8103226",
           "bundles": [
             {
-              "digest": "3a7eaa01ab6eaa52280e1eecfb3548b0b14ead54104d5a6a0368afd0b0ec2f37",
-              "release": "evidence-2026-12-16"
+              "digest": "cf2f919025f7b5c567667e5f0f1476044eede22e06c790f0c83da2becc40537f",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "017f39752bef9664af9b7d302aa49e5bc3c87e1a7013cf4cb010ec691f81c2e6",
-              "release": "evidence-2026-12-16"
+              "digest": "2a6e7531c6dd6393b02264295acc3145cdf44e3028be62187019b62f498314dc",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "39e1d74fd8b534533ad192a28af19e6e481ca7b2d31eb013382a0660d5f1aebd",
-              "release": "evidence-2026-12-16"
+              "digest": "5ec070ea7f2b74e2ca797fb4ebb4b223e820bae8e33ee0a34920c2e483da12f5",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "84b5216aacf9c6fbf0ea40453ace4eea3dbb06a122c93d172a2116fc7b587cfa",
+          "result_sha256": "397f9a44a4a61e9aa245538d9feb5f39dc24f24bea853006d5510fefab50834d",
           "bundles": [
             {
-              "digest": "2c4bc4d7ef8ff50967c187cb1f584c0d64e999b229d52c24dc71bfa1d396c056",
-              "release": "evidence-2026-12-16"
+              "digest": "e48c204c3974dfea41cc18ec3af1c44f630f959506e21f997673c1438063b460",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "0ef6428f71083180447c649d294f3e38cef36ea2e1d4c560c82fa246af24e009",
-              "release": "evidence-2026-12-16"
+              "digest": "959829ae61ea5b1d63c9ec52767c32abf7103ffab2cb21df1582a491872e611b",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "f6ab6d8daaba4ef36dafc885718d36a9e26e9431d670c15499d28ead0d745270",
-              "release": "evidence-2026-12-16"
+              "digest": "37a1ee379a57fc1aae3a2e4472110643a25f5508372eea7e1cd925c84c7c4502",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "tool.call/1",
-          "result_sha256": "f31d4b1b0fd840f5df0a71f9df7a10c65051f896be0daf542c23a58a54fdea0a",
+          "result_sha256": "df82bd789644442e1beddf350ca6d8814e7a761a164b7ec0caeff254c439f15b",
           "bundles": [
             {
-              "digest": "2539db3d8dd415991cea1b44d5d438afcfe29e9cb32a7e8ee471c37574095386",
-              "release": "evidence-2026-12-16"
+              "digest": "1e630472c17a71c0e2bd2b5fd34b766d6c236ad28ae4e32855071e09767c0df1",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "3edf230baff31ab5eadd8b8c69f8728f8bc97526a6ec17df816ceb0f8e95740f",
-              "release": "evidence-2026-12-16"
+              "digest": "6ccd842aebdfbc404ec2129a77802772b22c721c791f0659057c9597c6187569",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "4a8b74e375cd63d9f2ff846de4b951209204e173cba85e10c7a30a5967c4227b",
-              "release": "evidence-2026-12-16"
+              "digest": "16cc4846ea02521c2e2fbc299172c46c3d67af34b9cd47013a706d46372ef398",
+              "release": "evidence-2026-12-18"
             }
           ]
         }

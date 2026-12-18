@@ -2,8 +2,8 @@
   "schema": "canitrace.recipe-index/1",
   "rubric": "2",
   "measured": {
-    "from": "2026-12-16",
-    "to": "2026-12-16"
+    "from": "2026-12-18",
+    "to": "2026-12-18"
   },
   "packages": {
     "pypi": {
@@ -18,8 +18,8 @@
           },
           "api": "openai.chat_completions",
           "hint": "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint.",
-          "measured_version": "3.65.0",
-          "range": ">=3.65.0,<4",
+          "measured_version": "3.66.0",
+          "range": ">=3.66.0,<4",
           "basis": "same-major",
           "recommended": "L2",
           "runs": "in-process",

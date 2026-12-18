@@ -16,14 +16,14 @@
     "package": {
       "ecosystem": "npm",
       "name": "@aws-sdk/client-bedrock-runtime",
-      "version": "3.1188.0"
+      "version": "3.1189.0"
     },
     "api": "aws.bedrock.converse",
     "lookup": {
       "names": [
         "@aws-sdk/client-bedrock-runtime"
       ],
-      "range": ">=3.1188.0 <4.0.0",
+      "range": ">=3.1189.0 <4.0.0",
       "basis": "same-major",
       "hint": null
     }
@@ -39,8 +39,8 @@
     "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-16",
-    "to": "2026-12-16"
+    "from": "2026-12-18",
+    "to": "2026-12-18"
   },
   "score": {
     "axis": "capability",
@@ -96,15 +96,15 @@
         "percent": 91
       },
       "measured": {
-        "from": "2026-12-16",
-        "to": "2026-12-16"
+        "from": "2026-12-18",
+        "to": "2026-12-18"
       },
       "install": {
         "ecosystem": "npm",
         "requires": {
           "ecosystem": "npm",
           "name": "@aws-sdk/client-bedrock-runtime",
-          "version": "3.1188.0"
+          "version": "3.1189.0"
         },
         "packages": [
           {
@@ -166,7 +166,7 @@
         "lock": {
           "format": "npm-package-lock",
           "path": "subjects/bedrock-node/L3/package-lock.json",
-          "sha256": "39a0f9aac6de150aef9cd1ace43f0eb8d3771c65904bc54498292ec31b589c06"
+          "sha256": "f928045a1f24350800d549d977a989ca42b5cf8b66f4f0b2b47526c3edde631d"
         }
       },
       "env": [
@@ -350,73 +350,73 @@
       "evidence": [
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "5634d7dbb1f357cf0fc184fce91426269fc32465a71be8f17225d95d857b5fdf",
+          "result_sha256": "195401c91225dd56af8f4f10193aac7105864eae837f4ac774dd558e20b686e4",
           "bundles": [
             {
-              "digest": "000a6fae2760598283ea067f8c88b461d3cc3c340cec5471b7bbe8f335be86f2",
-              "release": "evidence-2026-12-16"
+              "digest": "9023933af9c6be6aac55ad1fdca09e14d137e28dbad64f09fa023543c0a94cc3",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "b236246430eea03c910fda6b66139e86007736d1550dd708a156abe56f0e8028",
-              "release": "evidence-2026-12-16"
+              "digest": "4fbdbcb0273b7bd5bca53c99ba9df69593fdc0e0274340ac1650116c1d1f2d74",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "db19bbefcf2d9dc64f44897750e9cb7ff85530e0793eb5548f77f65d3ef350ce",
-              "release": "evidence-2026-12-16"
+              "digest": "9c900518f3226847162a12f86fe445cde911d0e082b3c867064ac3c93ffe30f3",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "713daaaad744cbef917eb83acd4c3281e636a9e5098686acaf5a7f85921c4117",
+          "result_sha256": "945c34f4c1552756f2ff04ea8f12d1ecd5c458c7f424dc4db99a61137d968723",
           "bundles": [
             {
-              "digest": "d7221bda41d88fa501193e47fac5a60b4ae96132a0e93f839ec3a234a93d5aa8",
-              "release": "evidence-2026-12-16"
+              "digest": "81776865455f0662b5774a1f669ef876ad94db3a0855c078d5a95d649f374890",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "55d29b832c76fb050813d31e277539285ba1ef1a575b94a0aeca664f168565e1",
-              "release": "evidence-2026-12-16"
+              "digest": "28138e05d703ba84f4259071e726677b7e5ad900c33a39054b7e90e5007f181c",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "1f35b6410b25c9cde94302ac3d9fa06ff92202dd3d039fb9120466f100ca4e8c",
-              "release": "evidence-2026-12-16"
+              "digest": "1c7f8c6af6a7f4f2474d692808ef623caf83676d70928c11f078624c3c040cb4",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "5ce47780a880a3069190fb520e672d12636316d2a9756cf705b4f6eb3077cf7d",
+          "result_sha256": "a97cdaa3df4cbc8bc7aa1a57bcfe48811f65b03b52b4713236df013075fc7012",
           "bundles": [
             {
-              "digest": "a470c5cc069f5143fd0807016d48a1b2e6be62bb7401b082f97d742eabbeb3fc",
-              "release": "evidence-2026-12-16"
+              "digest": "7eda82f5b454b2084ee1d5e4b034700aeba468e24ab500df02df77f60966d6ae",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "552b7b6754d4bdf99d90e88fc3c17d40dfcb44d80822b17fb55d19bdb610d468",
-              "release": "evidence-2026-12-16"
+              "digest": "8da60ecc4f81c82835453a1e41255e61e870e4f59d4b7dfb7dc9bde93693cd9e",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "2d1747eceda863131c7483c4a725247a6dcf9bfe0c3953b359c306f82d1b4419",
-              "release": "evidence-2026-12-16"
+              "digest": "f65f2fbaeca3c2e471d9ee410d28c5ad494c9843bd604379fa196521dce2ce29",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "tool.call/1",
-          "result_sha256": "72591c1b467229097c05d59e648a169727a035011681ab93b787cd39913a0967",
+          "result_sha256": "4851d5ca591278e381c76ad609dcd0a188d660f52ad142595b531979dbc53f28",
           "bundles": [
             {
-              "digest": "153c1f70fbf31248b6042158cc6ffbb48009a4d1d3331c9a4daa835ac6001f2b",
-              "release": "evidence-2026-12-16"
+              "digest": "f2a077cfe593b1f5ea2b5c0bcec5927e7abbed0852a67e36a67c7f20fed815cf",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "e23fd1b2dac4a4054fd53869e129a1f22644c24f3729e3a9930ae2de4f7a14ba",
-              "release": "evidence-2026-12-16"
+              "digest": "422e6e56551849b80ebde02ba4bac7ab93b1005884845246488b22a6d58615de",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "b151ef4fa03fbce9b80c5935c4c65ea6bf65f687609eae32d5cd232caf27b65f",
-              "release": "evidence-2026-12-16"
+              "digest": "0b6ca0dee3fe11d31cccfc66479b9b5d4e5d9ff6c10e5fb433832805ecddba26",
+              "release": "evidence-2026-12-18"
             }
           ]
         }

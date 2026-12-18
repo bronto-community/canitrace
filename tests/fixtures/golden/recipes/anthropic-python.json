@@ -16,14 +16,14 @@
     "package": {
       "ecosystem": "pypi",
       "name": "anthropic",
-      "version": "2.18.0"
+      "version": "2.20.0"
     },
     "api": "anthropic.messages",
     "lookup": {
       "names": [
         "anthropic"
       ],
-      "range": ">=2.18.0,<3",
+      "range": ">=2.20.0,<3",
       "basis": "same-major",
       "hint": null
     }
@@ -40,8 +40,8 @@
     "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-16",
-    "to": "2026-12-17"
+    "from": "2026-12-18",
+    "to": "2026-12-18"
   },
   "score": {
     "axis": "capability",
@@ -97,15 +97,15 @@
         "percent": 85
       },
       "measured": {
-        "from": "2026-12-16",
-        "to": "2026-12-16"
+        "from": "2026-12-18",
+        "to": "2026-12-18"
       },
       "install": {
         "ecosystem": "pypi",
         "requires": {
           "ecosystem": "pypi",
           "name": "anthropic",
-          "version": "2.18.0"
+          "version": "2.20.0"
         },
         "packages": [
           {
@@ -151,7 +151,7 @@
         "lock": {
           "format": "requirements-txt",
           "path": "subjects/anthropic-python/L3/requirements.txt",
-          "sha256": "23c8d3fd3c0bebb7f6d23cc6b9e59345a3398b9157ff5360519b9cb109f05a90"
+          "sha256": "db5216fad34b79691ebed45a50b9029096aecb4e1836616e3e209c09c7da49ab"
         }
       },
       "env": [
@@ -498,91 +498,91 @@
       "evidence": [
         {
           "scenario": "agent.loop/1",
-          "result_sha256": "e857a8f5ff450133d3cdeb93312e71dd19643c4a422d103ce6d2887cb58e0a39",
+          "result_sha256": "271d967eecee9803ccb2874cb0caf725f42f286d6643c99d8172c93bc7cb29c2",
           "bundles": [
             {
-              "digest": "e957d00a8c4c64fe4b9b02eb0f3781125c4e2c97f6ec0cce00c6afcc4ac17290",
-              "release": "evidence-2026-12-16"
+              "digest": "962aec19a0d3fb6379218ecdff632df5a66002622bb8a6e27fb021f6f397f1fd",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "c476ee18bafa228cc113a28fdf3e7221bcac14703886a82382517a34a8eba06c",
-              "release": "evidence-2026-12-16"
+              "digest": "628a68a2d0b920279c0ab23de4a5672aded139469ba1a0d87c0a76d0cdcce980",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "26345f0a9f473497458a7caddf0992d1812d819fc404979b3a5e3540491034f5",
-              "release": "evidence-2026-12-16"
+              "digest": "6389df918f413191bbd3965fd8bd1839bff5c3aedef93b7515f3a83c078bd8e7",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "9ff1d2145a4c151db161ca98d8e56a89b70ff2a8ab9f44ba3b220d142d48307c",
+          "result_sha256": "45490304872dea645c56fe65b14cf44a240622074bd264088f75a47af6956d3a",
           "bundles": [
             {
-              "digest": "4ea354b22b5ec5f6d2b65597dc24cf4a3dad8e0c862e567e26d9dee086ce1e9f",
-              "release": "evidence-2026-12-16"
+              "digest": "bc6c069d6c61a1fde318f298f78841759414a6451e1e2f00de0b5e8f0c8fa10f",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "d83a8615bafa2d3f53bc7fcb2db4542b9f12978d84e96fbc84793a6778c3d02d",
-              "release": "evidence-2026-12-16"
+              "digest": "5663ea3e95be12a61862b25025437d501539a25602edc5e0bcd82c6f8e3a1f23",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "daa4823c56124d64a81800465b480e142d337558022f0e782f3b3da5741b07ff",
-              "release": "evidence-2026-12-16"
+              "digest": "5a778d159f5ac9635fc205f93b7b2ad99a68bfcbb27eb0ba68b267eba432c58c",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "ffe064ca34bdbe943121f9584423c34bc2742971da96e57d3683b8781c708f86",
+          "result_sha256": "7a8d17cd132c6f94f32505a5ddf90cc5b9581b66930d80d91394f88144f1d4b5",
           "bundles": [
             {
-              "digest": "d526effb157eb690dfb88719fe947855633acc9b7830cc718ed7fb665f2c279b",
-              "release": "evidence-2026-12-16"
+              "digest": "37c6f6a5db8d5f1e9097f7de72ce42de75e228f34f171046ac8a705cc593aa39",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "67fa00f04be3d7cc03e3fbddc8d6ddc42483e50ce795de7c3ccaddb373cb065e",
-              "release": "evidence-2026-12-16"
+              "digest": "0c33b6e65b380a6663dcd70249188feaa7e40a17b08188a1b688e60851d57bc5",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "94afaf3c093928029c387b6ae91c0f1834db1f88f909c494a403c54a4e90e6d9",
-              "release": "evidence-2026-12-16"
+              "digest": "be55715031d06ec60dd88fd254b328d8e28c87b83da7e8cddf50d041947b6dd8",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "8aa0ca1a7dbb2dcb8edfb6563d95a2f9a46b016a6e999c9549da04c6eedae362",
+          "result_sha256": "6627389365c86fffc3204840622e59f856db9d8aebba9fa70defc56cf6a7a5a8",
           "bundles": [
             {
-              "digest": "0da6395a3cccab0effec72aa72b28dbe506797adc2f0d6a82318bfd4c0b5b769",
-              "release": "evidence-2026-12-16"
+              "digest": "cbf02bfee020913f88b5a61b3ab8d504d0e1e259d8f01bcc43732d218384ff52",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "d53a4dcfc2e0eeefee76b545982ebdf5c3c9a974b5edc7d465e54b8a09d900b4",
-              "release": "evidence-2026-12-16"
+              "digest": "84b8bfd42d2280826d8c546d9ef22703b418897cd2231719d1917354dc2ffa89",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "bc9de56c3e87f8c6dfbc30a76f0461846674c3de3b68077bd5297b04e68a7bf1",
-              "release": "evidence-2026-12-16"
+              "digest": "f91504da28253a60673092c936944f1d663f949b187a6975a3b1650802ea4538",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "tool.call/1",
-          "result_sha256": "317ab96f7726de3a36b15500143b72549ee791ae540e62de96f324b9b596c37e",
+          "result_sha256": "b796e318a8858748a35ffbd093521b8c51cae4934e21f3df211fc1b1c03e60dd",
           "bundles": [
             {
-              "digest": "840cfccc0ed57a91eceaa265e911edc90c307007b083211d86ddf5d13529be32",
-              "release": "evidence-2026-12-16"
+              "digest": "1ba641919a838687b7d2e735f1734869ef3ea4e233f606618523e45d1768b69d",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "52807df9ae8f057b5144fb2f03b0880c6131cf57c1b63812565be9b5eb78b6b2",
-              "release": "evidence-2026-12-16"
+              "digest": "b9122878f6718cffb9a6f7249c1896194b6a8a721274a96aa434e5a536303d2e",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "5f5cfb0ad963467b7721af50c60186b3104e1c6fa116ca0622a24d1f951e74cc",
-              "release": "evidence-2026-12-16"
+              "digest": "f3997da33a405aefdb6e88bf3e1310d6f9591b92ac07fc923f38f24b0b38ade9",
+              "release": "evidence-2026-12-18"
             }
           ]
         }
