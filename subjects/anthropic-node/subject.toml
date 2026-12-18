@@ -73,7 +73,7 @@ id = "anthropic-node"
 title = "Anthropic TypeScript SDK on Node.js"
 family = { id = "anthropic", title = "Anthropic SDK", kind = "sdk" }
 language = "javascript"
-package = { ecosystem = "npm", name = "@anthropic-ai/sdk", version = "1.18.0" }
+package = { ecosystem = "npm", name = "@anthropic-ai/sdk", version = "1.20.0" }
 runtime = { name = "node", image = "node" }
 lock_format = "npm-package-lock"
 api = "anthropic.messages"
@@ -145,7 +145,7 @@ The SDK as in L0, its own tracing included, with nothing added to its process. O
 eBPF Instrumentation (OBI) runs in a privileged sidecar and instruments the node process from \
 outside with eBPF, with HTTP payload extraction on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/package-lock.json"

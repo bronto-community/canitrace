@@ -234,7 +234,7 @@ def test_cooldown_is_configurable() -> None:
 
 def test_current_pin_resolves_to_nothing() -> None:
     project = _project("pypi", "openai")
-    assert resolve(project, "3.71.0", NOW, WEEK) == Resolution(None)
+    assert resolve(project, "3.71.0", NOW, timedelta(0)) == Resolution(None)
 
 
 def test_yanked_releases_are_skipped() -> None:
@@ -356,11 +356,14 @@ def test_node_and_java_roles() -> None:
 
 
 def test_drift_reports_registry_errors_per_package() -> None:
-    found = drift([load_subject("openai-python")], Registries(Replay(_recorded())), NOW, WEEK)
+    # No cool-down: the newest recorded release is ahead of whatever openai-python pins.
+    found = drift(
+        [load_subject("openai-python")], Registries(Replay(_recorded())), NOW, timedelta(0)
+    )
     by_name = {d.package.name: d for d in found}
     assert by_name["openai"].proposed
     assert by_name["openai"].latest is not None
-    assert by_name["openai"].latest.version == "3.66.0"
+    assert by_name["openai"].latest.version == "3.71.0"
     assert by_name["opentelemetry-sdk"].error is not None
     assert not by_name["opentelemetry-distro"].behind
 
@@ -370,18 +373,24 @@ def test_drift_reports_registry_errors_per_package() -> None:
 
 def test_set_declared_versions_changes_only_the_named_lines() -> None:
     text = (CATALOGUE_DIR / "openai-python" / "subject.toml").read_text("utf-8")
+    old = load_subject("openai-python").package.version
+    distro = next(
+        p.version
+        for p in load_subject("openai-python").layers["L3"].packages
+        if p.name == "opentelemetry-distro"
+    )
     new = set_declared_versions(
-        text, {(None, "openai"): "3.66.0", ("L3", "opentelemetry-distro"): "0.68b0"}
+        text, {(None, "openai"): "9.9.9", ("L3", "opentelemetry-distro"): "9.9b9"}
     )
     changed = [(a, b) for a, b in zip(text.splitlines(), new.splitlines(), strict=True) if a != b]
     assert changed == [
         (
-            'package = { ecosystem = "pypi", name = "openai", version = "3.65.0" }',
-            'package = { ecosystem = "pypi", name = "openai", version = "3.66.0" }',
+            f'package = {{ ecosystem = "pypi", name = "openai", version = "{old}" }}',
+            'package = { ecosystem = "pypi", name = "openai", version = "9.9.9" }',
         ),
         (
-            '  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },',
-            '  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.68b0" },',
+            f'  {{ ecosystem = "pypi", name = "opentelemetry-distro", version = "{distro}" }},',
+            '  { ecosystem = "pypi", name = "opentelemetry-distro", version = "9.9b9" },',
         ),
     ]
 
@@ -433,6 +442,11 @@ def test_gradle_direct_and_bom_versions() -> None:
 # Applying a refresh, with the lock step replaced
 
 
+OLD = load_subject("openai-python").package.version
+"""What openai-python pins today; the apply tests move it to ``NEW`` in a copy."""
+NEW = "9.9.9"
+
+
 @pytest.fixture
 def catalogue(tmp_path: Path) -> Path:
     root = tmp_path / "subjects"
@@ -466,17 +480,17 @@ class MoveInLocks:
 
 def test_apply_moves_inputs_locks_and_declarations(catalogue: Path) -> None:
     subject = load_subject("openai-python", catalogue)
-    refresher = MoveInLocks("openai==3.65.0", "openai==3.66.0")
+    refresher = MoveInLocks(f"openai=={OLD}", f"openai=={NEW}")
     outcome = apply_refresh(
         subject,
-        [_proposal(subject, "openai", "3.66.0")],
+        [_proposal(subject, "openai", NEW)],
         root=catalogue,
         lock_refresher=refresher,
     )
     assert outcome.error is None
-    assert outcome.moved == {"package: openai": ("3.65.0", "3.66.0")}
-    assert "openai==3.66.0\n" in (catalogue / "openai-python/L0/requirements.in").read_text()
-    assert load_subject("openai-python", catalogue).package.version == "3.66.0"
+    assert outcome.moved == {"package: openai": (OLD, NEW)}
+    assert f"openai=={NEW}\n" in (catalogue / "openai-python/L0/requirements.in").read_text()
+    assert load_subject("openai-python", catalogue).package.version == NEW
     # The subject's own package changes L0, so L3-auto's bootstrap list is regenerated.
     assert refresher.calls == [True]
 
@@ -503,7 +517,7 @@ def test_failed_lock_refresh_restores_the_subject(catalogue: Path) -> None:
         raise RefreshError("uv pip compile failed: no solution")
 
     outcome = apply_refresh(
-        subject, [_proposal(subject, "openai", "3.66.0")], root=catalogue, lock_refresher=failing
+        subject, [_proposal(subject, "openai", NEW)], root=catalogue, lock_refresher=failing
     )
     assert outcome.error == "uv pip compile failed: no solution"
     assert _files(catalogue / "openai-python") == before
@@ -515,10 +529,10 @@ def test_refresh_that_breaks_the_catalogue_is_restored(catalogue: Path) -> None:
 
     def l0_only(subject: Subject, root: Path, run_bootstrap: bool) -> None:
         lock = root / subject.id / "L0" / "requirements.txt"
-        lock.write_text(lock.read_text().replace("openai==3.65.0", "openai==3.66.0"))
+        lock.write_text(lock.read_text().replace(f"openai=={OLD}", f"openai=={NEW}"))
 
     outcome = apply_refresh(
-        subject, [_proposal(subject, "openai", "3.66.0")], root=catalogue, lock_refresher=l0_only
+        subject, [_proposal(subject, "openai", NEW)], root=catalogue, lock_refresher=l0_only
     )
     assert outcome.error is not None
     assert outcome.error.startswith("the refreshed subject does not load")
@@ -574,18 +588,20 @@ def test_check_prints_json_and_writes_the_issue_body(
 ) -> None:
     monkeypatch.setattr(cli, "Registries", lambda: Registries(Replay(_recorded())))
     body = tmp_path / "issue.md"
-    status = cli.main(["openai-python", "--check", "--json", "--issue-body", str(body)])
+    status = cli.main(
+        ["openai-python", "--check", "--json", "--cooldown-days", "0", "--issue-body", str(body)]
+    )
     document = json.loads(capsys.readouterr().out)
     assert status == 2  # the pipeline packages were not recorded
-    assert document["cooldown_days"] == 7
+    assert document["cooldown_days"] == 0
     [subject] = document["subjects"]
     openai = next(p for p in subject["packages"] if p["name"] == "openai")
-    assert openai["pinned"] == "3.65.0"
-    assert openai["latest"]["version"] == "3.66.0"
-    assert openai["held"]["version"] == "3.71.0"
+    assert openai["pinned"] == OLD
+    assert openai["latest"]["version"] == "3.71.0"
+    assert openai["held"] is None
     assert openai["proposed"] is True
     text = body.read_text("utf-8")
-    assert "| openai-python | `openai` | subject | package | 3.65.0 | 3.66.0 | 2026-12-07 |" in text
+    assert f"| openai-python | `openai` | subject | package | {OLD} | 3.71.0 | 2026-12-16 |" in text
     assert text.rstrip().endswith(f"- [ ] {cli.MONTHLY_ITEM}")
 
 
@@ -600,3 +616,41 @@ def test_issue_body_without_drift_still_ends_with_the_monthly_item() -> None:
 def test_issue_body_needs_check() -> None:
     with pytest.raises(SystemExit):
         cli.main(["--issue-body", "x.md"])
+
+
+# Pins inside the cool-down
+
+
+def _too_new_drift() -> Drift:
+    package = Declared("pypi", "openai", "3.71.0", "subject", ("package",))
+    return Drift("openai-python", package, resolve(_project("pypi", "openai"), "3.71.0", NOW, WEEK))
+
+
+def test_pin_inside_the_cooldown_is_too_new() -> None:
+    resolution = resolve(_project("pypi", "openai"), "3.71.0", NOW, WEEK)
+    assert resolution.latest is None
+    assert resolution.too_new is not None
+    assert resolution.too_new.version == "3.71.0"
+    assert _too_new_drift().too_new
+
+
+def test_pin_outside_the_cooldown_is_not_too_new() -> None:
+    project = _project("pypi", "openai")
+    assert resolve(project, "3.65.0", NOW, WEEK).too_new is None
+    assert resolve(project, "3.71.0", NOW, timedelta(0)).too_new is None
+
+
+def test_too_new_pin_is_reported_and_fails_check(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = [_too_new_drift()]
+    assert "[too_new]" in cli.format_text(found, 7)
+    document = cli.document(found, NOW, 7)
+    assert document["summary"]["too_new"] == 1  # type: ignore[index]
+    assert document["subjects"][0]["packages"][0]["too_new"] is True  # type: ignore[index]
+    assert "too_new" in cli.issue_body(found, NOW, 7)
+    monkeypatch.setattr(cli, "drift", lambda *args, **kwargs: found)
+    monkeypatch.setattr(cli, "Registries", lambda: None)
+    assert cli.main(["openai-python", "--check"]) == 1
+    assert cli.main(["openai-python"]) == 0
+    capsys.readouterr()

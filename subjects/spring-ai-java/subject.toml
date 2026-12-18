@@ -133,7 +133,7 @@ Spring AI as in L0, with nothing added to its process. OpenTelemetry eBPF Instru
 runs in a privileged sidecar and instruments the java process from outside with eBPF, with HTTP \
 payload extraction on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/gradle.lockfile"

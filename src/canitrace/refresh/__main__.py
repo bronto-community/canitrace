@@ -40,7 +40,7 @@ def format_text(found: Sequence[Drift], cooldown_days: int) -> str:
     lines: list[str] = []
     for subject in dict.fromkeys(d.subject for d in found):
         rows = [d for d in found if d.subject == subject]
-        behind = [d for d in rows if d.behind or d.error]
+        behind = [d for d in rows if d.behind or d.error or d.too_new]
         if not behind:
             lines.append(f"{subject}: current")
         else:
@@ -60,6 +60,13 @@ def format_text(found: Sequence[Drift], cooldown_days: int) -> str:
                     f"  {package.name} {package.pinned} -> {latest}"
                     f" ({_date(drifted)}, {_layers(drifted)}){mark}"
                 )
+            if resolution.too_new:
+                published = resolution.too_new.published
+                when = published.date().isoformat() if published else "?"
+                lines.append(
+                    f"  {package.name} {package.pinned} ({when}, {_layers(drifted)}) is a pin "
+                    f"inside the {cooldown_days}-day cool-down [too_new]"
+                )
             if resolution.held:
                 published = resolution.held.published
                 when = published.date().isoformat() if published else "?"
@@ -78,6 +85,7 @@ def summary(found: Sequence[Drift]) -> dict[str, int]:
         "packages_behind": sum(d.behind for d in found),
         "proposed": sum(d.proposed for d in found),
         "held": sum(d.behind and not d.proposed for d in found),
+        "too_new": sum(d.too_new for d in found),
         "errors": sum(d.error is not None for d in found),
     }
 
@@ -134,6 +142,11 @@ def issue_body(found: Sequence[Drift], now: datetime, cooldown_days: int) -> str
         for note in (
             ([f"registry error: {d.error}"] if d.error else [])
             + (list(d.resolution.notes) if d.resolution else [])
+            + (
+                [f"the pinned {d.package.pinned} is inside the cool-down (too_new)"]
+                if d.too_new
+                else []
+            )
             + (
                 [f"{d.resolution.held.version} is in the cool-down"]
                 if d.resolution and d.resolution.held
@@ -194,7 +207,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.check:
         if args.issue_body:
             args.issue_body.write_text(issue_body(found, now, args.cooldown_days), "utf-8")
-        return 2 if errors else 1 if any(d.proposed for d in found) else 0
+        return 2 if errors else 1 if any(d.proposed or d.too_new for d in found) else 0
     failed = False
     out = sys.stderr if args.json else sys.stdout
     for subject in subjects:

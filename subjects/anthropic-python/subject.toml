@@ -76,7 +76,7 @@ id = "anthropic-python"
 title = "Anthropic Python SDK"
 family = { id = "anthropic", title = "Anthropic SDK", kind = "sdk" }
 language = "python"
-package = { ecosystem = "pypi", name = "anthropic", version = "2.18.0" }
+package = { ecosystem = "pypi", name = "anthropic", version = "2.20.0" }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "anthropic.messages"
@@ -174,7 +174,7 @@ eBPF Instrumentation (OBI) runs in a privileged sidecar and instruments the Pyth
 outside with eBPF, with HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock \
 and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/requirements.txt"

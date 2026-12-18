@@ -14,4 +14,4 @@ FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd3
 # OpenTelemetry eBPF Instrumentation, the sidecar of layer OBI (ADR-0021). Unlike the images above it
 # is a measured input: a new pin changes OBI's results, so its update also updates the OBI layer
 # of every subject.toml and is measured again.
-FROM otel/ebpf-instrument:v1.0.0@sha256:a68d70e934260f72540f157ccf4fb4adfa38f11de060d7d905696dad6a3fca02 AS obi
+FROM otel/ebpf-instrument:v1.0.1@sha256:a400abf1dabc2edae346adcb607e8e7b0f4f9885158906e27faaa9f33543cafe AS obi

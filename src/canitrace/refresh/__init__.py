@@ -7,7 +7,8 @@ For each subject the tool asks the package's registry (PyPI, npm, Maven Central)
 release today and compares it with the version ``subject.toml`` declares. A release counts when
 it is older than the cool-down (seven days by default, Dependabot's), is not yanked, is not
 marked deprecated and, unless the pin already is one, is not a pre-release. Anything the
-registry marks deprecated is skipped and named.
+registry marks deprecated is skipped and named. A pin that is itself younger than the cool-down
+is reported as ``too_new`` (the tool never moves a pin back; a person decides).
 
 Each declared package has a role, which decides whether the tool moves it:
 
@@ -30,8 +31,10 @@ declared versions in ``subject.toml`` set from the new locks, and the subject lo
 every catalogue check. A subject that fails any step is restored as it was.
 
 ``--check`` changes nothing and prints the drift; ``--json`` prints it as a document. Exit
-status: 0, nothing to move; 1, a package would move (``--check``) or a refresh failed; 2, a
-registry could not be read. A moved package is a changed measured input: re-measure the subject
+status: 0, nothing to move; 1, a package would move or a pin is inside the cool-down
+(``--check``), or a refresh failed; 2, a registry could not be read. A too-new pin takes 1, the
+code for "needs a change"; only ``--check`` exits non-zero for it, a write run just prints it.
+A moved package is a changed measured input: re-measure the subject
 and redo its dated research before publishing.
 """
 
@@ -107,6 +110,8 @@ class Resolution:
     held: Release | None = None
     """A newer release still in the cool-down."""
     notes: tuple[str, ...] = ()
+    too_new: Release | None = None
+    """The pinned release itself, when it is younger than the cool-down."""
 
 
 @dataclass(frozen=True)
@@ -125,6 +130,11 @@ class Drift:
         return self.behind and self.package.role in MOVED_ROLES
 
     @property
+    def too_new(self) -> bool:
+        """The pin is a release still inside the cool-down (reported, never moved back)."""
+        return self.resolution is not None and self.resolution.too_new is not None
+
+    @property
     def latest(self) -> Release | None:
         return self.resolution.latest if self.resolution else None
 
@@ -140,6 +150,12 @@ class Drift:
             "held": _release_document(resolution.held),
             "behind": self.behind,
             "proposed": self.proposed,
+            "too_new": self.too_new,
+            "pinned_published": (
+                resolution.too_new.published.isoformat()
+                if resolution.too_new and resolution.too_new.published
+                else None
+            ),
             "notes": list(resolution.notes),
             "error": self.error,
         }
@@ -179,6 +195,11 @@ def resolve(project: Project, pinned: str, now: datetime, cooldown: timedelta) -
         notes.append(f"the pinned {pinned} is yanked")
     elif pinned_release.deprecated:
         notes.append(f"the pinned {pinned} is deprecated: {pinned_release.deprecated}")
+    too_new: Release | None = None
+    if pinned_release is not None:
+        dated = project.complete(pinned_release)
+        if dated.published is not None and dated.published > now - cooldown:
+            too_new = dated
     newer: list[tuple[Key, Release]] = []
     yanked = 0
     for release in project.releases:
@@ -207,8 +228,8 @@ def resolve(project: Project, pinned: str, now: datetime, cooldown: timedelta) -
         elif release.published > now - cooldown:
             held = held or release
             continue
-        return Resolution(release, held, tuple(notes))
-    return Resolution(None, held, tuple(notes))
+        return Resolution(release, held, tuple(notes), too_new)
+    return Resolution(None, held, tuple(notes), too_new)
 
 
 def _l0_pins(subject: Subject) -> dict[str, str]:

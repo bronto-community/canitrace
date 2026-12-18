@@ -61,7 +61,7 @@ id = "openai-python"
 title = "OpenAI Python SDK"
 family = { id = "openai", title = "OpenAI SDK", kind = "sdk" }
 language = "python"
-package = { ecosystem = "pypi", name = "openai", version = "3.65.0" }
+package = { ecosystem = "pypi", name = "openai", version = "3.66.0" }
 # lookup (ADR-0027): the same package also leads to azure-openai-python; the hint tells them apart.
 lookup = { hint = "openai.OpenAI calling the OpenAI API at its default base URL, not an Azure OpenAI endpoint." }
 runtime = { name = "python", image = "python" }
@@ -155,7 +155,7 @@ The SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrume
 runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
 HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/requirements.txt"
