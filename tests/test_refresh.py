@@ -649,7 +649,11 @@ def test_too_new_pin_is_reported_and_fails_check(
     assert document["summary"]["too_new"] == 1  # type: ignore[index]
     assert document["subjects"][0]["packages"][0]["too_new"] is True  # type: ignore[index]
     assert "too_new" in cli.issue_body(found, NOW, 7)
-    monkeypatch.setattr(cli, "drift", lambda *args, **kwargs: found)
+
+    def drift(*_args: object, **_kwargs: object) -> list[cli.Drift]:
+        return found
+
+    monkeypatch.setattr(cli, "drift", drift)
     monkeypatch.setattr(cli, "Registries", lambda: None)
     assert cli.main(["openai-python", "--check"]) == 1
     assert cli.main(["openai-python"]) == 0
