@@ -64,6 +64,8 @@ def test_catalogue_lists_its_subjects() -> None:
         "gemini-python",
         "langchain-python",
         "langgraph-python",
+        "openai-agents-node",
+        "openai-agents-python",
         "openai-java",
         "openai-node",
         "openai-python",

@@ -1,0 +1,5 @@
+# openai-agents-python, layer L0: the OpenAI Agents SDK, plus the application's OpenTelemetry SDK
+# and OTLP/HTTP exporter (the same in every layer, so only the layer's own packages differ).
+openai-agents==0.27.0
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
