@@ -114,9 +114,19 @@ from the new locks, then the subject loaded with every catalogue check. A subjec
 step is restored as it was and reported. npm, Gradle and bootstrap run in the pinned images, so
 those paths need Docker; Python's locks need only `uv`.
 
+**The cool-down reaches the locks.** What a lock refresh pulls in transitively respects the same
+cool-down. For Python, `tools.refresh_locks` adds `--exclude-newer` (now minus the cool-down) to
+every `uv pip compile`; a package the locks already hold that is itself newer than that cut-off
+(a pin chosen on purpose) gets `--exclude-newer-package NAME=<its upload time + 1 h>`, so it is not
+downgraded and the resolve does not fail. The options are removed from the lock's header again, so
+a rerun uses a fresh cut-off. For npm it passes `--before=<cut-off>`; an exact pin in a
+`package.json` that is newer than the cut-off then fails to resolve, with npm's message. Gradle has
+no equivalent: Java locks resolve what the BOMs and the Maven metadata give (not covered).
+
 **`--check`** changes nothing and prints, per subject and package, `pinned -> latest (release
 date)`, held packages, releases still in the cool-down and the notes above; `--json` prints the
-same as a document. It exits 1 when a package would move and 2 when a registry could not be read.
+same as a document. It exits 1 when a package would move or a pin is itself younger than the cool-down (reported as
+`too_new`, never moved back automatically) and 2 when a registry could not be read.
 
 **Weekly drift report.** The `ci` workflow's Monday schedule runs two more jobs. `drift` (only
 `contents: read`) runs `refresh --check --json` and renders the report; `drift report` (only

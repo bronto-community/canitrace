@@ -97,7 +97,7 @@ id = "bedrock-node"
 title = "Amazon Bedrock via the AWS SDK for JavaScript v3 on Node.js"
 family = { id = "amazon-bedrock", title = "Amazon Bedrock", kind = "sdk" }
 language = "javascript"
-package = { ecosystem = "npm", name = "@aws-sdk/client-bedrock-runtime", version = "3.1188.0" }
+package = { ecosystem = "npm", name = "@aws-sdk/client-bedrock-runtime", version = "3.1189.0" }
 runtime = { name = "node", image = "node" }
 lock_format = "npm-package-lock"
 api = "aws.bedrock.converse"
@@ -165,7 +165,7 @@ The AWS SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Inst
 (OBI) runs in a privileged sidecar and instruments the node process from outside with eBPF, with \
 HTTP payload extraction for OpenAI, Anthropic and Bedrock on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/package-lock.json"

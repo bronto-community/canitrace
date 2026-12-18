@@ -71,7 +71,7 @@ id = "pydantic-ai-python"
 title = "Pydantic AI (Python)"
 family = { id = "pydantic-ai", title = "Pydantic AI", kind = "framework" }
 language = "python"
-package = { ecosystem = "pypi", name = "pydantic-ai-slim", version = "2.79.0" }
+package = { ecosystem = "pypi", name = "pydantic-ai-slim", version = "2.80.0" }
 # lookup (ADR-0027): pydantic-ai is the full install, pydantic-ai-slim with every optional group
 # at the same version, so a project that depends on it runs the measured package.
 #   https://ai.pydantic.dev/install/
@@ -168,7 +168,7 @@ Pydantic AI as in L0, with nothing added to its process. OpenTelemetry eBPF Inst
 (OBI) runs in a privileged sidecar and instruments the Python process from outside with eBPF, \
 with HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/requirements.txt"

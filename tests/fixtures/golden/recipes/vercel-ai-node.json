@@ -40,8 +40,8 @@
     "tool.call/1"
   ],
   "measured": {
-    "from": "2026-12-16",
-    "to": "2026-12-16"
+    "from": "2026-12-18",
+    "to": "2026-12-18"
   },
   "score": {
     "axis": "capability",
@@ -97,8 +97,8 @@
         "percent": 92
       },
       "measured": {
-        "from": "2026-12-16",
-        "to": "2026-12-16"
+        "from": "2026-12-18",
+        "to": "2026-12-18"
       },
       "install": {
         "ecosystem": "npm",
@@ -152,7 +152,7 @@
           },
           {
             "name": "@ai-sdk/otel",
-            "version": "1.0.194",
+            "version": "1.0.195",
             "role": "layer",
             "pre_release": false
           },
@@ -163,11 +163,11 @@
             "pre_release": false
           }
         ],
-        "command": "npm install --save-exact @opentelemetry/api@1.10.0 @opentelemetry/exporter-logs-otlp-proto@0.302.0 @opentelemetry/exporter-metrics-otlp-proto@0.302.0 @opentelemetry/exporter-trace-otlp-proto@0.302.0 @opentelemetry/sdk-logs@3.1.2 @opentelemetry/sdk-metrics@3.1.2 @opentelemetry/sdk-node@0.302.0 @ai-sdk/otel@1.0.194",
+        "command": "npm install --save-exact @opentelemetry/api@1.10.0 @opentelemetry/exporter-logs-otlp-proto@0.302.0 @opentelemetry/exporter-metrics-otlp-proto@0.302.0 @opentelemetry/exporter-trace-otlp-proto@0.302.0 @opentelemetry/sdk-logs@3.1.2 @opentelemetry/sdk-metrics@3.1.2 @opentelemetry/sdk-node@0.302.0 @ai-sdk/otel@1.0.195",
         "lock": {
           "format": "npm-package-lock",
           "path": "subjects/vercel-ai-node/L2/package-lock.json",
-          "sha256": "0194babb4393b11fc18930f0400bf53d83d888e4db1c5dc3eaa4c4c37a91e800"
+          "sha256": "d7040157b182c50980dfbd8b8dd4819043bda5afe1b5890d1f1657b317e78e5f"
         }
       },
       "env": [
@@ -440,91 +440,91 @@
       "evidence": [
         {
           "scenario": "agent.loop/1",
-          "result_sha256": "3026d5af7637edc63a13e3354bb642c20a2cf86677ed64c1e6226a4be8aded28",
+          "result_sha256": "5c974f605a31014472839c711b6d70e17dc267b97c5f55f40662c261ebd73d3b",
           "bundles": [
             {
-              "digest": "8460cde3135e668913e6821bf4bd11186a97296b8c77e287fd062e1d68f97ed0",
-              "release": "evidence-2026-12-16"
+              "digest": "b5e155fcdccc25efde104101205ee678dcd1eee9c8ffc0397bb657f60b2a49a8",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "d999454d349078a65bfaa3b44df2876f8f8fd96c3bc980cb177187e43586276c",
-              "release": "evidence-2026-12-16"
+              "digest": "e4a246a3c47fcb88588feeb5c7e5940379892db14e2a7b6d71469a34a8e0711f",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "918ff50b6ffb6f1c40856775c09babb599c28d5c2d904fa84b9a9695822d6235",
-              "release": "evidence-2026-12-16"
+              "digest": "19475d802e8a259d267a4757eda6b4d62573462dc804b1f3438fd2d2c7db0311",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.basic/1",
-          "result_sha256": "1fa038d2f05e492bd64e08ed2c99a2645f0fe4d6651428de051837558d544bea",
+          "result_sha256": "533848ee0f68348459a2db4062a97a76c539327e92c1917c97b86aeef44cdf0f",
           "bundles": [
             {
-              "digest": "8b1f28dcc487459dce2fdc7e9ef9c649c1a918dfa9e4dad8c2a1612d959e93ca",
-              "release": "evidence-2026-12-16"
+              "digest": "1f3c117ef681c2805f5dae5eebd162fba7cbe8bd894a4a6ffafb0d2d1c0eedad",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "77be2007d66e559db22862a51a1c52a75f3679825dc83bacd06696ed23abc87e",
-              "release": "evidence-2026-12-16"
+              "digest": "78817e3bad4a9db056c0cd759384ab2cfa0ce408700cb62321cb066b4dc443d8",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "7dd34343b16a882e18bcafd059ed35cb04215bce769aa58ac6cbe967e7b3165f",
-              "release": "evidence-2026-12-16"
+              "digest": "0f80e748780706ca887e2081048f4fe6ce0bd51f53defd29ef14703116911e14",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.cached/1",
-          "result_sha256": "1a88d3170e13d5b97e31ec2c1265e0e5cc68919e2964763db278da212ca4e887",
+          "result_sha256": "61bf3c64f1d4b56d223b9f94d2ea5765833d3ae4928886f17f76140bc73b7113",
           "bundles": [
             {
-              "digest": "9ebae2a75dcf133d56f9ce2a8de8456fef6606cb6c9124e37c327df6b396877b",
-              "release": "evidence-2026-12-16"
+              "digest": "651161c4d47be973bdc11d164bea23b41a08a6be6c56521d3c1820f0794cd61b",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "cf3a7a166dcfd4966793046a74e6e803ca181af6de9e366a771de65bf8e7172a",
-              "release": "evidence-2026-12-16"
+              "digest": "f67ce90188a10579ecbfdb8437964f7b95ecf4d453180be4f2242e42621ff0c6",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "b35c32e5c35bbfad3c9b4389c2df053a4533f49db0a4a3184c2be532d6b2723d",
-              "release": "evidence-2026-12-16"
+              "digest": "0d48589a7dba53fe4c6a99d8fb941785d72a3b3176a0406a613f6f6369ef43c4",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "chat.error/1",
-          "result_sha256": "c4b0ab5591ca02808d8f7c2a0de5de48248e37d78c7c6b0a51f3f24f53c804d1",
+          "result_sha256": "9ec2be6061e70a16c17b287ecbbc424cb1a4c14ba486a7ee16bc90f171f49d75",
           "bundles": [
             {
-              "digest": "d3cfd34fce31d5050fecbba5f149e80fe397ebe692a83e916c1bee48fcf15921",
-              "release": "evidence-2026-12-16"
+              "digest": "0f5177b8b7575de5a95532e447c1e37c59fc334bc8617206210d86b4e8d10802",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "2a2e6cdb272f9275a6d9b8d5191e4747042a75580ad04493209cf514d85006ce",
-              "release": "evidence-2026-12-16"
+              "digest": "3c9ee167e52e45ac92ea21be8b347531d2c57f1064bcbd61b73c43e71b8a47c6",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "6ab5b92c45929e5459e8a549761b192f52223dc6a5e47f6759c891dc489f0ec8",
-              "release": "evidence-2026-12-16"
+              "digest": "8caf375f09cd62b9f0af806f39e454565150d6305139394c2a0b62e299086335",
+              "release": "evidence-2026-12-18"
             }
           ]
         },
         {
           "scenario": "tool.call/1",
-          "result_sha256": "d155c79394a7df227255152b96062d6970ca0db70b6d223235356dee84068089",
+          "result_sha256": "cc40ac3819ae7072b26db02cc3f82c3779fc71028b06a8b36fbc456566f445af",
           "bundles": [
             {
-              "digest": "08304d4bf0d1c904486064a4d6709f745062243bcb08166a1ea57b69e8633142",
-              "release": "evidence-2026-12-16"
+              "digest": "84e57dbf4dc0fc48c768f12c73ceb0a8affbc3716327613d328b91501e3d0a5e",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "5fa581291d3ee0a8ec875161b6d30a43d2018ccd2fa5ecdf78a48afd187152b8",
-              "release": "evidence-2026-12-16"
+              "digest": "2f6f68d4965b0b75d4b04f1174e0ee0101b1a842039759d8f0d533804b362925",
+              "release": "evidence-2026-12-18"
             },
             {
-              "digest": "8cf45ddf03447a1d82df455bfe231eed35cfe57622ef500550947a92f1f3e15c",
-              "release": "evidence-2026-12-16"
+              "digest": "6637a63fdbc19b99747ab0d0378996911c3b0725f9b8395cb2f5a4adbc061201",
+              "release": "evidence-2026-12-18"
             }
           ]
         }

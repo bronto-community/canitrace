@@ -404,7 +404,7 @@ def test_steps_on_the_subject_pages(pages: dict[str, str]) -> None:
     assert "<pre><code>node --import ./telemetry.mjs app.js</code></pre>" in anthropic
     assert "instead of <code>node app.js</code>." in anthropic
     assert "Run OBI next to it" in anthropic
-    assert "otel/ebpf-instrument:v1.0.0@sha256:" in anthropic
+    assert "otel/ebpf-instrument:v1.0.1@sha256:" in anthropic
     harness = ("log_level", "poll_interval", "min_process_age", "exclude_instrument:")
     for word in (*harness, "batch_timeout", " interval:", "endpoint:", "collector:"):
         assert word not in anthropic, word

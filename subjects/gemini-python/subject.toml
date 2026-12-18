@@ -80,7 +80,7 @@ id = "gemini-python"
 title = "Gemini API via the Google GenAI SDK for Python (google-genai)"
 family = { id = "google-genai", title = "Google Gen AI SDK", kind = "sdk" }
 language = "python"
-package = { ecosystem = "pypi", name = "google-genai", version = "3.8.0" }
+package = { ecosystem = "pypi", name = "google-genai", version = "3.9.0" }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "gcp.gemini.generate_content"
@@ -154,7 +154,7 @@ google-genai as in L0, with nothing added to its process. OpenTelemetry eBPF Ins
 (OBI) runs in a privileged sidecar and instruments the Python process from outside with eBPF, \
 with HTTP payload extraction for the GenAI providers on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/requirements.txt"

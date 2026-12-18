@@ -24,9 +24,6 @@ SUBJECTS = [s for s in subject_ids() if obi.LAYER in load_subject(s).layers]
 CASES = [(subject, scenario) for subject in SUBJECTS for scenario in scenarios(subject)]
 """Parametrized with the subject, like every subject's tests, so ``--subject`` selects them."""
 
-UNORDERED_EXPORTS = {"bedrock-java", "openai-java", "spring-ai-java"}
-"""Subjects whose own pipeline exports its spans in an order that varies from run to run: their
-spans are compared as a set (ADR-0032)."""
 OBI_VOLATILE = re.compile(r"\[network\.peer\.address\]\.stringValue$")
 """OBI also records the mock's address on the run's own network, which Docker picks per run."""
 
@@ -58,14 +55,17 @@ def test_outcomes_match_the_golden(measurements: Subjects, subject: str, scenari
 def test_repeats_agree(measurements: Subjects, subject: str, scenario: str) -> None:
     """Spans vary only in times, ids and addresses. OBI exports its metrics every second until it
     is stopped, so how many exports a run has depends on timing and they are not compared field
-    by field; the golden pins what they carry."""
+    by field; the golden pins what they carry. OBI also batches spans on a one-second timer, so
+    how a run's spans split across export requests depends on timing (agent.loop's three calls can
+    land in two requests), and some subjects' own pipelines export in a varying order: spans are
+    therefore compared by content when their positions differ (ADR-0032)."""
     measurement = measurements[subject][obi.LAYER, scenario]
     summary = measurement.summary
     assert flaky_unexpected(subject, obi.LAYER, scenario, summary["flaky_checks"]) == []
     for signal in ("traces", "logs"):
         fields = summary["otlp_varying"][signal]
         unexpected = [f for f in fields if not (VOLATILE.search(f) or OBI_VOLATILE.search(f))]
-        if signal == "traces" and unexpected and subject in UNORDERED_EXPORTS:
+        if signal == "traces" and unexpected:
             volatile = re.compile(f"{VOLATILE.pattern}|{OBI_VOLATILE.pattern}")
             first, *others = [spans_by_content(o, volatile) for o in measurement.outcomes]
             assert all(other == first for other in others), "the spans differ"

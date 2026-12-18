@@ -69,7 +69,7 @@ id = "langchain-python"
 title = "LangChain (Python)"
 family = { id = "langchain", title = "LangChain", kind = "framework" }
 language = "python"
-package = { ecosystem = "pypi", name = "langchain", version = "1.5.2" }
+package = { ecosystem = "pypi", name = "langchain", version = "1.6.0" }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
@@ -173,7 +173,7 @@ LangChain as in L0, with nothing added to its process. OpenTelemetry eBPF Instru
 runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
 HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/requirements.txt"

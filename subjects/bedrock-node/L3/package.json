@@ -2,7 +2,7 @@
   "name": "canitrace-subject",
   "private": true,
   "dependencies": {
-    "@aws-sdk/client-bedrock-runtime": "3.1188.0",
+    "@aws-sdk/client-bedrock-runtime": "3.1189.0",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/exporter-logs-otlp-proto": "0.302.0",
     "@opentelemetry/exporter-metrics-otlp-proto": "0.302.0",

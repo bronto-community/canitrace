@@ -3,7 +3,7 @@
   "private": true,
   "dependencies": {
     "@ai-sdk/openai": "4.0.133",
-    "@ai-sdk/otel": "1.0.194",
+    "@ai-sdk/otel": "1.0.195",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/exporter-logs-otlp-proto": "0.302.0",
     "@opentelemetry/exporter-metrics-otlp-proto": "0.302.0",

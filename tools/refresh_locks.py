@@ -2,7 +2,9 @@
 
 Subject locks are measured inputs, so they are refreshed by a maintainer, not by a bot. This tool
 regenerates every lock the way it was made: the ``uv pip compile`` command in each lock's own
-header (same resolver, universal, Python version, ``--generate-hashes``) plus ``--upgrade``, L0
+header (same resolver, universal, Python version, ``--generate-hashes``) plus ``--upgrade`` and
+the cool-down (``--exclude-newer`` seven days back, so transitive packages respect it too; a lock's
+pin that is itself newer keeps its own upload time via ``--exclude-newer-package``), L0
 first because every other layer is constrained to L0's pins, and L3-auto's ``requirements.in``
 regenerated first with ``tools/bootstrap_requirements.py`` (ADR-0019, needs Docker).
 
@@ -39,6 +41,7 @@ import tempfile
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from canitrace.catalogue import (
@@ -52,6 +55,8 @@ from canitrace.catalogue import (
     requirement_pins,
     subject_ids,
 )
+from canitrace.refresh import DEFAULT_COOLDOWN_DAYS, Registries
+from canitrace.refresh.registry import RegistryError
 from canitrace.runner.plan import pinned_images
 from tools import bootstrap_requirements as bootstrap
 
@@ -141,18 +146,76 @@ def format_subject(subject_id: str, results: Sequence[LayerResult]) -> str:
     return "\n".join(lines)
 
 
-def compile_command(lock: Path) -> list[str]:
-    """The ``uv pip compile`` command a lock's header records, with ``--upgrade``."""
+def without_cooldown(args: Sequence[str]) -> list[str]:
+    """``args`` without uv's ``--exclude-newer`` options (uv records them in the header it
+    writes; the lock's own command stays free of them, so a rerun uses a fresh cut-off)."""
+    kept: list[str] = []
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg in ("--exclude-newer", "--exclude-newer-package"):
+            skip = True
+        elif not arg.startswith(("--exclude-newer=", "--exclude-newer-package=")):
+            kept.append(arg)
+    return kept
+
+
+def compile_command(lock: Path, cooldown_args: Sequence[str] = ()) -> list[str]:
+    """The ``uv pip compile`` command a lock's header records, with ``--upgrade`` and, for the
+    cool-down, ``cooldown_args`` (``--exclude-newer`` and the per-package exceptions)."""
     for line in lock.read_text("utf-8").splitlines():
         text = line.lstrip("# ").strip()
         if text.startswith("uv pip compile "):
-            args = text.split()[3:]
-            return ["uv", "pip", "compile", "--upgrade", *args]
+            args = without_cooldown(text.split()[3:])
+            return ["uv", "pip", "compile", "--upgrade", *cooldown_args, *args]
     raise SystemExit(f"{lock}: no 'uv pip compile' command in its header")
 
 
-def _run_compile(root: Path, lock_relative: Path) -> None:
-    command = compile_command(root / lock_relative)
+def _timestamp(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def cooldown_args(
+    pins: Mapping[str, str],
+    published: Mapping[str, datetime | None],
+    now: datetime,
+    cooldown: timedelta,
+) -> list[str]:
+    """uv's cool-down: ``--exclude-newer`` at now minus ``cooldown`` for everything the resolver
+    picks, so no package younger than the cool-down is chosen, transitive ones included.
+    ``pins`` are the packages the locks already hold; those published after the cut-off (a pin a
+    person chose on purpose) get ``--exclude-newer-package NAME=<their upload time + 1 h>``, so
+    they stay as they are instead of being downgraded or failing to resolve."""
+    cutoff = now - cooldown
+    args = ["--exclude-newer", _timestamp(cutoff)]
+    for name in sorted(pins):
+        when = published.get(name)
+        if when is not None and when > cutoff:
+            args += ["--exclude-newer-package", f"{name}={_timestamp(when + timedelta(hours=1))}"]
+    return args
+
+
+def _python_cooldown_args(subject: Subject, now: datetime, cooldown: timedelta) -> list[str]:
+    """``cooldown_args`` for a Python subject, with upload times read from PyPI."""
+    pins: dict[str, str] = {}
+    for layer in subject.layers.values():
+        pins |= lock_pins(subject.lock_format, layer.lock.read_text("utf-8"))
+    registries = Registries()
+    registries.prefetch(("pypi", name) for name in pins)
+    published: dict[str, datetime | None] = {}
+    for name, version in pins.items():
+        try:
+            project = registries.project("pypi", name)
+        except RegistryError as error:
+            raise SystemExit(f"cannot read the upload time of {name}: {error}") from None
+        release = next((r for r in project.releases if r.version == version), None)
+        published[name] = release.published if release else None
+    return cooldown_args(pins, published, now, cooldown)
+
+
+def _run_compile(root: Path, lock_relative: Path, extra: Sequence[str] = ()) -> None:
+    command = compile_command(root / lock_relative, extra)
     uv = shutil.which("uv")
     if uv is None:
         raise SystemExit("uv is not installed")
@@ -161,6 +224,19 @@ def _run_compile(root: Path, lock_relative: Path) -> None:
     )
     if done.returncode != 0:
         raise SystemExit(f"{' '.join(command)} failed:\n{done.stderr[-3000:]}")
+    _drop_cooldown_from_header(root / lock_relative)
+
+
+def _drop_cooldown_from_header(lock: Path) -> None:
+    """Rewrite the ``uv pip compile`` line uv wrote into ``lock`` without the cool-down options."""
+    lines = lock.read_text("utf-8").splitlines(keepends=True)
+    for number, line in enumerate(lines):
+        text = line.lstrip("# ").strip()
+        if text.startswith("uv pip compile "):
+            args = without_cooldown(text.split()[3:])
+            lines[number] = f"#    uv pip compile {' '.join(args)}\n"
+            break
+    lock.write_text("".join(lines), "utf-8")
 
 
 def _bootstrap(subject: Subject, scratch: Path) -> None:
@@ -186,19 +262,20 @@ NPM_INSTALL = (
 lifecycle scripts (ADR-0026)."""
 
 
-def npm_command(directory: Path, image: str) -> list[str]:
-    """`NPM_INSTALL` in ``directory``, run by the npm of the pinned Node.js ``image``."""
+def npm_command(directory: Path, image: str, before: str | None = None) -> list[str]:
+    """`NPM_INSTALL` in ``directory``, run by the npm of the pinned Node.js ``image``; with
+    ``before`` (a timestamp), npm picks nothing published after it (the cool-down)."""
     owner = f"{os.getuid()}:{os.getgid()}" if hasattr(os, "getuid") else "1000:1000"
     return [
         "docker", "run", "--rm", f"--user={owner}", "--tmpfs=/tmp",
         f"--mount=type=bind,src={directory},dst=/work", "--workdir=/work",
         "--env=HOME=/tmp", "--env=npm_config_update_notifier=false",
-        "--entrypoint=npm", image, *NPM_INSTALL[1:],
+        "--entrypoint=npm", image, *NPM_INSTALL[1:], *([f"--before={before}"] if before else []),
     ]  # fmt: skip
 
 
-def _run_npm(directory: Path, image: str) -> None:
-    command = npm_command(directory, image)
+def _run_npm(directory: Path, image: str, before: str | None = None) -> None:
+    command = npm_command(directory, image, before)
     done = subprocess.run(  # noqa: S603 (a fixed command on our own scratch directory)
         command, capture_output=True, text=True, check=False, timeout=900
     )
@@ -210,8 +287,10 @@ def _layer_order(subject: Subject) -> list[str]:
     return ["L0", *(k for k in subject.layers if k not in ("L0", "OBI"))]
 
 
-def _resolve_npm(subject: Subject, scratch: Path) -> None:
-    """L0's lock afresh, then every other layer from L0's new lock plus its own packages."""
+def _resolve_npm(subject: Subject, scratch: Path, before: str | None = None) -> None:
+    """L0's lock afresh, then every other layer from L0's new lock plus its own packages. With
+    ``before``, npm takes nothing newer (``--before``); an exact pin in a package.json that is
+    itself newer then fails to resolve, which is the cool-down's message."""
     image = pinned_images()[subject.runtime_image].reference
     root = scratch / "subjects" / subject.id
     base = root / subject.layers["L0"].lock.relative_to(subject.directory)
@@ -221,7 +300,7 @@ def _resolve_npm(subject: Subject, scratch: Path) -> None:
             lock.unlink(missing_ok=True)
         else:
             shutil.copyfile(base, lock)
-        _run_npm(lock.parent, image)
+        _run_npm(lock.parent, image, before)
 
 
 GRADLE_IMAGE_KEY = "gradle"
@@ -283,20 +362,34 @@ def _inputs(subject: Subject, lock: Path) -> list[Path]:
     return [relative, relative.with_suffix(".in")]
 
 
-def refresh_subject(subject: Subject, scratch: Path, *, run_bootstrap: bool) -> list[LayerResult]:
-    """Refresh one subject's layers inside ``scratch``; returns what differs from the checkout."""
+def refresh_subject(
+    subject: Subject,
+    scratch: Path,
+    *,
+    run_bootstrap: bool,
+    cooldown_days: int = DEFAULT_COOLDOWN_DAYS,
+    now: datetime | None = None,
+) -> list[LayerResult]:
+    """Refresh one subject's layers inside ``scratch``; returns what differs from the checkout.
+
+    Python locks take nothing published within ``cooldown_days`` (ADR-0017)."""
     order = _layer_order(subject)
     locks = {k: subject.layers[k].lock for k in order}
     if subject.lock_format == "npm-package-lock":
-        _resolve_npm(subject, scratch)
+        _resolve_npm(
+            subject, scratch, _timestamp((now or datetime.now(UTC)) - timedelta(days=cooldown_days))
+        )
     elif subject.lock_format == "gradle-lockfile":
         _resolve_gradle(subject, scratch)
     else:
+        extra = _python_cooldown_args(
+            subject, now or datetime.now(UTC), timedelta(days=cooldown_days)
+        )
         for layer in order:
             if layer == bootstrap.LAYER and run_bootstrap:
                 _bootstrap(subject, scratch)
             relative = Path("subjects") / subject.id / locks[layer].relative_to(subject.directory)
-            _run_compile(scratch, relative)
+            _run_compile(scratch, relative, extra)
     results: list[LayerResult] = []
     for layer in order:
         lock = locks[layer]
@@ -329,6 +422,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="keep L3-auto's requirements.in (skips the Docker step)",
     )
+    parser.add_argument(
+        "--cooldown-days",
+        type=int,
+        default=DEFAULT_COOLDOWN_DAYS,
+        help=f"Python locks: skip releases younger than this (default {DEFAULT_COOLDOWN_DAYS})",
+    )
     args = parser.parse_args(argv)
     known = subject_ids()
     ids = args.subject or known
@@ -342,7 +441,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         shutil.copytree(CATALOGUE_DIR, scratch / "subjects")
         for subject_id in ids:
             subject = load_subject(subject_id)
-            results = refresh_subject(subject, scratch, run_bootstrap=not args.no_bootstrap)
+            results = refresh_subject(
+                subject,
+                scratch,
+                run_bootstrap=not args.no_bootstrap,
+                cooldown_days=args.cooldown_days,
+            )
             print(format_subject(subject_id, results))
             if any(r.files_changed for r in results):
                 changed_any = True

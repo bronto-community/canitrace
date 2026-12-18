@@ -1,5 +1,5 @@
 # gemini-python, layer L0: the SDK as is, plus the application's OpenTelemetry SDK and OTLP/HTTP
 # exporter (the same in every layer, so only the layer's own packages differ). See ADR-0013.
-google-genai==3.8.0
+google-genai==3.9.0
 opentelemetry-sdk==1.46.1
 opentelemetry-exporter-otlp-proto-http==1.46.1

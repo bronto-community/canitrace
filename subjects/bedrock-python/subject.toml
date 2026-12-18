@@ -73,7 +73,7 @@ id = "bedrock-python"
 title = "Amazon Bedrock via the AWS SDK for Python (boto3)"
 family = { id = "amazon-bedrock", title = "Amazon Bedrock", kind = "sdk" }
 language = "python"
-package = { ecosystem = "pypi", name = "boto3", version = "1.44.20" }
+package = { ecosystem = "pypi", name = "boto3", version = "1.44.23" }
 runtime = { name = "python", image = "python" }
 lock_format = "requirements-txt"
 api = "aws.bedrock.converse"
@@ -160,7 +160,7 @@ boto3 as in L0, with nothing added to its process. OpenTelemetry eBPF Instrument
 runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
 HTTP payload extraction for OpenAI, Anthropic and Bedrock on. L0's image, lock and settings."""
 packages = [
-  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.0" },
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
 ]
 config = {}
 lock = "L0/requirements.txt"

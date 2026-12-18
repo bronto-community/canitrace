@@ -1,4 +1,5 @@
 import shutil
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ from tools.refresh_locks import (
     Change,
     LayerResult,
     compile_command,
+    cooldown_args,
     diff_pins,
     flags,
     format_subject,
@@ -101,6 +103,47 @@ def test_compile_command_comes_from_header_with_upgrade(tmp_path: Path) -> None:
     ]
 
 
+def test_cooldown_args_cut_off_and_keep_deliberately_newer_pins() -> None:
+    now = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
+    new = datetime(2026, 12, 12, 8, 30, tzinfo=UTC)
+    args = cooldown_args(
+        {"langgraph": "1.3.3", "old": "1.0", "undated": "2"},
+        {"langgraph": new, "old": datetime(2026, 1, 1, tzinfo=UTC), "undated": None},
+        now,
+        timedelta(days=7),
+    )
+    assert args == [
+        "--exclude-newer",
+        "2026-12-11T12:00:00Z",
+        "--exclude-newer-package",
+        "langgraph=2026-12-12T09:30:00Z",
+    ]
+
+
+def test_compile_command_puts_the_cooldown_after_upgrade(tmp_path: Path) -> None:
+    lock = tmp_path / "requirements.txt"
+    lock.write_text("#    uv pip compile --universal a/in -o a/txt\n", "utf-8")
+    command = compile_command(lock, ["--exclude-newer", "2026-12-11T12:00:00Z"])
+    assert command[:6] == [
+        "uv",
+        "pip",
+        "compile",
+        "--upgrade",
+        "--exclude-newer",
+        "2026-12-11T12:00:00Z",
+    ]
+    assert command[6:] == ["--universal", "a/in", "-o", "a/txt"]
+
+
+def test_cooldown_options_in_a_header_are_dropped(tmp_path: Path) -> None:
+    from tools.refresh_locks import without_cooldown
+
+    args = ["--exclude-newer", "2026-12-11T00:00:00Z", "--exclude-newer-package"]
+    args += ["a=2026-12-12T00:00:00Z", "--universal", "x"]
+    assert without_cooldown(args) == ["--universal", "x"]
+    assert without_cooldown(["--exclude-newer=2026-12-11T00:00:00Z", "y"]) == ["y"]
+
+
 def test_compile_command_without_header_fails(tmp_path: Path) -> None:
     lock = tmp_path / "requirements.txt"
     lock.write_text("x==1\n", "utf-8")
@@ -122,6 +165,13 @@ def test_npm_runs_in_the_pinned_node_image_without_scripts(tmp_path: Path) -> No
     assert {"--package-lock-only", "--ignore-scripts", "--lockfile-version=3"} <= set(command)
 
 
+def test_npm_before_limits_what_npm_may_pick(tmp_path: Path) -> None:
+    image = pinned_images()["node"].reference
+    command = npm_command(tmp_path, image, "2026-12-11T12:00:00Z")
+    assert command[-1] == "--before=2026-12-11T12:00:00Z"
+    assert "--before=2026-12-11T12:00:00Z" not in npm_command(tmp_path, image)
+
+
 def test_npm_subjects_resolve_l0_afresh_and_seed_other_layers_from_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -132,7 +182,7 @@ def test_npm_subjects_resolve_l0_afresh_and_seed_other_layers_from_it(
     shutil.copytree(subject.directory, scratch / "subjects" / subject.id)
     seen: list[tuple[str, bool, bytes]] = []
 
-    def fake_npm(directory: Path, image: str) -> None:
+    def fake_npm(directory: Path, image: str, before: str | None = None) -> None:
         lock = directory / "package-lock.json"
         seen.append((directory.name, lock.exists(), lock.read_bytes() if lock.exists() else b""))
         if not lock.exists():
