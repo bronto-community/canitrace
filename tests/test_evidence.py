@@ -201,7 +201,20 @@ def test_bundles_are_named_by_digest_and_stored_by_day() -> None:
     assert bundle_name("a" * 64) == "a" * 64 + ".tar.gz"
     with pytest.raises(EvidenceError, match="not a SHA-256"):
         bundle_name("../../etc/passwd")
-    assert release_tag({"started_at": "2026-12-08T23:59:59Z"}) == "evidence-2026-12-08"
+    old = {"started_at": "2026-12-18T23:59:59Z"}
+    assert release_tag(old, "a" * 64) == "evidence-2026-12-18"
+    assert release_tag(old, "f" * 64) == "evidence-2026-12-18"
+
+
+def test_releases_are_sharded_by_digest_from_the_cut_over_day() -> None:
+    assert evidence.SHARDED_FROM == "2026-12-19"
+    first = {"started_at": "2026-12-19T00:00:00Z"}
+    assert release_tag(first, "a" + "0" * 63) == "evidence-2026-12-19-a"
+    assert release_tag(first, "3" + "f" * 63) == "evidence-2026-12-19-3"
+    later = {"started_at": "2027-01-02T12:00:00Z"}
+    assert release_tag(later, "c" * 64) == "evidence-2027-01-02-c"
+    with pytest.raises(EvidenceError, match="not a SHA-256"):
+        release_tag(first, "xyz")
 
 
 def test_committed_evidence_fits_its_releases() -> None:
@@ -415,7 +428,7 @@ def test_results_add_packs_the_evidence_and_check_verifies_it(
     next(store.glob("*.tar.gz")).unlink()
     assert results_cli.main(["check", "--results", str(root), "--evidence", str(store)]) == 1
     assert re.search(
-        r"is not stored \(release evidence-\d{4}-\d{2}-\d{2}\)", capsys.readouterr().err
+        r"is not stored \(release evidence-\d{4}-\d{2}-\d{2}(-[0-9a-f])?\)", capsys.readouterr().err
     )
 
 
@@ -470,7 +483,7 @@ def test_site_links_every_evidence_digest_to_its_bundle() -> None:
         page = f"subjects/openai-python/{entry.layer}.html"
         provenance = pages[page].decode("utf-8").split('id="provenance"', 1)[1]
         for index in entry.indexes:
-            href = f"{URL}/{release_tag(index)}/{digest(index)}.tar.gz"
+            href = f"{URL}/{release_tag(index, digest(index))}/{digest(index)}.tar.gz"
             assert f'<a href="{href}">' in provenance
         assert "it is not published yet" not in provenance
         assert "python -m canitrace.evidence verify" in provenance

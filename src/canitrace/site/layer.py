@@ -375,7 +375,7 @@ def evidence_item(evidence: str, index: Doc, evidence_url: str | None) -> str:
     digest = code(evidence, "digest")
     if evidence_url is None:
         return f"<li>{digest}</li>"
-    href = f"{evidence_url}/{release_tag(index)}/{bundle_name(evidence)}"
+    href = f"{evidence_url}/{release_tag(index, evidence)}/{bundle_name(evidence)}"
     return f'<li><a href="{esc(href)}">{digest}</a></li>'
 
 
