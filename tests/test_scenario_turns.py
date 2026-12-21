@@ -13,11 +13,12 @@ from canitrace.scoring import true_values
 Doc = dict[str, Any]
 
 OPENAI = "openai.chat_completions"
+RESPONSES = "openai.responses"
 AZURE = "azure.ai.openai.chat_completions"
 ANTHROPIC = "anthropic.messages"
 BEDROCK = "aws.bedrock.converse"
 GEMINI = "gcp.gemini.generate_content"
-APIS = [ANTHROPIC, BEDROCK, AZURE, GEMINI, OPENAI]
+APIS = [ANTHROPIC, BEDROCK, AZURE, GEMINI, OPENAI, RESPONSES]
 SCENARIOS = ("tool.call", "agent.loop")
 
 # ADR-0033, section 2: the truth of a tool turn is the provider's value, with the conventions'.
@@ -27,6 +28,9 @@ TOOL_TURN_REASONS = {
     ANTHROPIC: [["tool_use"], ["tool_call"]],
     BEDROCK: [["tool_use"], ["tool_call"]],
     GEMINI: [["STOP"], ["stop"], ["tool_call"]],
+    # The Responses API reports a status, not a finish reason; instrumentations derive the
+    # conventions' value from the output items.
+    RESPONSES: [["completed"], ["tool_call"]],
 }
 ID_PREFIX = {
     OPENAI: "call_canitrace_",
@@ -34,6 +38,7 @@ ID_PREFIX = {
     ANTHROPIC: "toolu_canitrace_",
     BEDROCK: "tooluse_canitrace_",
     GEMINI: "call_canitrace_",
+    RESPONSES: "call_canitrace_",
 }
 
 
