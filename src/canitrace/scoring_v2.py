@@ -140,28 +140,53 @@ def classify(spans: Sequence[Span], rubric: Doc, truth: Truth) -> _Spans:
 # --- matching spans to the truth ----------------------------------------------------------
 
 
-def _same_call(span: Span, start: int, end: int) -> bool:
-    """Whether ``span`` belongs to the group spanning ``start`` to ``end``: it starts with it, or
-    it overlaps it for more than half of the shorter of the two. Spans of one call nest or
-    overlap almost entirely; the spans of consecutive calls touch at most at their edges, where
-    they can overlap by a fraction of a millisecond: the clocks of different processes (an eBPF
-    sidecar's and the application's) disagree that much, and a JavaScript SDK takes the start
-    from a millisecond clock and the end from a finer one."""
+_END_TOLERANCE = 2_000_000
+"""How far apart, in nanoseconds, two instrumentations' spans of one call may end (2 ms)."""
+
+
+def _same_source(a: Span, b: Span) -> bool:
+    """Whether two spans come from one instrumentation: the same scope in the same resource."""
+    return a.scope == b.scope and a.resource == b.resource
+
+
+def _same_call(span: Span, group: Sequence[Span], start: int, end: int) -> bool:
+    """Whether ``span`` belongs to ``group``, which spans ``start`` to ``end``: it starts with
+    it; or it overlaps it for more than half of the shorter of the two; or it starts inside it,
+    ends within ``_END_TOLERANCE`` of its end, and no span of the group comes from its
+    instrumentation.
+
+    Spans of one call nest or overlap almost entirely; the spans of consecutive calls touch at
+    most at their edges, where they can overlap by a fraction of a millisecond: the clocks of
+    different processes (an eBPF sidecar's and the application's) disagree that much, and a
+    JavaScript SDK takes the start from a millisecond clock and the end from a finer one. On a
+    call of a few milliseconds the overlap rule is not enough: the SDK's start is rounded down to
+    the millisecond and an eBPF sidecar sees the request only when it reaches the socket, so its
+    span can start 1 to 2 ms later and cover less than half of the SDK's while both end within
+    microseconds. The third rule takes such a span; because one instrumentation records one span
+    per call, it never joins two spans of one instrumentation, so consecutive calls stay apart
+    however short they are."""
     if span.start == start:
         return True
     shorter = min(span.end - span.start, end - start)
     if shorter <= 0:
         return start <= span.start < end
-    return 2 * (min(span.end, end) - max(span.start, start)) > shorter
+    if 2 * (min(span.end, end) - max(span.start, start)) > shorter:
+        return True
+    return (
+        start <= span.start < end
+        and abs(span.end - end) <= _END_TOLERANCE
+        and not any(_same_source(span, s) for s in group)
+    )
 
 
 def turn_groups(calls: Sequence[Span]) -> list[tuple[Span, ...]]:
     """Call spans grouped by overlapping time, in start order: the model calls of an agent run
-    one after another, while two instrumentations of one call nest or overlap."""
+    one after another, while two instrumentations of one call nest or overlap or, on a short
+    call, end together (``_same_call``)."""
     groups: list[list[Span]] = []
     start = end = 0
     for span in _by_start(calls):
-        if groups and _same_call(span, start, end):
+        if groups and _same_call(span, groups[-1], start, end):
             groups[-1].append(span)
             end = max(end, span.end)
         else:
