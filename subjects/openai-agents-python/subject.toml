@@ -125,6 +125,7 @@ SDK), run under opentelemetry-instrument, exporting OTLP/HTTP."""
 packages = [
   { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
   { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.46.1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asgi", version = "0.67b1" },
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.67b1" },
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-click", version = "0.67b1" },
   { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.67b1" },

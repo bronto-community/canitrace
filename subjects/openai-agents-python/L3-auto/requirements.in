@@ -17,6 +17,7 @@ opentelemetry-instrumentation-threading==0.67b1
 opentelemetry-instrumentation-urllib==0.67b1
 opentelemetry-instrumentation-wsgi==0.67b1
 opentelemetry-instrumentation-openai-v2
+opentelemetry-instrumentation-asgi==0.67b1
 opentelemetry-instrumentation-click==0.67b1
 opentelemetry-instrumentation-grpc==0.67b1
 opentelemetry-instrumentation-httpx==0.67b1
