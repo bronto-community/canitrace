@@ -4,6 +4,7 @@ import copy
 import json
 import shutil
 import tomllib
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from canitrace.results import (
     Entry,
     entry_path,
     load_entry,
+    load_results,
 )
 from tests.catalogue_helpers import toml_value
 
@@ -24,6 +26,16 @@ Doc = dict[str, Any]
 REPO = Path(__file__).resolve().parents[1]
 RESULTS = REPO / "results"
 # Untrusted text as a subject could make the scorer or the runner record it.
+
+
+@cache
+def loaded_results(root: Path) -> tuple[Entry, ...]:
+    """``load_results(root)``, read once per process. Loading validates and hashes every
+    document, which takes minutes for the committed results, so tests that only read a tree
+    that nothing changes during the run share one load. Never mutate what it returns."""
+    return tuple(load_results(root))
+
+
 HOSTILE = "<script>alert(\"x\")</script> & 'q' <b>"
 HOSTILE_ESCAPED = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#x27;q&#x27; &lt;b&gt;"
 
