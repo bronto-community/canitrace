@@ -24,6 +24,7 @@ from tests.results_helpers import (
     REPO,
     RESULTS,
     copy_results,
+    loaded_results,
     showcase,
     showcase_catalogue,
 )
@@ -304,11 +305,11 @@ def test_the_site_refuses_a_catalogue_that_no_longer_matches(tmp_path: Path) -> 
 
 
 def _subject(subject: str) -> list[Entry]:
-    return [e for e in load_results(RESULTS) if e.subject_id == subject]
+    return [e for e in loaded_results(RESULTS) if e.subject_id == subject]
 
 
 def test_verdicts_of_the_committed_results() -> None:
-    subjects = sorted({e.subject_id for e in load_results(RESULTS)})
+    subjects = sorted({e.subject_id for e in loaded_results(RESULTS)})
     found = {s: verdict(_subject(s), load_subject(s).beta) for s in subjects}
     summary = {
         s: (v.winner.layer, v.decided_by, v.runner_up and v.runner_up.layer, v.is_pre_release)
