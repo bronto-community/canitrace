@@ -25,7 +25,7 @@ scoring again. The release is found from the committed evidence index (--results
     python -m canitrace.evidence upload [--repo OWNER/NAME] [--dry-run]
 
 Uploads the local bundles of every committed result that are not yet release assets, creating
-the day's ``evidence-YYYY-MM-DD`` release where needed. Every bundle is verified and scanned
+the ``evidence-YYYY-MM-DD[-<h>]`` release where needed. Every bundle is verified and scanned
 first. Needs the GitHub CLI, signed in with write access.
 """
 

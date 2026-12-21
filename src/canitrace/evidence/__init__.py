@@ -11,9 +11,11 @@ manifest against the digest the index names, and every file against its entry in
 bundle with a missing, changed or extra file is refused. Because the committed results name the
 same index digests, a verified bundle is exactly the evidence its result was scored from.
 
-Bundles are stored as assets of one GitHub release per measurement day, tagged
-``evidence-YYYY-MM-DD`` after the UTC date the run started (the index's ``started_at``), so where
-a bundle lives follows from the committed documents alone. Before upload they are kept in a local
+Bundles are stored as assets of GitHub releases, tagged ``evidence-YYYY-MM-DD`` after the UTC
+date the run started (the index's ``started_at``). From ``SHARDED_FROM`` on a day is split into 16
+releases, ``evidence-YYYY-MM-DD-<h>``, ``<h>`` being the first hex character of the bundle's digest,
+because a full measuring pass no longer fits GitHub's cap of assets per release. Where a bundle
+lives follows from the committed documents alone. Before upload they are kept in a local
 store, a flat directory of bundles (``evidence-store/`` by default, never committed).
 """
 
@@ -44,6 +46,9 @@ SUFFIX = ".tar.gz"
 TAG_PREFIX = "evidence-"
 DEFAULT_STORE = Path("evidence-store")
 DEFAULT_RUNS = Path("evidence-runs")
+SHARDED_FROM = "2026-12-19"
+"""First UTC day whose releases are sharded by the first hex character of the bundle digest.
+Earlier days keep one release per day, so every existing release and link stays valid."""
 MAX_ASSETS = 1000
 """GitHub's limit of assets per release."""
 MAX_BYTES = 1 << 30
@@ -73,9 +78,15 @@ def bundle_name(evidence: str) -> str:
     return evidence + SUFFIX
 
 
-def release_tag(index: Doc) -> str:
-    """The release a run's bundle is stored in: the UTC date the run started."""
-    return TAG_PREFIX + cast(str, index["started_at"])[:10]
+def release_tag(index: Doc, evidence: str) -> str:
+    """The release a run's bundle is stored in: the UTC date the run started and, from
+    ``SHARDED_FROM`` on, the first hex character of the bundle's digest."""
+    day = cast(str, index["started_at"])[:10]
+    if day < SHARDED_FROM:
+        return TAG_PREFIX + day
+    if not is_digest(evidence):
+        raise EvidenceError([f"{evidence!r} is not a SHA-256 digest"])
+    return f"{TAG_PREFIX}{day}-{evidence[0]}"
 
 
 # --- bundles ---------------------------------------------------------------------------------
@@ -93,7 +104,7 @@ class Bundle:
 
     @property
     def tag(self) -> str:
-        return release_tag(self.index)
+        return release_tag(self.index, self.digest)
 
 
 def _document(data: bytes, kind: str, where: str) -> Doc:
@@ -246,7 +257,8 @@ def committed(entries: Iterable[Entry]) -> list[Wanted]:
         for number, index in enumerate(entry.indexes):
             evidence = digest(index)
             wanted.setdefault(
-                evidence, Wanted(evidence, release_tag(index), f"{entry.directory}/{number}")
+                evidence,
+                Wanted(evidence, release_tag(index, evidence), f"{entry.directory}/{number}"),
             )
     return list(wanted.values())
 
@@ -322,7 +334,7 @@ def run_gh(repo: str | None) -> Gh:
 
 
 class GitHubStore:
-    """Bundles as assets of the ``evidence-YYYY-MM-DD`` releases of a GitHub repository."""
+    """Bundles as assets of the ``evidence-YYYY-MM-DD[-<h>]`` releases of a GitHub repository."""
 
     def __init__(self, gh: Gh) -> None:
         self.gh = gh
@@ -385,13 +397,15 @@ class GitHubStore:
         """Create the day's release if needed, then upload the bundles not yet there."""
         if self._release(tag) is None:
             day = tag.removeprefix(TAG_PREFIX)
+            shard = f" (shard {day[11:]})" if len(day) > 10 else ""
+            day = day[:10]
             self._ok(
                 [
                     "release",
                     "create",
                     tag,
                     "--title",
-                    f"Evidence of runs started {day}",
+                    f"Evidence of runs started {day}{shard}",
                     "--notes",
                     f"Evidence bundles of the runs that started on {day} (UTC), one per run, "
                     "named by the SHA-256 of its evidence index (ADR-0024). Verify one with "

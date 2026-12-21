@@ -629,7 +629,7 @@ def evidence(entries: Sequence[Entry]) -> list[Doc]:
             "scenario": scenario_id(entry.scenario),
             "result_sha256": entry.result_sha256,
             "bundles": [
-                {"digest": digest, "release": release_tag(index)}
+                {"digest": digest, "release": release_tag(index, digest)}
                 for digest, index in zip(
                     entry.result["inputs"]["evidence"], entry.indexes, strict=True
                 )

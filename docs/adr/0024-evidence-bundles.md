@@ -51,8 +51,11 @@ Keep ADR-0005 and fix the details.
   writes a path the index did not list. Since the committed results name the same digests, a
   verified bundle is exactly the evidence its result was scored from.
 - **Place.** One release per UTC day a run started, tagged `evidence-YYYY-MM-DD` from the index's
-  `started_at`, marked pre-release and never latest. Where a bundle lives follows from committed
-  documents alone, so results need no new field and no schema changes. A day holds at most 1000
+  `started_at`. From 2026-12-19 on, a day is split into 16 releases, `evidence-YYYY-MM-DD-<h>`,
+  `<h>` being the first hex character of the bundle's digest, because a full measuring pass
+  (about 1070 bundles) no longer fits the 1000-asset cap; earlier days keep their single release.
+  Releases are marked pre-release and never latest. Where a bundle lives follows from committed
+  documents alone, so results need no new field and no schema changes. A release holds at most 1000
   runs; the upload refuses more, which would need a new ADR.
 - **Privacy gate.** Runs are sealed (ADR-0012): dummy keys only, the mock journal keeps header
   names but no values, the containers are called `subject`, `mock` and `obi`. Before a bundle is
