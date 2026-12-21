@@ -37,7 +37,7 @@ from canitrace.site.recipe import (
     recorded,
 )
 from canitrace.site.steps import yaml_lines
-from tests.results_helpers import REPO, copy_results, write_entry
+from tests.results_helpers import REPO, copy_results, loaded_results, write_entry
 
 Doc = dict[str, Any]
 GOLDEN = REPO / "tests" / "fixtures" / "golden" / "recipes"
@@ -52,7 +52,7 @@ def recorded_results(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="module")
 def documents(recorded_results: Path) -> dict[str, Doc]:
     by_subject: dict[str, list[Entry]] = {}
-    for entry in load_results(recorded_results):
+    for entry in loaded_results(recorded_results):
         by_subject.setdefault(entry.subject_id, []).append(entry)
     return {s: document(load_subject(s), group) for s, group in sorted(by_subject.items())}
 
@@ -97,7 +97,7 @@ def test_every_subject_with_a_verdict_has_its_recipes(documents: dict[str, Doc])
 def _manifests(results: Path, subject: str, layer: str) -> list[Doc]:
     return [
         m
-        for e in load_results(results)
+        for e in loaded_results(results)
         if e.subject_id == subject and e.layer == layer
         for m in e.manifests
     ]
