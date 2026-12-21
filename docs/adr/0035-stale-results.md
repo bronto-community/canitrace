@@ -1,6 +1,6 @@
 # ADR-0035: When a result counts as stale
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-21
 - Amends: ADR-0014 (what a subject page shows), ADR-0027 (the recipe and the index)
 

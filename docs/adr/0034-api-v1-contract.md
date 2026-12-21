@@ -1,6 +1,6 @@
 # ADR-0034: What api/v1 promises: public and internal fields
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-21
 - Amends: ADR-0027 (section 4, versioning of `api/v1/`)
 
