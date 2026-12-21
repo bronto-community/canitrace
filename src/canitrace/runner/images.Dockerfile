@@ -2,7 +2,7 @@
 # `FROM name:tag@sha256:<multi-arch index digest> AS <key>`, read by
 # canitrace.runner.plan.pinned_images(). It is a Dockerfile so that Dependabot's docker ecosystem
 # proposes new tags and digests for it (.github/dependabot.yml).
-FROM otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f AS collector
+FROM otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0 AS collector
 # Gradle, which builds Java subjects' images from their locked builds (ADR-0032). Not a measured
 # runtime: the built application runs on the Java image below.
 FROM gradle:9.9.4-jdk25-noble@sha256:665237f9c6302f39bd5a23fe9eae270e98481cebd368d9c845b92373125d512a AS gradle
