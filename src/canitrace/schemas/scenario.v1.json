@@ -71,7 +71,7 @@
     }
   },
   "$defs": {
-    "api": { "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.chat_completions"] },
+    "api": { "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.chat_completions", "openai.responses"] },
     "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
     "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" },
     "tool_name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$" },
