@@ -154,7 +154,7 @@ def test_bootstrap_list_is_installed_until_it_is_stable(tmp_path: Path) -> None:
     (bin_dir / "pip").write_text(f'#!/bin/sh\ntouch "{state}"\n', "utf-8")
     for tool_name in ("opentelemetry-bootstrap", "pip"):
         (bin_dir / tool_name).chmod(0o755)
-    script = tool._FIXED_POINT.replace("/tmp/", f"{tmp_path}/")  # noqa: S108
+    script = tool.FIXED_POINT.replace("/tmp/", f"{tmp_path}/")  # noqa: S108
     done = subprocess.run(  # noqa: S603
         ["/bin/sh", "-c", script],
         env={"PATH": f"{bin_dir}:/usr/bin:/bin"},

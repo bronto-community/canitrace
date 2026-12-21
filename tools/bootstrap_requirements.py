@@ -51,7 +51,7 @@ pip install -q --no-cache-dir --disable-pip-version-check --root-user-action=ign
 opentelemetry-bootstrap --version >&2
 """
 
-_FIXED_POINT = """\
+FIXED_POINT = """\
 # What bootstrap lists depends on what is installed (an instrumentation's own dependencies,
 # such as asgiref behind starlette's, make further instrumentations eligible), so install its list
 # until it prints the same list again: the lock installs the bundle, and the bundle must be stable.
@@ -71,7 +71,7 @@ echo "opentelemetry-bootstrap's list did not settle" >&2
 exit 1
 """
 
-_SCRIPT = _SETUP + _FIXED_POINT
+_SCRIPT = _SETUP + FIXED_POINT
 
 
 def bundle_pins(l0_pins: dict[str, str]) -> tuple[str, str]:
