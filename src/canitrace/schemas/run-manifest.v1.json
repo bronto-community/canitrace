@@ -167,7 +167,7 @@
         "version": { "type": "integer", "minimum": 1 },
         "api": {
           "description": "The provider protocol the mock spoke. Absent: openai.chat_completions, the only one before ADR-0018.",
-          "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content"]
+          "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.responses"]
         }
       }
     }

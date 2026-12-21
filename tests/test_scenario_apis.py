@@ -39,13 +39,14 @@ ANTHROPIC = "anthropic.messages"
 BEDROCK = "aws.bedrock.converse"
 AZURE = "azure.ai.openai.chat_completions"
 GEMINI = "gcp.gemini.generate_content"
+RESPONSES = "openai.responses"
 
 # --- documents ----------------------------------------------------------------------------
 
 
 def test_every_scenario_has_a_document_for_each_api() -> None:
     for scenario_id, version in scenario_versions().items():
-        apis = [ANTHROPIC, BEDROCK, AZURE, GEMINI, DEFAULT_API]
+        apis = [ANTHROPIC, BEDROCK, AZURE, GEMINI, DEFAULT_API, RESPONSES]
         assert scenario_apis(scenario_id, version) == apis
         for api in apis:
             document = load_scenario(scenario_id, version, api)
