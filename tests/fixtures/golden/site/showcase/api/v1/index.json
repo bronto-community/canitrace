@@ -27,6 +27,7 @@
           "percent": 83,
           "out_of_box": null,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/example-sdk.json"
         }
       ]

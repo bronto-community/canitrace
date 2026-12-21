@@ -18,6 +18,7 @@ from pathlib import Path
 
 from canitrace.catalogue import CATALOGUE_DIR, Subject, load_subject
 from canitrace.results import Entry, load_results
+from canitrace.site.fresh import check_as_of
 from canitrace.site.pages import render
 from canitrace.site.recipe import RecipeError
 
@@ -72,6 +73,7 @@ def build(
     *,
     catalogue: Path = CATALOGUE_DIR,
     base_url: str | None = None,
+    as_of: str | None = None,
 ) -> dict[str, bytes]:
     """Every file of the site by its relative path. Raises ResultsError for an invalid results
     tree, CatalogueError for an invalid catalogue entry and SiteError for one that does not
@@ -81,8 +83,15 @@ def build(
     ``https://github.com/OWNER/NAME/releases/download``; with it, evidence digests link to their
     bundles (ADR-0024). ``base_url`` is where the site is served, such as
     ``https://OWNER.github.io/NAME``; the start page's agent prompt, ``llms.txt`` and
-    ``instrument.md`` link under it. Nothing is fetched from either.
+    ``instrument.md`` link under it. Nothing is fetched from either. ``as_of`` (``YYYY-MM-DD``)
+    is the date subject pages are marked stale against (ADR-0035); without it, the newest run's
+    date in the results.
     """
+    if as_of is not None:
+        try:
+            check_as_of(as_of)
+        except ValueError as error:
+            raise SiteError(f"the as-of date: {error}") from error
     _url("evidence URL", evidence_url)
     _url("base URL", base_url)
     entries = load_results(results)
@@ -97,7 +106,7 @@ def build(
     if problems:
         raise SiteError("; ".join(problems))
     try:
-        return render(entries, subjects, evidence_url, base_url)
+        return render(entries, subjects, evidence_url, base_url, as_of)
     except RecipeError as error:
         raise SiteError(str(error)) from error
 

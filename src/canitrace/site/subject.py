@@ -20,6 +20,7 @@ from canitrace.site.checks import (
     titles,
 )
 from canitrace.site.checks import no_telemetry as _no_telemetry
+from canitrace.site.fresh import STALE_DAYS, is_stale
 from canitrace.site.icons import icon
 from canitrace.site.layer import package_html
 from canitrace.site.markup import (
@@ -465,24 +466,46 @@ def _without_sidecar(subject: Subject, entries: Sequence[Entry], made: Doc | Non
     )
 
 
-def subject_page(subject: Subject, entries: Sequence[Entry], recipe: Doc) -> bytes:
+def freshness(recipe: Doc, as_of: str) -> tuple[str, str]:
+    """The hero's line with the measured dates and until when they count as current, and, when
+    the measurement is stale on ``as_of``, the note that says so (ADR-0035)."""
+    measured, until = recipe["measured"], recipe["stale_after"]
+    days = measured["from"]
+    if measured["to"] != days:
+        days = f"{days} to {measured['to']}"
+    line = f'<span class="small muted">Measured {esc(days)} · current until {esc(until)}</span>'
+    if not is_stale(measured["from"], as_of):
+        return line, ""
+    note = (
+        f'<p class="note" role="note"><b>Stale.</b> Measured {esc(days)}: more than '
+        f"{STALE_DAYS} days ago, so these results counted as current until {esc(until)}. The "
+        "SDK and its instrumentation may have changed since; take the numbers as a guide until "
+        "it is measured again.</p>\n"
+    )
+    return line, note
+
+
+def subject_page(subject: Subject, entries: Sequence[Entry], recipe: Doc, as_of: str) -> bytes:
     """The subject's page; ``recipe`` is its ``canitrace.recipe/1`` document, which the site
-    also publishes under ``api/v1/``."""
+    also publishes under ``api/v1/``. ``as_of`` is the date it is marked stale against."""
     found = verdict(entries, subject.beta)
     made = {r["role"]: r for r in recipe["recipes"]}
     scored: Score = score(entries, found)
     scenarios = _scenarios(entries)
     package = subject.package
+    dates, stale = freshness(recipe, as_of)
     hero = (
         '<p class="crumbs"><a href="../../index.html">All SDKs</a></p>\n'
         '<section class="hero rise">\n<div>\n'
         f"{meta(subject)}\n<h1>{esc(subject.family.title)}</h1>\n"
         f'<span class="pkg">{esc(package.name)} {esc(package.version)}</span><br>\n'
+        f"{dates}<br>\n"
         '<a class="go" href="#there">How to get there <span aria-hidden="true">↓</span></a>\n'
         f"</div>\n{ring(scored, 220, 8)}\n</section>\n"
     )
     there = (
         '<section class="block" id="there">\n<h2>How to get there</h2>\n'
+        f"{stale}"
         f'<p class="lead">{scored.lead()}</p>\n'
         + (winner_panel(subject, found, entries, made.get("recommended")) if found else "")
         + "</section>\n"

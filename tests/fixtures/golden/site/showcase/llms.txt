@@ -14,18 +14,18 @@ Rubric 2, measured 2026-12-18 to 2026-12-18. To instrument a repository, follow 
 - [Recipe schema](api/v1/schemas/recipe.json) and [index schema](api/v1/schemas/recipe-index.json): JSON Schema 2020-12. Drafts until the site is first published publicly.
 - Subject documents, `api/v1/subjects/<id>.json`, schema `canitrace.recipe/1`: the score, the verdict, the recipes and every setup compared. Links inside the JSON are relative: `href` to the index, `links.page`, `links.layers` and `layers[].page` to the site root.
 
-Version 1 of the format lives under `api/v1/`. Optional fields may be added; any other change gets `api/v2/`, and `v1` keeps being published for at least one rubric version after.
+Version 1 of the format lives under `api/v1/`. Every property in the schemas says in `x-contract` whether it is `public` or `internal`. A public field keeps its name, type and meaning in version 1; optional fields may be added, and new values may appear in the lists of layers, check areas, caveat kinds, gap outcomes and ecosystems. Any other change to a public field gets `api/v2/`, and `v1` keeps being published for at least one rubric version after. Internal fields (repository paths and digests, how the verdict was reached, what the prompt eval uses) may change or go away in version 1: do not depend on them.
 
 ## Subjects
 
-- [OpenAI Python SDK](api/v1/subjects/example-sdk.json): pypi `openai` 3.66.0; not measured out of the box, 83 with L2. Page: [example-sdk](subjects/example-sdk/index.html)
+- [OpenAI Python SDK](api/v1/subjects/example-sdk.json): pypi `openai` 3.66.0; not measured out of the box, 83 with L2; measured 2026-12-18, stale after 2027-03-18. Page: [example-sdk](subjects/example-sdk/index.html)
 
 ## What the numbers mean
 
 - Score: capability checks passing out of those scored, summed over the subject's scenarios, 0 to 100. Capability: the information is present and correct under any known name. Conformance (also given): under the exact semantic-convention name and type.
 - `score.out_of_box`: the SDK as installed, in an application that runs the OpenTelemetry SDK with OTLP export and nothing added for this SDK. `score.recommended`: the verdict's setup. `score.gain`: the difference. `score.in_process`: the best setup inside the process, when the verdict's runs next to it.
 - Setups (layers): L0 built in, default settings; L1 built in, all its telemetry options on; L2 the vendor's instrumentation; L3 the OpenTelemetry project's instrumentation; L3-auto the OpenTelemetry zero-code bundle as shipped; OBI eBPF instrumentation in a privileged sidecar, Linux only.
-- Freshness: every document carries its measured dates and rubric version. There is no build time.
+- Freshness: every document carries its measured dates, its rubric version and `stale_after`, 90 days after its oldest run. After that date the measurement counts as stale: the SDK or its instrumentation may have changed since. There is no build time; compare `stale_after` with today's date.
 
 ## Limits
 

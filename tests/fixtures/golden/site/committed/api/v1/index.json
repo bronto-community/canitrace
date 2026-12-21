@@ -27,6 +27,7 @@
           "percent": 81,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/openai-java.json"
         }
       ],
@@ -50,6 +51,7 @@
           "percent": 76,
           "out_of_box": 75,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/spring-ai-java.json"
         }
       ],
@@ -73,6 +75,7 @@
           "percent": 94,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/bedrock-java.json"
         }
       ]
@@ -98,6 +101,7 @@
           "percent": 83,
           "out_of_box": 73,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/anthropic-node.json"
         }
       ],
@@ -121,6 +125,7 @@
           "percent": 91,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/bedrock-node.json"
         }
       ],
@@ -144,6 +149,7 @@
           "percent": 81,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-21",
           "href": "subjects/openai-agents-node.json"
         }
       ],
@@ -167,6 +173,7 @@
           "percent": 92,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/vercel-ai-node.json"
         }
       ],
@@ -190,6 +197,7 @@
           "percent": 81,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/openai-node.json"
         }
       ]
@@ -215,6 +223,7 @@
           "percent": 85,
           "out_of_box": 73,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/anthropic-python.json"
         }
       ],
@@ -238,6 +247,7 @@
           "percent": 97,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/bedrock-python.json"
         }
       ],
@@ -261,6 +271,7 @@
           "percent": 70,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/gemini-python.json"
         }
       ],
@@ -284,6 +295,7 @@
           "percent": 98,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/langchain-python.json"
         }
       ],
@@ -307,6 +319,7 @@
           "percent": 81,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/langgraph-python.json"
         }
       ],
@@ -330,6 +343,7 @@
           "percent": 95,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/azure-openai-python.json"
         },
         {
@@ -351,6 +365,7 @@
           "percent": 100,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-18",
           "href": "subjects/openai-python.json"
         }
       ],
@@ -374,6 +389,7 @@
           "percent": 94,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-21",
           "href": "subjects/openai-agents-python.json"
         }
       ],
@@ -397,6 +413,7 @@
           "percent": 90,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/pydantic-ai-python.json"
         }
       ],
@@ -420,6 +437,7 @@
           "percent": 90,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-18",
           "href": "subjects/pydantic-ai-python.json"
         }
       ]

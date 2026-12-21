@@ -27,6 +27,7 @@
           "percent": 89,
           "out_of_box": 72,
           "pre_release": false,
+          "stale_after": "2027-03-11",
           "href": "subjects/anthropic-node.json"
         }
       ]
@@ -52,6 +53,7 @@
           "percent": 92,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-11",
           "href": "subjects/azure-openai-python.json"
         },
         {
@@ -73,6 +75,7 @@
           "percent": 100,
           "out_of_box": 0,
           "pre_release": true,
+          "stale_after": "2027-03-11",
           "href": "subjects/openai-python.json"
         }
       ],
@@ -96,6 +99,7 @@
           "percent": 100,
           "out_of_box": 0,
           "pre_release": false,
+          "stale_after": "2027-03-11",
           "href": "subjects/pydantic-ai-python.json"
         }
       ]

@@ -431,3 +431,10 @@ other telemetry than the one measured, and so did the eval's stub.
   optional field is not a new version (section 4). `instrument.md` says to install these too;
   the subject page names them under the install command. The pins guard (ADR-0030) checks them
   like the other pins, so an agent that lets them drift fails it.
+
+## Amendment, 2026-12-21: public and internal fields, and staleness
+
+ADR-0034 refines **Versioning** above: every property of the two schemas is marked
+`x-contract: public` or `internal`; the promise covers public fields, and internal ones may
+change within version 1. ADR-0035 adds `stale_after` to the recipe and the index entries and a
+"current until" line, and when stale a note, to the subject page.
