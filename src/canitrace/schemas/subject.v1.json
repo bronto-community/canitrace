@@ -43,7 +43,7 @@
     },
     "api": {
       "description": "The provider API the driver calls, which the mock speaks for it. Absent: openai.chat_completions. See ADR-0018.",
-      "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.chat_completions"]
+      "enum": ["anthropic.messages", "aws.bedrock.converse", "azure.ai.openai.chat_completions", "gcp.gemini.generate_content", "openai.chat_completions", "openai.responses"]
     },
     "lookup": {
       "description": "How a project's dependency leads to this subject, besides its package name (ADR-0027). Reviewed and kept small. hint: how to tell this subject from others behind the same package. also: further package names, written as the ecosystem normalises them (PEP 503 for pypi), that install the subject's package at the same version.",

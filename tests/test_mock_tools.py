@@ -19,6 +19,7 @@ from canitrace.mock import (
     bedrock_converse,
     gemini_generate_content,
     openai_chat,
+    openai_responses,
 )
 from canitrace.mock.openai_chat import Reply, Request
 from canitrace.rubric import load_scenario
@@ -223,6 +224,45 @@ GEMINI = Api(
     has_text=lambda r: any("text" in p for p in r["candidates"][0]["content"]["parts"]),
 )
 
+# --- OpenAI Responses ---------------------------------------------------------------------
+
+
+def _responses_body(tools: list[str]) -> Doc:
+    return {
+        "model": "mock-chat",
+        "input": [{"role": "user", "content": QUESTION}],
+        "tools": [{"type": "function", "name": n, "parameters": _schema()} for n in tools],
+    }
+
+
+def _responses_add_turn(body: Doc, calls: list[Call]) -> None:
+    for i, n, a in calls:
+        arguments = json.dumps({**a, "note": CANARY})
+        body["input"].append(
+            {"type": "function_call", "call_id": i, "name": n, "arguments": arguments}
+        )
+    for i, _, _ in calls:
+        body["input"].append({"type": "function_call_output", "call_id": i, "output": CANARY})
+
+
+def _responses_calls(reply: Doc) -> list[Call]:
+    items = [i for i in cast(list[Doc], reply["output"]) if i["type"] == "function_call"]
+    return [(i["call_id"], i["name"], json.loads(i["arguments"])) for i in items]
+
+
+RESPONSES = Api(
+    name=openai_responses.API,
+    path="/v1/responses",
+    respond=openai_responses.respond,
+    body=_responses_body,
+    add_turn=_responses_add_turn,
+    calls=_responses_calls,
+    finish=lambda r: r["status"],
+    usage=lambda r: (r["usage"]["input_tokens"], r["usage"]["output_tokens"]),
+    response_id=lambda r: r["id"],
+    has_text=lambda r: any(i["type"] == "message" for i in r["output"]),
+)
+
 APIS = [
     _openai_api(openai_chat.API, "/v1/chat/completions", "mock-chat", openai_chat.respond),
     _openai_api(
@@ -234,6 +274,7 @@ APIS = [
     ANTHROPIC,
     BEDROCK,
     GEMINI,
+    RESPONSES,
 ]
 SCENARIOS = ("tool.call", "agent.loop")
 

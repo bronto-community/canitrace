@@ -1,0 +1,14 @@
+{
+  "schema": "canitrace.scenario/1",
+  "id": "chat.error",
+  "version": 1,
+  "api": "openai.responses",
+  "description": "One response that the provider rejects with HTTP 429, with retries turned off.",
+  "truth": {
+    "calls": 1,
+    "operation": "chat",
+    "provider": "openai",
+    "request_model": "mock-chat",
+    "error": true
+  }
+}

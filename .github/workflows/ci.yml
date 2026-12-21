@@ -23,7 +23,8 @@ jobs:
   check:
     name: check (python ${{ matrix.python }})
     runs-on: ubuntu-24.04
-    # pytest alone takes 16 to 20 minutes since the rubric 2 site tests (2026-12-17).
+    # pytest took 16 to 20 minutes serially since the rubric 2 site tests (2026-12-17); -n auto
+    # splits it over the runner's cores.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -41,7 +42,9 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pyright
-      - run: uv run pytest -m "not docker"
+      # CI runners are dedicated, so the tests fan out over every core (pytest-xdist); locally
+      # the default stays serial, `-n 4` is the most to ask of a shared machine.
+      - run: uv run pytest -m "not docker" -n auto
       - run: uv run zizmor --offline .github/workflows/
 
   subjects:

@@ -20,6 +20,7 @@ from canitrace.mock import (
     bedrock_converse,
     gemini_generate_content,
     openai_chat,
+    openai_responses,
 )
 from canitrace.mock.openai_chat import MAX_BODY_BYTES, Reply, Request, journal_line
 
@@ -35,6 +36,7 @@ def _route(route: tuple[str, str]) -> Served:
 
 PROTOCOLS: dict[str, tuple[Served, Respond]] = {
     openai_chat.API: (_route(openai_chat.ROUTE), openai_chat.respond),
+    openai_responses.API: (_route(openai_responses.ROUTE), openai_responses.respond),
     anthropic_messages.API: (_route(anthropic_messages.ROUTE), anthropic_messages.respond),
     azure_openai_chat.API: (_route(azure_openai_chat.ROUTE), azure_openai_chat.respond),
     bedrock_converse.API: (bedrock_converse.served, bedrock_converse.respond),
@@ -45,7 +47,8 @@ PROTOCOLS: dict[str, tuple[Served, Respond]] = {
 }
 """Each API the mock speaks: which requests are for its one operation, and its pure core
 (ADR-0011, ADR-0018). Bedrock's and Gemini's routes have the model in their path (ADR-0022,
-ADR-0023); Azure OpenAI's is OpenAI's under the prefix /openai (ADR-0025)."""
+ADR-0023); Azure OpenAI's is OpenAI's under the prefix /openai (ADR-0025). OpenAI's Responses API
+shares the Chat Completions mock's base URL; a streamed response is sent whole."""
 
 SOCKET_TIMEOUT_SECONDS = 10
 

@@ -141,3 +141,26 @@ def test_run_bootstrap_fails_loudly(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     monkeypatch.setattr(tool.subprocess, "run", fake_run)
     with pytest.raises(SystemExit, match="no matching dist"):
         tool.run_bootstrap(tmp_path / "l0.txt", "python", ("d==1", "e==2"))
+
+
+def test_bootstrap_list_is_installed_until_it_is_stable(tmp_path: Path) -> None:
+    """Installing one list can make bootstrap print more (asgi behind starlette): iterate."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    state = tmp_path / "state"
+    (bin_dir / "opentelemetry-bootstrap").write_text(
+        f'#!/bin/sh\necho a==1\n[ -e "{state}" ] && echo b==1\nexit 0\n', "utf-8"
+    )
+    (bin_dir / "pip").write_text(f'#!/bin/sh\ntouch "{state}"\n', "utf-8")
+    for tool_name in ("opentelemetry-bootstrap", "pip"):
+        (bin_dir / tool_name).chmod(0o755)
+    script = tool.FIXED_POINT.replace("/tmp/", f"{tmp_path}/")  # noqa: S108
+    done = subprocess.run(  # noqa: S603
+        ["/bin/sh", "-c", script],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ["a==1", "b==1"]
