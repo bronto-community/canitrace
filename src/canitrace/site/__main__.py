@@ -2,14 +2,16 @@
 
     python -m canitrace.site --results results --out site \
         [--evidence-url https://github.com/OWNER/NAME/releases/download] \
-        [--base-url https://OWNER.github.io/NAME] [--catalogue subjects]
+        [--base-url https://OWNER.github.io/NAME] [--catalogue subjects] [--as-of YYYY-MM-DD]
 
 Reads only the results tree, the packaged rubric and scenarios it names, and the catalogue
 entries of its subjects, which must match the results' manifests. Replaces an earlier
 build in --out but refuses to touch a non-empty directory that holds no built site. Prints the
 path of index.html. With --evidence-url, each evidence digest links to its bundle, a release
 asset (ADR-0024). With --base-url, the start page's prompt for a coding agent, llms.txt and
-instrument.md link under it; without it, they link relative to the site root. Exits 0 when
+instrument.md link under it; without it, they link relative to the site root. --as-of is the
+date subject pages are marked stale against (ADR-0035), such as the commit's date; without it,
+the newest run's date in the results. The api/v1 documents never depend on it. Exits 0 when
 the site was written, 1 otherwise.
 """
 
@@ -38,6 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--catalogue", type=Path, default=CATALOGUE_DIR, help="subject catalogue directory"
     )
+    parser.add_argument("--as-of", help="the date pages are marked stale against, YYYY-MM-DD")
     return parser
 
 
@@ -45,7 +48,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         files = build(
-            args.results, args.evidence_url, catalogue=args.catalogue, base_url=args.base_url
+            args.results,
+            args.evidence_url,
+            catalogue=args.catalogue,
+            base_url=args.base_url,
+            as_of=args.as_of,
         )
         write(files, args.out)
     except (CatalogueError, DocumentError, ResultsError, SiteError, OSError) as error:

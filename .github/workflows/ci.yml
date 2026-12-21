@@ -192,9 +192,11 @@ jobs:
         env:
           SITE_BASE_URL: ${{ vars.SITE_BASE_URL }}
       # Evidence digests link to their bundles, this repository's release assets (ADR-0024).
+      # Subject pages are marked stale against the commit's date, not the clock (ADR-0035).
       - run: >-
           uv run python -m canitrace.site --results results --out site
           --evidence-url "$EVIDENCE_URL" --base-url "$BASE_URL"
+          --as-of "$(git log -1 --format=%cs)"
         env:
           EVIDENCE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download
           BASE_URL: ${{ steps.base.outputs.url }}

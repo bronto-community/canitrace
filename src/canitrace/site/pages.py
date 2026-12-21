@@ -18,6 +18,7 @@ from typing import Any
 from canitrace.catalogue import Subject
 from canitrace.results import Entry
 from canitrace.site import agents
+from canitrace.site.fresh import default_as_of
 from canitrace.site.layer import headline, layer_page
 from canitrace.site.markup import (
     INDEX_PAGE,
@@ -50,6 +51,7 @@ def render(
     subjects: Mapping[str, Subject],
     evidence_url: str | None = None,
     base_url: str | None = None,
+    as_of: str | None = None,
 ) -> dict[str, bytes]:
     """Every file of the site by its path, from the committed result entries and the catalogue
     entries of their subjects.
@@ -58,7 +60,11 @@ def render(
     (``https://github.com/OWNER/NAME/releases/download``), every evidence digest links to its
     bundle (ADR-0024), in the pages and in each ``api/v1`` document. ``base_url`` is where the
     site is served: the agent prompt, ``llms.txt`` and ``instrument.md`` link under it.
+    ``as_of`` is the date subject pages are marked stale against (ADR-0035); by default the
+    newest run's date in ``entries``. Documents never depend on it.
     """
+    if as_of is None:
+        as_of = default_as_of(m["created_at"][:10] for e in entries for m in e.manifests)
     by_subject: dict[str, list[Entry]] = {}
     for entry in sorted(entries, key=lambda e: (e.subject_id, e.layer, e.scenario)):
         by_subject.setdefault(entry.subject_id, []).append(entry)
@@ -69,7 +75,9 @@ def render(
         subject = subjects[subject_id]
         documents[subject_id] = document(subject, group, evidence_url)
         files[agents.subject_path(subject_id)] = agents.dump(documents[subject_id])
-        files[subject_page_path(subject_id)] = subject_page(subject, group, documents[subject_id])
+        files[subject_page_path(subject_id)] = subject_page(
+            subject, group, documents[subject_id], as_of
+        )
         files[layers_page_path(subject_id)] = layers_page(subject, group)
         scenarios = sorted({e.scenario for e in group})
         for layer in sorted({e.layer for e in group}):

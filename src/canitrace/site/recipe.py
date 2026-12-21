@@ -57,6 +57,7 @@ from canitrace.evidence import release_tag
 from canitrace.results import Entry
 from canitrace.runner import launcher, obi, plan
 from canitrace.site.checks import AREA_TITLES, Summed, area, check_order, summed
+from canitrace.site.fresh import stale_after
 from canitrace.site.markup import layer_page_path, layers_page_path, subject_dir
 from canitrace.site.score import in_process, percent, score
 from canitrace.site.setups import OUT_OF_THE_BOX, outside, setup
@@ -815,6 +816,7 @@ def document(subject: Subject, entries: Sequence[Entry], evidence_url: str | Non
     scored = score(entries, found)
     inside = in_process(entries) if found and outside(found.winner.layer) else None
     inputs = [e.result["inputs"] for e in entries]
+    measured = _dates(entries)
     doc: Doc = {
         "schema": SCHEMA,
         "subject": {
@@ -836,7 +838,8 @@ def document(subject: Subject, entries: Sequence[Entry], evidence_url: str | Non
             "semconv": _one((i["semconv"] for i in inputs), "semantic conventions"),
         },
         "scenarios": [scenario_id(s) for s in sorted({e.scenario for e in entries})],
-        "measured": _dates(entries),
+        "measured": measured,
+        "stale_after": stale_after(measured["from"]),
         "score": {
             "axis": "capability",
             "out_of_box": standing_doc(scored.out_of_the_box) if scored.out_of_the_box else None,

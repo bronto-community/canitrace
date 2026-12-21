@@ -41,6 +41,7 @@
     "from": "2026-12-10",
     "to": "2026-12-10"
   },
+  "stale_after": "2027-03-10",
   "score": {
     "axis": "capability",
     "out_of_box": {

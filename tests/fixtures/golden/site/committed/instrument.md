@@ -176,6 +176,8 @@ For each SDK or framework you found, tell the user:
   measured) to the applied recipe's `standing.percent`, out of 100; `expect.summary`; each gap
   in `expect.gaps`;
 - every caveat in `caveats`, pre-release packages first;
+- if today is after the subject's `stale_after`: that the measurement is stale, more than
+  90 days old, and the SDK or its instrumentation may have changed since;
 - the sidecar, if step 8 applies, and its score;
 - if `expect.content.captured` is `true`: that prompts and replies are not recorded, and that
   `expect.content.setting` turns that on;

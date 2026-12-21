@@ -28,6 +28,7 @@ from importlib import resources
 from typing import Any
 
 from canitrace.documents import DocumentError, validate
+from canitrace.site.fresh import STALE_DAYS
 from canitrace.site.recipe import RecipeError
 from canitrace.site.verdict import is_pre_release
 
@@ -95,6 +96,7 @@ def _entry(doc: Doc) -> Doc:
         "pre_release": any(
             c["kind"] == "pre-release" for r in doc["recipes"] for c in r["caveats"]
         ),
+        "stale_after": doc["stale_after"],
         "href": f"subjects/{subject['id']}.json",
     }
 
@@ -194,7 +196,8 @@ def llms(documents: Mapping[str, Doc], found: Doc, base_url: str | None = None) 
         )
         subjects.append(
             f"- [{md(doc['subject']['title'])}]({root}{subject_path(subject_id)}): "
-            f"{package['ecosystem']} `{package['name']}` {package['version']}; {gets}. "
+            f"{package['ecosystem']} `{package['name']}` {package['version']}; {gets}; "
+            f"measured {doc['measured']['from']}, stale after {doc['stale_after']}. "
             f"Page: [{subject_id}]({root}{doc['links']['page']}index.html)"
         )
     text = LLMS.format(
@@ -203,6 +206,7 @@ def llms(documents: Mapping[str, Doc], found: Doc, base_url: str | None = None) 
         scored=SCORED[found["rubric"]],
         start=found["measured"]["from"],
         end=found["measured"]["to"],
+        stale_days=STALE_DAYS,
         subjects="\n".join(subjects),
     )
     return text.encode("utf-8")
@@ -215,7 +219,7 @@ def _pct(standing: Doc | None) -> str:
 def instrument(base_url: str | None = None) -> bytes:
     """``instrument.md``, the procedure for coding agents, for format version 1."""
     site = f"{base_url}/" if base_url else "the directory this file is in"
-    return INSTRUMENT.format(root=_root(base_url), site=site).encode("utf-8")
+    return INSTRUMENT.format(root=_root(base_url), site=site, stale_days=STALE_DAYS).encode("utf-8")
 
 
 SCORED = {
@@ -259,8 +263,13 @@ site is first published publicly.
 verdict, the recipes and every setup compared. Links inside the JSON are relative: `href` to \
 the index, `links.page`, `links.layers` and `layers[].page` to the site root.
 
-Version 1 of the format lives under `api/v1/`. Optional fields may be added; any other change \
-gets `api/v2/`, and `v1` keeps being published for at least one rubric version after.
+Version 1 of the format lives under `api/v1/`. Every property in the schemas says in \
+`x-contract` whether it is `public` or `internal`. A public field keeps its name, type and \
+meaning in version 1; optional fields may be added, and new values may appear in the lists of \
+layers, check areas, caveat kinds, gap outcomes and ecosystems. Any other change to a public \
+field gets `api/v2/`, and `v1` keeps being published for at least one rubric version after. \
+Internal fields (repository paths and digests, how the verdict was reached, what the prompt eval \
+uses) may change or go away in version 1: do not depend on them.
 
 ## Subjects
 
@@ -279,8 +288,10 @@ verdict's runs next to it.
 the vendor's instrumentation; L3 the OpenTelemetry project's instrumentation; L3-auto the \
 OpenTelemetry zero-code bundle as shipped; OBI eBPF instrumentation in a privileged sidecar, \
 Linux only.
-- Freshness: every document carries its measured dates and rubric version. There is no build \
-time.
+- Freshness: every document carries its measured dates, its rubric version and `stale_after`, \
+{stale_days} days after its oldest run. After that date the measurement counts as stale: the SDK \
+or its instrumentation may have changed since. There is no build time; compare `stale_after` \
+with today's date.
 
 ## Limits
 
@@ -473,6 +484,8 @@ For each SDK or framework you found, tell the user:
   measured) to the applied recipe's `standing.percent`, out of 100; `expect.summary`; each gap
   in `expect.gaps`;
 - every caveat in `caveats`, pre-release packages first;
+- if today is after the subject's `stale_after`: that the measurement is stale, more than
+  {stale_days} days old, and the SDK or its instrumentation may have changed since;
 - the sidecar, if step 8 applies, and its score;
 - if `expect.content.captured` is `true`: that prompts and replies are not recorded, and that
   `expect.content.setting` turns that on;
