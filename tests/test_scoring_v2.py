@@ -459,6 +459,45 @@ def test_turn_groups_tolerate_clock_skew_between_processes() -> None:
     assert turn_groups([first, second]) == [(first,), (second,)]
 
 
+SDK_SOURCE = {"scope": "com.anthropic.sdk.typescript", "resource": {"service.name": "driver"}}
+OBI_SOURCE = {"scope": "", "resource": {"service.name": "driver", "service.instance.id": "obi:1"}}
+
+
+def timed(source: Mapping[str, Any], start: float, end: float) -> Span:
+    """A call span from ``source`` running from ``start`` to ``end`` milliseconds."""
+    return Span("chat", "CLIENT", "UNSET", {}, start=int(start * MS), end=int(end * MS), **source)
+
+
+def test_turn_groups_take_a_short_call_seen_late_by_an_ebpf_sidecar() -> None:
+    """anthropic-node under OBI, agent.loop, measured (evidence 31c155e7): the SDK starts its
+    span at a whole millisecond and OBI sees the request 1 to 4 ms later. On the 2 ms second call
+    OBI's span here ends 1.2 ms after the SDK's (measured 0.01 ms before; shifted as on a CI
+    runner), so it overlaps it by less than half and the overlap rule alone made it a turn."""
+    sdk_1, obi_1 = timed(SDK_SOURCE, 0, 27.058), timed(OBI_SOURCE, 14.424, 25.486)
+    sdk_2, obi_2 = timed(SDK_SOURCE, 29, 34.289), timed(OBI_SOURCE, 33.369, 35.48)
+    sdk_3, obi_3 = timed(SDK_SOURCE, 35, 80.568), timed(OBI_SOURCE, 38.114, 80.322)
+    groups = turn_groups([obi_3, sdk_3, obi_2, sdk_2, obi_1, sdk_1])
+    assert groups == [(sdk_1, obi_1), (sdk_2, obi_2), (sdk_3, obi_3)]
+    # The same timings from one instrumentation are two calls: it records one span per call.
+    late = timed(SDK_SOURCE, 33.369, 35.48)
+    assert turn_groups([sdk_2, late]) == [(sdk_2,), (late,)]
+
+
+def test_turn_groups_keep_consecutive_calls_of_one_instrumentation_apart() -> None:
+    # Touching at the edges, as a Node SDK's calls do (measured: 0.16 ms of overlap).
+    first, second = timed(SDK_SOURCE, 0, 23.16), timed(SDK_SOURCE, 23, 28.65)
+    assert turn_groups([first, second]) == [(first,), (second,)]
+    # A short next call that starts inside the first and ends within 2 ms of its end.
+    short = timed(SDK_SOURCE, 23, 24.5)
+    assert turn_groups([short, first]) == [(first,), (short,)]
+    # Only another instrumentation's span with that timing is taken as the same call.
+    other = timed(OBI_SOURCE, 23, 24.5)
+    assert turn_groups([other, first]) == [(first, other)]
+    # And not when it ends further from the group's end than the tolerance.
+    longer = timed(OBI_SOURCE, 23, 25.5)
+    assert turn_groups([longer, first]) == [(first,), (longer,)]
+
+
 def test_tool_call_scenario_scores_call_checks_only() -> None:
     """tool.call: the application runs the tool; tool spans may appear but are not scored."""
     truth = load_scenario("tool.call", 1)["truth"]
