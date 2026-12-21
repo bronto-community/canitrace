@@ -3,7 +3,7 @@
   "rubric": "2",
   "measured": {
     "from": "2026-12-18",
-    "to": "2026-12-18"
+    "to": "2026-12-21"
   },
   "packages": {
     "maven": {
@@ -122,6 +122,29 @@
           "out_of_box": 0,
           "pre_release": false,
           "href": "subjects/bedrock-node.json"
+        }
+      ],
+      "@openai/agents": [
+        {
+          "subject": "openai-agents-node",
+          "title": "OpenAI Agents SDK on Node.js",
+          "family": {
+            "id": "openai-agents",
+            "title": "OpenAI Agents SDK",
+            "kind": "framework"
+          },
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "0.23.2",
+          "range": ">=0.23.2 <0.24.0",
+          "basis": "same-minor",
+          "recommended": "OBI",
+          "runs": "sidecar",
+          "in_process": "L3",
+          "percent": 81,
+          "out_of_box": 0,
+          "pre_release": false,
+          "href": "subjects/openai-agents-node.json"
         }
       ],
       "ai": [
@@ -329,6 +352,29 @@
           "out_of_box": 0,
           "pre_release": true,
           "href": "subjects/openai-python.json"
+        }
+      ],
+      "openai-agents": [
+        {
+          "subject": "openai-agents-python",
+          "title": "OpenAI Agents SDK (Python)",
+          "family": {
+            "id": "openai-agents",
+            "title": "OpenAI Agents SDK",
+            "kind": "framework"
+          },
+          "api": "openai.chat_completions",
+          "hint": null,
+          "measured_version": "0.27.0",
+          "range": ">=0.27.0,<0.28",
+          "basis": "same-minor",
+          "recommended": "L3",
+          "runs": "in-process",
+          "in_process": "L3",
+          "percent": 94,
+          "out_of_box": 0,
+          "pre_release": true,
+          "href": "subjects/openai-agents-python.json"
         }
       ],
       "pydantic-ai": [

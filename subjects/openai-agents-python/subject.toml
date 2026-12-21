@@ -1,0 +1,167 @@
+# The OpenAI Agents SDK for Python (`openai-agents`) calling the Chat Completions API against the
+# OpenAI Chat Completions mock (ADR-0011), as one agent with function tools. Regenerate the locks
+# from the repository root, L0 first, since the other layers are constrained to L0's versions:
+#
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/openai-agents-python/L0/requirements.in -o subjects/openai-agents-python/L0/requirements.txt
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/openai-agents-python/L3/requirements.in -o subjects/openai-agents-python/L3/requirements.txt
+#
+# L3-auto's requirements.in is generated, not written (ADR-0019); regenerate it first, then its lock:
+#
+#   uv run python tools/bootstrap_requirements.py openai-agents-python
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --no-annotate \
+#     subjects/openai-agents-python/L3-auto/requirements.in -o subjects/openai-agents-python/L3-auto/requirements.txt
+#
+# To move the subject's and the layers' own packages to their newest releases past a seven-day
+# cool-down (ADR-0017; `--check` only reports the drift):
+#
+#   uv run python -m canitrace.refresh openai-agents-python
+#
+# API: the SDK calls the Responses API by default (openai-agents 0.27.0, models/openai_provider.py;
+# set_default_openai_api switches it). The mock speaks Chat Completions only (ADR-0011, ADR-0033: no
+# Responses document, no `openai.responses` mock), so the driver builds the agent with
+# OpenAIChatCompletionsModel, the SDK's own Chat Completions model class. Measuring Responses
+# needs a mock and scenario documents for it first.
+#
+# Layers, researched 2026-12-18 (ADR-0013: chosen by dated research, never from memory):
+# - native: openai-agents 0.27.0 (Python >= 3.10; openai 3.73.0 as its dependency). Its own tracing
+#   is not OpenTelemetry: it hands traces to processors, and the default one exports them to
+#   OpenAI's tracing backend (api.openai.com) with OPENAI_API_KEY. Nothing in the package emits
+#   OpenTelemetry signals, so there is no L1 (as for vercel-ai-node: no native option makes
+#   OpenTelemetry telemetry without adding a package). L0 and OBI switch the SDK's tracing off
+#   (OPENAI_AGENTS_DISABLE_TRACING=1), so nothing leaves the sandbox.
+#   https://pypi.org/project/openai-agents/0.27.0/  https://openai.github.io/openai-agents-python/tracing/
+# - vendor first-class: none. OpenAI publishes no OpenTelemetry package for the SDK.
+# - OpenTelemetry community: opentelemetry-instrumentation-genai-openai-agents 1.3b0 (beta; Python
+#   >= 3.11) from https://github.com/open-telemetry/opentelemetry-python-genai
+#   (instrumentation/opentelemetry-instrumentation-genai-openai-agents), with
+#   opentelemetry-instrumentation-genai-openai 1.3b0 for the chat spans, which its documentation
+#   says the agents package does not emit, and opentelemetry-util-genai 1.3b0. Both register an
+#   opentelemetry_instrumentor entry point, so they run zero-code under opentelemetry-instrument
+#   (**L3**, as for every OpenTelemetry-project instrumentation, ADR-0013). The agents
+#   instrumentation is a trace processor on the SDK's own tracing: it emits invoke_workflow,
+#   invoke_agent and execute_tool spans, and the SDK's tracing therefore stays on.
+#   OTEL_PYTHON_OPENAI_AGENTS_DISABLE_TRACE_EXPORT=true removes the SDK's OpenAI exporter
+#   (instrument(disable_openai_trace_export=True)). Content capture is left at its default.
+#   Not the upstream package: opentelemetry-instrumentation-openai-agents on PyPI (0.64.1) is
+#   Traceloop's.
+#   https://pypi.org/project/opentelemetry-instrumentation-genai-openai-agents/1.3b0/
+#   https://pypi.org/project/opentelemetry-instrumentation-genai-openai/1.3b0/
+# - Third-party (L4, not measured): Arize's openinference-instrumentation-openai-agents 2.9.4
+#   (OpenInference attributes) and Traceloop's opentelemetry-instrumentation-openai-agents 0.64.1
+#   (OpenLLMetry attributes).
+#
+# L3-auto, researched 2026-12-18 (ADR-0019): the OpenTelemetry project's zero-code bundle as its
+# documentation installs it (pip install opentelemetry-distro opentelemetry-exporter-otlp;
+# opentelemetry-bootstrap -a install), nothing added by hand, deprecated packages included.
+# opentelemetry-distro 0.67b1 is the release paired with L0's OpenTelemetry SDK. The list was
+# produced with opentelemetry-bootstrap 0.67b1 outside Docker, in a Python 3.14 environment with
+# L0's lock; rerun tools/bootstrap_requirements.py before measuring to confirm. It finds openai
+# (the deprecated opentelemetry-instrumentation-openai-v2) and the client and server libraries
+# the SDK pulls in (mcp: click, starlette); nothing for openai-agents.
+#   https://opentelemetry.io/docs/zero-code/python/
+#   https://pypi.org/project/opentelemetry-distro/0.67b1/
+#
+# OBI, researched 2026-12-18 (ADR-0021): OpenTelemetry eBPF Instrumentation v1.0.1 (2026-12-11),
+# the same image as every other subject, run as a privileged sidecar next to the unchanged L0
+# image. It reads the HTTP bytes the
+# process sends and receives and, with payload extraction on, turns calls it recognises as OpenAI
+# (by the openai-* response headers) into GenAI spans and metrics.
+# The image is pinned in src/canitrace/runner/images.Dockerfile; packages below must match it.
+#   https://github.com/open-telemetry/opentelemetry-ebpf-instrumentation/tree/v1.0.1
+#   https://hub.docker.com/r/otel/ebpf-instrument
+
+schema = "canitrace.subject/1"
+id = "openai-agents-python"
+title = "OpenAI Agents SDK (Python)"
+family = { id = "openai-agents", title = "OpenAI Agents SDK", kind = "framework" }
+language = "python"
+package = { ecosystem = "pypi", name = "openai-agents", version = "0.27.0" }
+runtime = { name = "python", image = "python" }
+lock_format = "requirements-txt"
+scenarios = ["agent.loop", "chat.basic", "chat.cached", "chat.error", "tool.call"]
+not_applicable = []
+
+[layers.L0]
+description = """\
+An Agent with an OpenAIChatCompletionsModel, default settings. The SDK has no OpenTelemetry \
+output of its own; its tracing to OpenAI is off. A set-up file starts the OpenTelemetry SDK with \
+OTLP export, as an application would."""
+packages = []
+config = { OPENAI_AGENTS_DISABLE_TRACING = "1" }
+lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"
+
+[layers.L3]
+description = """\
+L0 plus the OpenTelemetry project's OpenAI Agents instrumentation and its OpenAI instrumentation \
+(for the chat spans), run under opentelemetry-instrument. The SDK's tracing is on, as the agents \
+instrumentation hooks into it, with its OpenAI exporter removed. Content capture off."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-openai", version = "1.3b0" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-genai-openai-agents", version = "1.3b0" },
+  { ecosystem = "pypi", name = "opentelemetry-util-genai", version = "1.3b0" },
+]
+lock = "L3/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
+
+# The distro defaults to OTLP/gRPC; OTLP/HTTP matches the other layers. The service name is the
+# one the driver gives in L0. Content capture is set to its default, to make it explicit.
+# OTEL_PYTHON_OPENAI_AGENTS_DISABLE_TRACE_EXPORT keeps the SDK's traces from going to OpenAI.
+[layers.L3.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT = "no_content"
+OTEL_PYTHON_OPENAI_AGENTS_DISABLE_TRACE_EXPORT = "true"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.L3-auto]
+description = """\
+The OpenTelemetry project's zero-code bundle exactly as shipped: L0 plus opentelemetry-distro, \
+the OTLP exporter and every instrumentation opentelemetry-bootstrap lists for it (none for the \
+SDK), run under opentelemetry-instrument, exporting OTLP/HTTP."""
+packages = [
+  { ecosystem = "pypi", name = "opentelemetry-distro", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-exporter-otlp", version = "1.46.1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asgi", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-asyncio", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-click", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-dbapi", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-exceptions", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-grpc", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-httpx", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-logging", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-openai-v2", version = "2.4b0" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-requests", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-sqlite3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-starlette", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-threading", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-tortoiseorm", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-urllib3", version = "0.67b1" },
+  { ecosystem = "pypi", name = "opentelemetry-instrumentation-wsgi", version = "0.67b1" },
+]
+lock = "L3-auto/requirements.txt"
+start = "opentelemetry-instrument python {entrypoint}"
+
+# The OTLP settings of L3: the distro defaults to OTLP/gRPC, the sandbox's collector is wired for
+# OTLP/HTTP, and the service name is the driver's. Nothing else is set: the bundle's defaults. (The
+# driver switches the SDK's own tracing, which exports to OpenAI, off.)
+[layers.L3-auto.config]
+OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+OTEL_SERVICE_NAME = "canitrace-driver"
+
+[layers.OBI]
+description = """\
+The SDK as in L0, with nothing added to its process. OpenTelemetry eBPF Instrumentation (OBI) \
+runs in a privileged sidecar and instruments the Python process from outside with eBPF, with \
+HTTP payload extraction for OpenAI and Anthropic on. L0's image, lock and settings."""
+packages = [
+  { ecosystem = "oci", name = "otel/ebpf-instrument", version = "v1.0.1" },
+]
+config = { OPENAI_AGENTS_DISABLE_TRACING = "1" }
+lock = "L0/requirements.txt"
+start = "python {entrypoint}"
+bootstrap = "../_shared/python/telemetry.py"

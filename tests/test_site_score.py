@@ -129,6 +129,8 @@ def test_the_gain_is_never_negative_for_the_committed_results() -> None:
         "gemini-python": (0, 70),
         "langchain-python": (0, 98),
         "langgraph-python": (0, 81),
+        "openai-agents-node": (0, 81),
+        "openai-agents-python": (0, 94),
         "openai-java": (0, 81),
         "openai-node": (0, 81),
         "openai-python": (0, 100),

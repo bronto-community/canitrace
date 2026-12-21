@@ -41,7 +41,7 @@ MARKER = "# opentelemetry-bootstrap -a requirements, verbatim:"
 EXPORTER = "opentelemetry-exporter-otlp"
 DISTRO = "opentelemetry-distro"
 
-_SCRIPT = """\
+_SETUP = """\
 set -eu
 pip install -q --no-cache-dir --disable-pip-version-check --root-user-action=ignore \\
     --no-deps --require-hashes --only-binary=:all: -r /in/L0.txt >&2
@@ -49,8 +49,29 @@ pip freeze > /tmp/l0-pins.txt
 pip install -q --no-cache-dir --disable-pip-version-check --root-user-action=ignore \\
     --only-binary=:all: -c /tmp/l0-pins.txt "$1" "$2" >&2
 opentelemetry-bootstrap --version >&2
-opentelemetry-bootstrap -a requirements
 """
+
+FIXED_POINT = """\
+# What bootstrap lists depends on what is installed (an instrumentation's own dependencies,
+# such as asgiref behind starlette's, make further instrumentations eligible), so install its list
+# until it prints the same list again: the lock installs the bundle, and the bundle must be stable.
+previous=""
+for _ in 1 2 3 4 5 6 7 8; do
+    current=$(opentelemetry-bootstrap -a requirements)
+    if [ "$current" = "$previous" ]; then
+        printf '%s\\n' "$current"
+        exit 0
+    fi
+    printf '%s\\n' "$current" > /tmp/bundle.txt
+    pip install -q --no-cache-dir --disable-pip-version-check --root-user-action=ignore \\
+        --only-binary=:all: -c /tmp/l0-pins.txt -r /tmp/bundle.txt >&2
+    previous=$current
+done
+echo "opentelemetry-bootstrap's list did not settle" >&2
+exit 1
+"""
+
+_SCRIPT = _SETUP + FIXED_POINT
 
 
 def bundle_pins(l0_pins: dict[str, str]) -> tuple[str, str]:

@@ -2,7 +2,7 @@
 
 > How much OpenTelemetry GenAI telemetry AI SDKs and frameworks emit, out of the box and with each setup measured, and how to set up the best one. Every number comes from running the SDK against a scripted mock model in a sealed sandbox and scoring what it exported against a versioned rubric. The recipes (packages, environment, set-up file, start command) are generated from what ran; none is written by hand.
 
-Rubric 2, measured 2026-12-18 to 2026-12-18. To instrument a repository, follow [instrument.md](instrument.md).
+Rubric 2, measured 2026-12-18 to 2026-12-21. To instrument a repository, follow [instrument.md](instrument.md).
 
 ## Instructions
 
@@ -27,6 +27,8 @@ Version 1 of the format lives under `api/v1/`. Optional fields may be added; any
 - [Gemini API via the Google GenAI SDK for Python (google-genai)](api/v1/subjects/gemini-python.json): pypi `google-genai` 3.9.0; 0 out of the box, 70 with OBI. Page: [gemini-python](subjects/gemini-python/index.html)
 - [LangChain (Python)](api/v1/subjects/langchain-python.json): pypi `langchain` 1.6.0; 0 out of the box, 98 with L3. Page: [langchain-python](subjects/langchain-python/index.html)
 - [LangGraph (Python)](api/v1/subjects/langgraph-python.json): pypi `langgraph` 1.3.3; 0 out of the box, 81 with OBI. Page: [langgraph-python](subjects/langgraph-python/index.html)
+- [OpenAI Agents SDK on Node.js](api/v1/subjects/openai-agents-node.json): npm `@openai/agents` 0.23.2; 0 out of the box, 81 with OBI. Page: [openai-agents-node](subjects/openai-agents-node/index.html)
+- [OpenAI Agents SDK (Python)](api/v1/subjects/openai-agents-python.json): pypi `openai-agents` 0.27.0; 0 out of the box, 94 with L3. Page: [openai-agents-python](subjects/openai-agents-python/index.html)
 - [OpenAI Java SDK](api/v1/subjects/openai-java.json): maven `com.openai:openai-java` 5.2.0; 0 out of the box, 81 with OBI. Page: [openai-java](subjects/openai-java/index.html)
 - [OpenAI TypeScript SDK on Node.js](api/v1/subjects/openai-node.json): npm `openai` 7.72.0; 0 out of the box, 81 with OBI. Page: [openai-node](subjects/openai-node/index.html)
 - [OpenAI Python SDK](api/v1/subjects/openai-python.json): pypi `openai` 3.66.0; 0 out of the box, 100 with L3. Page: [openai-python](subjects/openai-python/index.html)

@@ -326,6 +326,8 @@ def test_verdicts_of_the_committed_results() -> None:
         "gemini-python": ("OBI", "capability", "L3-auto", False),
         "langchain-python": ("L3", "capability", "OBI", True),
         "langgraph-python": ("OBI", "capability", "L1", False),
+        "openai-agents-node": ("OBI", "capability", "L3", False),
+        "openai-agents-python": ("L3", "capability", "OBI", True),
         "openai-java": ("OBI", "capability", "L3-auto", False),
         "openai-node": ("OBI", "capability", "L3-auto", False),
         "openai-python": ("L3", "capability", "OBI", True),
