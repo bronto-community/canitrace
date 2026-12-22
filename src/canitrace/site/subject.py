@@ -29,11 +29,13 @@ from canitrace.site.markup import (
     code,
     esc,
     facts,
+    layers_page_path,
     meta,
     page,
     plural,
     ring,
     subject_name,
+    subject_page_path,
 )
 from canitrace.site.score import Score, in_process, percent, score
 from canitrace.site.setups import setup
@@ -485,7 +487,13 @@ def freshness(recipe: Doc, as_of: str) -> tuple[str, str]:
     return line, note
 
 
-def subject_page(subject: Subject, entries: Sequence[Entry], recipe: Doc, as_of: str) -> bytes:
+def subject_page(
+    subject: Subject,
+    entries: Sequence[Entry],
+    recipe: Doc,
+    as_of: str,
+    base_url: str | None = None,
+) -> bytes:
     """The subject's page; ``recipe`` is its ``canitrace.recipe/1`` document, which the site
     also publishes under ``api/v1/``. ``as_of`` is the date it is marked stale against."""
     found = verdict(entries, subject.beta)
@@ -545,10 +553,16 @@ def subject_page(subject: Subject, entries: Sequence[Entry], recipe: Doc, as_of:
         "../../",
         hero + there + what + "".join(details),
         footer,
+        description=(
+            f"How much OpenTelemetry GenAI telemetry {subject_name(subject)} emits out of the "
+            "box and with each setup we measured, and the setup to use."
+        ),
+        path=subject_page_path(subject.id),
+        base_url=base_url,
     )
 
 
-def layers_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
+def layers_page(subject: Subject, entries: Sequence[Entry], base_url: str | None = None) -> bytes:
     name = subject_name(subject)
     body = (
         f'<p class="crumbs"><a href="../../{INDEX_PAGE}">All SDKs</a> / '
@@ -570,4 +584,15 @@ def layers_page(subject: Subject, entries: Sequence[Entry]) -> bytes:
         f'<p><a href="{INDEX_PAGE}">{esc(name)}</a> · <a href="../../{INDEX_PAGE}">All SDKs</a>'
         "</p>\n"
     )
-    return page(f"Every setup, {name}: canitrace", "../../", body, footer)
+    return page(
+        f"Every setup, {name}: canitrace",
+        "../../",
+        body,
+        footer,
+        description=(
+            f"Every setup of {name} that we measured, compared check by check against "
+            "the OpenTelemetry GenAI rubric."
+        ),
+        path=layers_page_path(subject.id),
+        base_url=base_url,
+    )

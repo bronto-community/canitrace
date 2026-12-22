@@ -16,6 +16,7 @@ from canitrace.results import Entry
 from canitrace.site.checks import semconv_text
 from canitrace.site.icons import icon
 from canitrace.site.markup import (
+    INDEX_PAGE,
     RUNTIMES,
     esc,
     kind_label,
@@ -200,6 +201,12 @@ def _measured(entries: Sequence[Entry]) -> str:
     return f"Measured {when} · rubric {rubrics} · GenAI semantic conventions {semconv}"
 
 
+DESCRIPTION = (
+    "How much OpenTelemetry GenAI telemetry AI SDKs and frameworks emit out of the box and with "
+    "each setup we measured, and a prompt that has a coding agent set up the best one."
+)
+
+
 def start_page(
     subjects: Mapping[str, Subject],
     entries: Mapping[str, Sequence[Entry]],
@@ -249,4 +256,7 @@ def start_page(
         footer,
         head="".join(SCRIPTS),
         css=filter_css,
+        description=DESCRIPTION,
+        path=INDEX_PAGE,
+        base_url=base_url,
     )

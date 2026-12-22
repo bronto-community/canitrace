@@ -151,6 +151,52 @@ FONT_NOTE = (
 )
 
 
+def site_url(base_url: str, path: str) -> str:
+    """The public address of a page: ``index.html`` is served at its directory."""
+    if path == INDEX_PAGE:
+        return f"{base_url}/"
+    if path.endswith(f"/{INDEX_PAGE}"):
+        path = path[: -len(INDEX_PAGE)]
+    return f"{base_url}/{path}"
+
+
+PREVIEW_IMAGE = "og.png"
+FAVICON = "favicon.svg"
+
+
+def discovery(
+    title: str,
+    root: str,
+    description: str,
+    path: str,
+    base_url: str | None,
+    noindex: bool,
+) -> str:
+    """The head tags that say what a page is: description, canonical link, favicon, and the
+    Open Graph and Twitter card tags for a link preview."""
+    lines = [f'<link rel="icon" href="{root}{FAVICON}" type="image/svg+xml">']
+    if noindex:
+        lines.append('<meta name="robots" content="noindex">')
+    if description:
+        lines.append(f'<meta name="description" content="{esc(description)}">')
+    og = [("og:type", "website"), ("og:site_name", "canitrace"), ("og:title", title)]
+    if description:
+        og.append(("og:description", description))
+    if base_url is not None and path:
+        address = site_url(base_url, path)
+        lines.append(f'<link rel="canonical" href="{esc(address)}">')
+        og.append(("og:url", address))
+    if base_url is not None:
+        og.append(("og:image", f"{base_url}/{PREVIEW_IMAGE}"))
+        og.append(("og:image:width", "1200"))
+        og.append(("og:image:height", "630"))
+        og.append(("og:image:alt", "canitrace"))
+    lines += [f'<meta property="{k}" content="{esc(v)}">' for k, v in og]
+    card = "summary_large_image" if base_url is not None else "summary"
+    lines.append(f'<meta name="twitter:card" content="{card}">')
+    return "\n".join(lines) + "\n"
+
+
 def page(
     title: str,
     root: str,
@@ -159,9 +205,16 @@ def page(
     *,
     head: str = "",
     css: str = "",
+    description: str = "",
+    path: str = "",
+    base_url: str | None = None,
+    noindex: bool = False,
 ) -> bytes:
     """A complete page. ``root`` leads back to the site root ("" or "../../"); ``head`` holds
-    the start page's two scripts and nothing else; ``footer`` comes before the common lines."""
+    the start page's two scripts and nothing else; ``footer`` comes before the common lines.
+    ``description`` and ``path`` (the page's own path in the site) feed the description, the
+    canonical link and the preview tags; with ``base_url`` those that need an absolute address
+    (canonical, ``og:url``, the preview image) are written too, without it they are left out."""
     nav = (
         f'<header class="top"><a class="brand" href="{root}{INDEX_PAGE}">canitrace</a>\n'
         f'<nav aria-label="Site"><a href="{root}{INDEX_PAGE}#how">How it works</a>'
@@ -178,7 +231,9 @@ def page(
         "<!DOCTYPE html>\n"
         '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{esc(title)}</title>\n<style>\n{style(root, css)}</style>\n{head}</head>\n"
+        f"<title>{esc(title)}</title>\n"
+        f"{discovery(title, root, description, path, base_url, noindex)}"
+        f"<style>\n{style(root, css)}</style>\n{head}</head>\n"
         f'<body>\n<div class="wrap">\n{nav}\n<main>\n{body}</main>\n{common}\n</div>\n'
         "</body>\n</html>\n"
     )
