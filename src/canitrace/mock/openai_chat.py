@@ -17,6 +17,8 @@ Doc = dict[str, Any]
 
 API = "openai.chat_completions"
 ROUTE = ("POST", "/v1/chat/completions")
+JSON = "application/json"
+EVENT_STREAM = "text/event-stream; charset=utf-8"
 MAX_BODY_BYTES = 1024 * 1024
 CREATED = 1796634000
 CONTENT = "canitrace mock reply."
@@ -144,6 +146,81 @@ def _success(truth: Doc) -> bytes:
     )
 
 
+def _deltas(text: str) -> list[str]:
+    """A text cut into word-sized deltas that join back into it."""
+    words = text.split(" ")
+    return [word if i == 0 else f" {word}" for i, word in enumerate(words)]
+
+
+def stream_chunks(truth: Doc, body: Doc) -> list[Doc]:
+    """The chunks of a streamed reply, in order: the role, the content (or each tool call whole),
+    the finish reason, and, when ``stream_options.include_usage`` is set, a last chunk with the
+    usage and no choices; then every earlier chunk carries ``usage: null``, as the API's do."""
+    options = body.get("stream_options")
+    with_usage = isinstance(options, dict) and cast(Doc, options).get("include_usage") is True
+    base: Doc = {
+        "id": truth["response_id"],
+        "object": "chat.completion.chunk",
+        "created": CREATED,
+        "model": truth["response_model"],
+        "service_tier": "default",
+        "system_fingerprint": FINGERPRINT,
+    }
+
+    def chunk(delta: Doc, finish: str | None = None) -> Doc:
+        choice = {"index": 0, "delta": delta, "logprobs": None, "finish_reason": finish}
+        return {**base, "choices": [choice], **({"usage": None} if with_usage else {})}
+
+    tool_calls = script.dicts(truth.get("tool_calls"))
+    if tool_calls:
+        deltas = [
+            {
+                "tool_calls": [
+                    {
+                        "index": index,
+                        "id": c["id"],
+                        "type": "function",
+                        "function": {"name": c["name"], "arguments": script.arguments_json(c)},
+                    }
+                ]
+            }
+            for index, c in enumerate(tool_calls)
+        ]
+        chunks = [
+            chunk({"role": "assistant", "content": None, "refusal": None}),
+            *map(chunk, deltas),
+        ]
+    else:
+        chunks = [
+            chunk({"role": "assistant", "content": "", "refusal": None}),
+            *(chunk({"content": text}) for text in _deltas(CONTENT)),
+        ]
+    chunks.append(chunk({}, truth["finish_reasons"][0]))
+    if with_usage:
+        prompt, completion = truth["input_tokens"], truth["output_tokens"]
+        usage = {
+            "prompt_tokens": prompt,
+            "completion_tokens": completion,
+            "total_tokens": prompt + completion,
+            "prompt_tokens_details": {
+                "cached_tokens": truth.get("cache_read_input_tokens", 0),
+                "audio_tokens": 0,
+            },
+            "completion_tokens_details": {
+                "reasoning_tokens": 0,
+                "audio_tokens": 0,
+                "accepted_prediction_tokens": 0,
+                "rejected_prediction_tokens": 0,
+            },
+        }
+        chunks.append({**base, "choices": [], "usage": usage})
+    return chunks
+
+
+def _sse(chunks: Sequence[Doc]) -> bytes:
+    return b"".join(b"data: " + _dumps(c) + b"\n\n" for c in chunks) + b"data: [DONE]\n\n"
+
+
 def _clip(value: str) -> str:
     return value[:_MAX_VALUE]
 
@@ -206,7 +283,12 @@ def _check(truth: Doc, request: Request, parsed: Doc | None) -> tuple[int, str, 
             "No messages.",
             "messages",
         ),
-        (body.get("stream") not in (None, False), "stream_unsupported", "No streaming.", "stream"),
+        (
+            body.get("stream") not in (None, False, True),
+            "invalid_stream",
+            "stream is not a boolean.",
+            "stream",
+        ),
     ]
     call = request.call or request.seq
     tools = script.tool_violation(truth, call, declared_tools(body), tool_results(body), False)
@@ -244,6 +326,7 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
     readable = request.body is not None and len(request.body) <= MAX_BODY_BYTES
     parsed = _parse(request.body) if routed and readable and request.body is not None else None
     broken = _check(truth, request, parsed)
+    content_type = JSON
     if broken is not None:
         status, violation, body = broken
     elif truth.get("error"):
@@ -251,9 +334,15 @@ def respond(scenario: Doc, request: Request) -> tuple[Reply, Doc]:
         body = _error("Rate limit reached (canitrace mock).", "requests", "rate_limit_exceeded")
     else:
         reply_truth = script.reply_truth(truth, request.call or request.seq)
-        status, violation, body = 200, None, _success(reply_truth)
+        request_body = parsed or {}
+        status, violation = 200, None
+        if request_body.get("stream") is True:
+            content_type = EVENT_STREAM
+            body = _sse(stream_chunks(reply_truth, request_body))
+        else:
+            body = _success(reply_truth)
     headers = (
-        ("content-type", "application/json"),
+        ("content-type", content_type),
         *API_HEADERS,
         ("x-request-id", f"req_canitrace_{request.seq}"),
     )

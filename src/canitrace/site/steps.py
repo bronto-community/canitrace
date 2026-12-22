@@ -158,7 +158,16 @@ def _start(recipe: Doc, runtime: str) -> str:
     note = "As before." if command == replaces else f"instead of {code(replaces)}."
     if not recipe["bootstrap"]["needed"]:
         note += f" {esc(recipe['bootstrap']['reason'])}"
-    return _step("start", "Start", _pre(command) + f'<p class="small muted">{note}</p>')
+    body = _pre(command) + f'<p class="small muted">{note}</p>'
+    if runtime == "node" and "--import" in command:
+        body += (
+            '<p class="note"><b>Next.js edge routes.</b> <code>--import</code> loads the set-up '
+            "into the Node.js process only. Routes with <code>export const runtime = "
+            '"edge"</code> run in the Edge runtime, which the OpenTelemetry Node.js SDK does not '
+            "support, so their calls are not covered. Remove that line to run the route on "
+            "Node.js, or use Next.js's own instrumentation hook.</p>"
+        )
+    return _step("start", "Start", body)
 
 
 def _sidecar(recipe: Doc) -> str:

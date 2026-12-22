@@ -10,7 +10,8 @@ the numbers mean.
 - Change only what instrumentation needs: dependency files and their lock, the set-up file and
   the line that imports it, how the process starts, environment settings, and the content `off`
   setting (step 6). Do not refactor, reformat, upgrade or remove anything else. Do not change
-  the version of the AI SDK or framework itself.
+  the version of the AI SDK or framework itself, except as step 3 says for a version that was
+  not measured.
 - Do not turn on recording of prompts and replies (message content) without asking.
 - Do not write an endpoint, host, token or key into the repository. The OTLP endpoint and the
   service name stay environment variables.
@@ -22,7 +23,7 @@ the numbers mean.
 **Ask** means: ask the user and wait. If nobody can answer (you run unattended), leave that part
 out and say so in your report. Ask when:
 
-- a version is outside (step 3);
+- a major version is different (step 3), or the version is unknown;
 - `hint` and `api` do not tell you which entry the code uses (step 2);
 - an instrumentation from another package is already there, or the layer cannot be turned on
   in the repository's own OpenTelemetry SDK set-up (step 5);
@@ -71,7 +72,22 @@ Compare the dependency's version with the entry. Missing parts count as zero (`2
 - **assumed**: a later release inside `range`: the same major version, or below 1.0 the same
   minor (`basis`). Apply, and tell the user the match is assumed, not measured.
 - **outside**: older than `measured_version`, at or above the end of `range`, a pre-release
-  other than `measured_version`, or unknown. Ask, naming the measured version.
+  other than `measured_version`, or unknown.
+
+Do not stop for a version that differs. Only a different major version needs a question (below 1.0
+the minor counts as the major), and so does an unknown version: ask, naming the measured
+version. For any other difference, which includes every **assumed** match and an **outside**
+version of the same major:
+
+- If moving the dependency to `measured_version` is safe, do it. It is safe when it stays within
+  the same major version (below 1.0, the same minor), changes nothing else you were asked to
+  keep, and the repository's own tests (step 7) still pass. Use the repository's own package
+  manager, and update the lock with it. Tell the user you changed the version.
+- Otherwise keep the repository's version and still apply the recipe's packages with their
+  exact versions (step 6). Tell the user that the version differs from the one measured, so the
+  result may differ.
+
+Name every version that differs, with both versions, in your report (step 9).
 
 ## 4. Fetch the recipe and choose it
 
@@ -149,6 +165,15 @@ on in its own set-up as step 5 says, instead of parts 3 and 4.
    framework's command), put the recipe's launcher or flags in front of that command the same
    way (`opentelemetry-instrument uvicorn app:app`, `node --import ./telemetry.mjs server.js`).
 
+   Node.js: `--import` loads the set-up file into the Node.js process only. Next.js routes
+   and middleware that set `export const runtime = "edge"` run in the Edge runtime, which the
+   OpenTelemetry Node.js SDK does not support, so their calls are not covered. Say which
+   routes these are (search for `runtime = "edge"`). Do not change a route's runtime without
+   asking: removing that line moves the route to the Node.js runtime, where `--import` covers
+   it; the other way is Next.js's own instrumentation hook (`instrumentation.ts`, with
+   `process.env.NEXT_RUNTIME` choosing the runtime) and, for the Edge runtime, `@vercel/otel`,
+   which is not a measured recipe.
+
 One process gets one pipeline. When two recipes apply to the same process, install both
 recipes' packages and keep one set-up file and one start command; if they differ in a version,
 the set-up file or the start command, ask.
@@ -172,6 +197,8 @@ For each SDK or framework you found, tell the user:
 
 - what you applied: the recipe's `title` and `layer`, and whether the version match is
   measured or assumed; or why you applied nothing;
+- every version that differs from the measured one, which you changed to it and which you kept
+  (step 3);
 - the telemetry they will get: from `score.out_of_box.percent` out of the box (null: not
   measured) to the applied recipe's `standing.percent`, out of 100; `expect.summary`; each gap
   in `expect.gaps`;

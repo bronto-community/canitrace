@@ -410,7 +410,7 @@ for (const [signal, code] of [[&quot;SIGTERM&quot;, 143], [&quot;SIGINT&quot;, 1
 }</code></pre>
 </div></li><li><div><h3><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 3 20 12 6 21 6 3"/></svg>Start</h3>
 <pre><code>node --import ./telemetry.mjs app.js</code></pre>
-<p class="small muted">instead of <code>node app.js</code>.</p></div></li></ol>
+<p class="small muted">instead of <code>node app.js</code>.</p><p class="note"><b>Next.js edge routes.</b> <code>--import</code> loads the set-up into the Node.js process only. Routes with <code>export const runtime = "edge"</code> run in the Edge runtime, which the OpenTelemetry Node.js SDK does not support, so their calls are not covered. Remove that line to run the route on Node.js, or use Next.js's own instrumentation hook.</p></div></li></ol>
 <p class="small muted">It passes the most checks. Next: eBPF instrumentation (OBI), 87 of 108 checks (81). Telemetry only: this says nothing about overhead, maintenance or combining setups. <a href="layers.html#verdict-method">How the best setup is chosen</a>.</p>
 <ul class="links"><li><a href="L2.html"><svg class="i " viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Exactly what ran, check by check</a></li></ul>
 </div>
