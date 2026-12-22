@@ -149,7 +149,7 @@ five attempts each) and is the expensive part. So:
 ### Results
 
 Each attempt leaves its diff, transcript, final message, evidence and scored results. The run
-writes one summary document (`canitrace.eval/1`, draft) per agent: per test repository the
+writes one summary document (`canitrace.eval/1`) per agent: per test repository the
 attempts, the guards each met, scores against the recipe, and the digests of `instrument.md`,
 `api/v1/index.json` and the recipes used. Summaries are committed under `evals/results/`, apart
 from `results/`, which the site reads; diffs and transcripts go into evidence bundles like the
@@ -190,8 +190,8 @@ later needs its test repository and a passing eval before it is listed in `api/v
 - The phase A container is the first one with network access to anything outside the run; its
   proxy allowlist and policy profile are reviewed like the measurement policy.
 - The eval needs an agent key in a protected environment and a budget per run.
-- The `canitrace.eval/1` schema and the `evals/repos/` layout are drafts until the first run is
-  committed.
+- The `canitrace.eval/1` schema and the `evals/repos/` layout were drafts until the first run
+  was committed; the schema was frozen on 2026-12-22 (ADR-0037).
 - Questions an eval run raises (an agent that installs the zero-code bundle as well, an agent that
   turns content on) feed ADR-0031's choice of combinations to measure.
 

@@ -92,12 +92,12 @@ def test_documents_carry_the_evidence_url_they_were_built_with() -> None:
         assert document["links"]["evidence_base"] == url
 
 
-def test_the_schemas_stay_drafts_until_the_site_is_published() -> None:
-    # ADR-0027: drafts until the site is first published publicly, then frozen (ADR-0009).
+def test_the_api_schemas_are_frozen() -> None:
+    # ADR-0037: format version 1 was frozen on 2026-12-22 (ADR-0009).
     frozen = (REPO / "src" / "canitrace" / "schemas" / "FROZEN").read_text("utf-8")
     for kind in ("recipe", "recipe-index"):
-        assert "(DRAFT)" in load_schema(kind, 1)["title"]
-        assert f"{kind}.v1.json" not in frozen
+        assert "draft" not in load_schema(kind, 1)["title"].lower()
+        assert f"{kind}.v1.json" in frozen
 
 
 # --- the index ------------------------------------------------------------------------------

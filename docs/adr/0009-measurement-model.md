@@ -78,8 +78,9 @@ Results contain no wall-clock time, so scoring the same inputs twice gives byte-
 Each document carries its kind and integer major version in `schema`. Schemas are strict: unknown
 fields are rejected. Any change to a schema is a new version in a new file; older versions stay in
 the repository so older documents stay valid against the schema they were written for. A schema
-version is frozen once a result written with it is published; frozen schemas are listed with their
-digests and a test fails if one changes. Until then a version is a draft and may still change.
+version is frozen once it is listed with its digest in `src/canitrace/schemas/FROZEN`; a test
+fails if a listed file changes. Version 1 of every schema was frozen on 2026-12-22 (ADR-0037); a
+compatible addition (ADR-0034) changes the file and its digest in one reviewed change.
 
 Rules that JSON Schema cannot express (unique and sorted artifact paths, a repeat index below the
 repeat count) are checked in code next to the schema validation, and both run on every document
@@ -94,4 +95,4 @@ the harness reads or writes.
   nothing.
 - Integer-only documents rule out fractional values; anything fractional (rates, scores) is
   computed when a page is built, not stored.
-- Every schema change costs a version bump after the first publication, which is deliberate.
+- Every schema change costs a version bump once frozen, which is deliberate.

@@ -257,19 +257,20 @@ repository, look them up, apply the measured recipe and report what the user get
 measured subjects for a dependency, with the measured version, the range a match is assumed in, \
 and the score. Schema `canitrace.recipe-index/1`.
 - [Recipe schema]({root}api/v1/schemas/recipe.json) and \
-[index schema]({root}api/v1/schemas/recipe-index.json): JSON Schema 2020-12. Drafts until the \
-site is first published publicly.
+[index schema]({root}api/v1/schemas/recipe-index.json): JSON Schema 2020-12. Version 1 is \
+frozen as of 2026-12-22 (below).
 - Subject documents, `api/v1/subjects/<id>.json`, schema `canitrace.recipe/1`: the score, the \
 verdict, the recipes and every setup compared. Links inside the JSON are relative: `href` to \
 the index, `links.page`, `links.layers` and `layers[].page` to the site root.
 
-Version 1 of the format lives under `api/v1/`. Every property in the schemas says in \
-`x-contract` whether it is `public` or `internal`. A public field keeps its name, type and \
-meaning in version 1; optional fields may be added, and new values may appear in the lists of \
-layers, check areas, caveat kinds, gap outcomes and ecosystems. Any other change to a public \
-field gets `api/v2/`, and `v1` keeps being published for at least one rubric version after. \
-Internal fields (repository paths and digests, how the verdict was reached, what the prompt eval \
-uses) may change or go away in version 1: do not depend on them.
+Version 1 of the format lives under `api/v1/` and is frozen as of 2026-12-22. Every property in \
+the schemas says in `x-contract` whether it is `public` or `internal`. A public field keeps its \
+name, type and meaning in version 1; optional fields may be added, and new values may appear in \
+the lists of layers, check areas, caveat kinds, gap outcomes and ecosystems. Any other change to \
+a public field gets `api/v2/`, and `v1` keeps being published for at least one rubric version \
+after. Internal fields (repository paths and digests, how the verdict was reached, what the \
+prompt eval uses) may change or go away in version 1: \
+do not depend on them.
 
 ## Subjects
 

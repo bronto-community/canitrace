@@ -1,2 +1,11 @@
-# Schema files frozen because a result written with them has been published (ADR-0009).
+# Schema files frozen on 2026-12-22 (ADR-0009, ADR-0037); compatible additions follow ADR-0034.
 # One line per file: <sha256>  <file name>. A test fails if a listed file changes.
+a6909b5fc560a944323944ce55f09b6c555496954e5dc6f0ced878d77e48bc47  eval.v1.json
+5e3b9b3b93764b45a6fe2e5eeaffb39ebc91fd477052862a1d0619c440d04c73  evidence-index.v1.json
+4709fa93604c47608b2e2d1a70f931f4a6f4d8f1ca1b305bcade96d0379b854d  recipe-index.v1.json
+61b5fbbb99983fbcca52277fa5f259d2e4b6f5d57f5d4ed6418d533e3dd6b62b  recipe.v1.json
+2080c48a6ec74095eb20e76ee4c55101b4810e165deaed3085a624f9a3584fc2  result.v1.json
+ad434e071557f9fcaf751ae04ffc65172487c625640f3cc2c07de27216d7385d  rubric.v1.json
+04f0fed11ec85ca2b8bd3abbd06af7109c998c719b535e9c12ffedc870962e7b  run-manifest.v1.json
+889a27ce68ea97c33c3de289094a771f18dab05d8589fbc65b41f67cbd3a9fcb  scenario.v1.json
+12905a790e35b405abd83881cbd090bfc7c878e23cd85acfb2bf26840c01b3e5  subject.v1.json

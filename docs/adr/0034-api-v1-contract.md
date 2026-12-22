@@ -78,7 +78,6 @@ design mock-up's schema copies are kept equal to the packaged ones by a test.
   property is added without a classification.
 - The verdict rule and the repository's layout can change before and after the freeze without a
   new format version.
-- ADR-0009 still says that a frozen schema file never changes. Whether the optional additions
-  above go into a new schema file or are allowed under version 1 after the freeze is decided
-  with the open item "freeze v1 now, or wait for rubric v2" (#50); this ADR only says which
+- ADR-0009 said that a frozen schema file never changes. Version 1 was frozen on 2026-12-22
+  and the optional additions above go into the version 1 files (ADR-0037); this ADR says which
   changes are compatible.
