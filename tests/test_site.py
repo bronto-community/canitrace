@@ -478,8 +478,8 @@ def test_building_twice_gives_identical_bytes(tmp_path: Path) -> None:
     subjects = {e.subject_id for e in entries}
     layers = {(e.subject_id, e.layer) for e in entries}
     # The marker, the start page, the agent files (instrument.md, llms.txt, the index and the
-    # schemas), robots.txt, the not-found page, the assets, and per subject its page, its setups compared, its document and one
-    # page per setup.
+    # schemas), robots.txt, the not-found page, the assets, and per subject its page, its
+    # setups compared, its document and one page per setup.
     agent_files = 3 + len(SCHEMA_FILES)
     expected = 1 + 1 + agent_files + 2 + len(ASSETS) + 3 * len(subjects) + len(layers)
     assert len(files[0]) == expected
