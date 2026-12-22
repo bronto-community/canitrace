@@ -185,9 +185,33 @@ not mocked yet needs a new mock and an ADR. [CONTRIBUTING.md](CONTRIBUTING.md) h
 - **The site** is built by CI from `results/` alone. Besides a page per subject and layer, it
   writes a recipe per subject (`api/v1/`), `llms.txt`, and `instrument.md`, a procedure a coding
   agent can follow to instrument a repository with the measured set-ups.
+- **The data** (the `api/v1/` documents) is attached to a release named `data-YYYY-MM-DD-<short
+  sha>` on every push to `main`; see [Using the data from other tools](#using-the-data-from-other-tools).
 - **CI** runs every subject end to end in the sandbox on each pull request, and on an unchanged
   main every Monday to catch rot. A weekly drift report lists subject packages with newer
   releases.
+
+## Using the data from other tools
+
+Every push to `main` publishes the machine-readable data as a release named
+`data-YYYY-MM-DD-<short sha>`, so a tool can use it without the site. The newest `data-*` release
+is the current data. Each holds two assets:
+
+- `canitrace-api-v1.tar.gz`, the `api/v1/` documents: `api/v1/index.json` and one recipe per
+  subject in `api/v1/subjects/*.json`, with their JSON Schemas;
+- `canitrace-api-v1.tar.gz.sha256`, its digest in `sha256sum` format.
+
+```sh
+tag=$(gh release list --repo OWNER/NAME --json tagName --jq '[.[] | select(.tagName | startswith("data-"))][0].tagName')
+gh release download "$tag" --repo OWNER/NAME --pattern 'canitrace-api-v1.tar.gz*'
+sha256sum --check canitrace-api-v1.tar.gz.sha256    # shasum -a 256 -c on macOS
+tar -xzf canitrace-api-v1.tar.gz
+```
+
+Every document carries its schema version in its `schema` field (for example
+`canitrace.recipe/1`); read that before using a field. What `api/v1/` promises is in
+[ADR-0034](docs/adr/0034-api-v1-contract.md). The archive is reproducible: the same documents
+give the same bytes (`uv run python -m canitrace.site.publish --site site --out dist`).
 
 ## Design decisions
 
