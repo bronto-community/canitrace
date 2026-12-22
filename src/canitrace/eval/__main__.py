@@ -131,6 +131,8 @@ def _run(args: argparse.Namespace) -> int:
         r["id"]: {
             "passed": r["verdict"]["passed"],
             "passes": f"{r['verdict']['passes']}/{r['verdict']['attempts']}",
+            "asked": r["verdict"].get("asked", 0),
+            "failed": r["verdict"].get("failed", 0),
             "reasons": r["verdict"]["reasons"],
         }
         for r in summary["repos"]

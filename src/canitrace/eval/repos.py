@@ -11,7 +11,9 @@ loader checks ``eval.toml`` against the catalogue and the repository's own files
 - the lock, the entry file, the Dockerfile and every allowed file it names are inside ``repo/``
   (a file the agent may create, such as an environment example, need not exist yet);
 - the lock pins each subject's package at exactly the measured version, so every lookup is
-  ``fit: measured`` (ADR-0030, decided on acceptance: no repository at an assumed version);
+  ``fit: measured`` (ADR-0030, decided on acceptance: no repository at an assumed version),
+  unless ``eval.toml`` sets ``upstream_versions = true``, for a real repository that keeps its
+  own versions (ADR-0030, amendment of 2026-12-22);
 - the Dockerfile builds from a pinned runtime image (``runner/images.Dockerfile``), by digest;
 - nothing in ``repo/`` names canitrace: the agent must see an application, not harness code.
 
@@ -67,6 +69,7 @@ _KEYS = frozenset(
         "scenarios",
         "expect",
         "own_span",
+        "upstream_versions",
         "subjects",
     }
 )
@@ -112,6 +115,9 @@ class EvalRepo:
     subjects: tuple[RepoSubject, ...]
     own_span: str | None = None
     """The span the application already emits itself (the repository with OpenTelemetry)."""
+    upstream_versions: bool = False
+    """A real repository keeps its own versions: the lock need not pin the subject packages at
+    the measured version (the synthetic repositories do)."""
 
     @property
     def repo(self) -> Path:
@@ -193,7 +199,7 @@ def repo_problems(repo: EvalRepo) -> list[str]:
     for item in repo.subjects:
         package = item.subject.package
         found = pins.get(lock_key(repo.lock_format, package.name))
-        if found != package.version:
+        if found != package.version and not repo.upstream_versions:
             problems.append(
                 f"{repo.lock} pins {package.name} at {found}, not the measured {package.version}"
             )
@@ -257,6 +263,9 @@ def load_repo(repo_id: str, repos: Path = REPOS_DIR, catalogue: Path = CATALOGUE
     own_span = doc.get("own_span")
     if own_span is not None and not isinstance(own_span, str):
         raise EvalRepoError(f"{where}: own_span must be a span name")
+    upstream = doc.get("upstream_versions", False)
+    if not isinstance(upstream, bool):
+        raise EvalRepoError(f"{where}: upstream_versions must be true or false")
     repo = EvalRepo(
         id=repo_id,
         directory=directory,
@@ -274,6 +283,7 @@ def load_repo(repo_id: str, repos: Path = REPOS_DIR, catalogue: Path = CATALOGUE
         expect=str(expect),
         subjects=subjects,
         own_span=own_span,
+        upstream_versions=upstream,
     )
     problems = repo_problems(repo)
     if problems:

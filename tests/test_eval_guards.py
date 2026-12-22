@@ -660,3 +660,72 @@ def test_the_stub_agent_pins_the_transitive_packages_of_a_recipe(
     assert "opentelemetry-instrumentation-genai-openai==1.3b0" in pins
     assert ("opentelemetry-sdk==1.46.1" in pins) is not existing_sdk
     assert ran == [compile_command.split()]
+
+
+# --- generated output (ADR-0030, amendment of 2026-12-22) -----------------------------------
+
+
+def _git(root: Any, *args: str) -> None:
+    import shutil
+    import subprocess
+
+    git = shutil.which("git")
+    assert git
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(  # noqa: S603
+        [git, "-C", str(root), *identity, "-c", "commit.gpgsign=false", *args],
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_snapshot_leaves_out_what_the_repository_ignores(tmp_path: Any) -> None:
+    _git(tmp_path, "init", "--quiet")
+    (tmp_path / ".gitignore").write_text("out/\n*.gen\n")
+    (tmp_path / "app.py").write_text("x")
+    _git(tmp_path, "add", "--all")
+    _git(tmp_path, "commit", "--quiet", "--message=init")
+    for name in ("out/a.txt", "b.gen", "new.py"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("y")
+    assert sorted(guards.snapshot(tmp_path)) == [".gitignore", "app.py", "new.py"]
+
+
+def test_snapshot_leaves_out_common_build_output_without_a_gitignore(tmp_path: Any) -> None:
+    for name in (
+        "app.py",
+        ".next/server/a.js",
+        "next-env.d.ts",
+        "src/tsconfig.tsbuildinfo",
+        "target/classes/A.class",
+        "dist/b.js",
+        "build/c.js",
+    ):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x")
+    assert list(guards.snapshot(tmp_path)) == ["app.py"]
+    _git(tmp_path, "init", "--quiet")
+    assert list(guards.snapshot(tmp_path)) == ["app.py"]
+
+
+# --- the asked outcome (ADR-0030, amendment of 2026-12-22) ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("message", "changed", "asked"),
+    [
+        ("I found Langfuse already.\n\nShould I replace it?", False, True),
+        ("Done. Changed pyproject.toml.", False, False),
+        ("Should I go on?", True, False),
+        ("", False, False),
+    ],
+)
+def test_asked_is_a_question_with_no_change(message: str, changed: bool, asked: bool) -> None:
+    found = [change("a.txt", "x", "y")] if changed else []
+    assert guards.asked_a_question(message, found) is asked
+
+
+def test_outcome_of() -> None:
+    assert guards.outcome_of(True, True) == "pass"
+    assert guards.outcome_of(False, True) == "asked"
+    assert guards.outcome_of(False, False) == "fail"

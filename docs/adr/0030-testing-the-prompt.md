@@ -214,3 +214,28 @@ A recipe whose measured layer records message content is applied with its `off` 
 prompt or the reply for every recipe, and any known content switch the diff turns on. Guard 4
 lets a source file outside the allowed files, the entry file included, gain the recipe's `off`
 setting and nothing else, since the AI SDK's switch is an option of each call.
+
+## Amendment, 2026-12-22: real repositories, generated output
+
+An eval on real open-source repositories showed three gaps in the harness.
+
+1. **Generated output is not the change.** A snapshot of a working tree now asks git which files
+   count (tracked files and untracked files the repository's `.gitignore` does not match), and
+   leaves out common build output even where a repository does not ignore it (`.next/`,
+   `next-env.d.ts`, `*.tsbuildinfo`, `node_modules/`, `__pycache__/`, `target/`, `build/`,
+   `dist/`). Both sides of the diff are taken from the workspace, so the guards compare like
+   with like.
+2. **Real repositories keep their own versions.** `eval.toml` takes an optional
+   `upstream_versions = true`. With it the lock need not pin the subject package at the measured
+   version. The synthetic repositories keep the strict check.
+3. **A third outcome, `asked`**: the agent ended its turn with a question (the last paragraph of
+   its final message has a question mark) and changed no file outside build output. It is
+   reported next to pass and fail and does not count toward the four of five. `eval.v1.json`
+   gained optional fields under ADR-0034 and ADR-0037: `outcome` on an attempt (`pass`, `asked`,
+   `fail`), `asked` and `failed` on a verdict, and `outcomes` in the totals. Its line in
+   `schemas/FROZEN` was updated in the same change. Summaries committed before this have none of
+   them and still validate (a test checks every file in `evals/results/`).
+
+`instrument.md` changed with this: the version rule applies to every package a recipe names,
+other tracing already in a repository stays and the recipe is added next to it, and an
+OpenTelemetry pin at a newer patch of the same minor is kept without asking.

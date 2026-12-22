@@ -64,7 +64,18 @@
         "attempts": { "type": "integer", "minimum": 0 },
         "tokens": { "$ref": "#/$defs/usage" },
         "cost_micro_usd": { "type": "integer", "minimum": 0 },
-        "wall_seconds": { "type": "integer", "minimum": 0 }
+        "wall_seconds": { "type": "integer", "minimum": 0 },
+        "outcomes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pass", "asked", "fail"],
+          "description": "Optional, added under ADR-0034: attempt counts by outcome.",
+          "properties": {
+            "pass": { "$ref": "#/$defs/count" },
+            "asked": { "$ref": "#/$defs/count" },
+            "fail": { "$ref": "#/$defs/count" }
+          }
+        }
       }
     }
   },
@@ -123,6 +134,7 @@
         "index": { "$ref": "#/$defs/count" },
         "passed": { "type": "boolean" },
         "completed": { "type": "boolean", "description": "Both phases ran to the end; an attempt that did not counts as failed." },
+        "outcome": { "enum": ["pass", "asked", "fail"], "description": "Optional, added under ADR-0034 (ADR-0030, amendment of 2026-12-22). pass: every guard passed. asked: the agent ended its turn with a question and changed no file outside build output. fail: anything else. Older documents have no outcome: passed says pass or fail." },
         "problems": { "type": "array", "items": { "type": "string" } },
         "guards": { "type": "array", "items": { "$ref": "#/$defs/guard" } },
         "score": {
@@ -185,7 +197,9 @@
             "passes": { "$ref": "#/$defs/count" },
             "attempts": { "$ref": "#/$defs/count" },
             "required": { "$ref": "#/$defs/count" },
-            "reasons": { "type": "array", "items": { "type": "string" } }
+            "reasons": { "type": "array", "items": { "type": "string" } },
+            "asked": { "$ref": "#/$defs/count", "description": "Optional, added under ADR-0034: attempts with outcome asked. They are not passes and do not count toward required." },
+            "failed": { "$ref": "#/$defs/count", "description": "Optional, added under ADR-0034: attempts with outcome fail." }
           }
         }
       }

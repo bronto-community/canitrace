@@ -26,6 +26,7 @@ import os
 import re
 import shutil
 import uuid
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
@@ -317,7 +318,8 @@ def attempt(
     problems: list[str] = []
     workspace = where / "workspace"
     phase_a.prepare_workspace(repo, workspace)
-    base_files = guards.snapshot(repo.repo)
+    # The workspace is a git checkout of repo/: both sides honour its .gitignore alike.
+    base_files = guards.snapshot(workspace)
     evidence_dir = where / "phase-a"
     phase_a.evidence_files(evidence_dir)
     token = phase_a.new_token()
@@ -441,6 +443,10 @@ def attempt(
     return {
         "index": index,
         "passed": passed,
+        "outcome": guards.outcome_of(
+            passed,
+            outcome.stop == "success" and guards.asked_a_question(outcome.final_message, found),
+        ),
         "completed": completed,
         "problems": problems,
         "guards": [g.document() for g in found_guards],
@@ -535,6 +541,7 @@ def evaluate_repo(context: Context, repo: EvalRepo, attempts: int) -> Doc:
         ],
         planned=guards.ATTEMPTS,
     )
+    counts = Counter(d["outcome"] for d in docs)
     return {
         "id": repo.id,
         "gating": repo.gating,
@@ -553,8 +560,13 @@ def evaluate_repo(context: Context, repo: EvalRepo, attempts: int) -> Doc:
             "attempts": verdict.attempts,
             "required": guards.REQUIRED_PASSES,
             "reasons": list(verdict.reasons),
+            "asked": counts["asked"],
+            "failed": counts["fail"],
         },
     }
+
+
+OUTCOMES = ("pass", "asked", "fail")
 
 
 def _usage_sum(docs: Sequence[Doc]) -> Doc:
@@ -616,6 +628,7 @@ def summary(
             "tokens": _usage_sum([a["tokens"] for a in all_attempts]),
             "cost_micro_usd": sum(a["cost_micro_usd"] for a in all_attempts),
             "wall_seconds": sum(a["wall_seconds"] for a in all_attempts),
+            "outcomes": {k: sum(a["outcome"] == k for a in all_attempts) for k in OUTCOMES},
         },
     }
     validate(doc)
