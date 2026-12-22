@@ -337,6 +337,13 @@ def new_token() -> str:
 # --- the workspace -------------------------------------------------------------------------
 
 
+# Git's automatic gc and maintenance run detached after a commit and write lock files under
+# ``.git``; a copy of the workspace made meanwhile fails on a file that is gone (FileNotFoundError
+# on ``objects/maintenance.lock``). They are off for these commands and in the workspace's config,
+# so the later git commands of the attempt do not start them either.
+NO_MAINTENANCE = ("-c", "gc.auto=0", "-c", "maintenance.auto=false")
+
+
 def prepare_workspace(repo: EvalRepo, workspace: Path) -> str:
     """A fresh copy of ``repo/`` with one commit, as a developer's checkout. Returns the
     commit."""
@@ -349,7 +356,7 @@ def prepare_workspace(repo: EvalRepo, workspace: Path) -> str:
     def run_git(*args: str) -> str:
         done = subprocess.run(  # noqa: S603 (fixed arguments, no shell)
             [git, "-C", str(workspace), "-c", "commit.gpgsign=false",
-             "-c", "init.defaultBranch=main", *args],
+             "-c", "init.defaultBranch=main", *NO_MAINTENANCE, *args],
             capture_output=True, text=True, check=False, env=env,
         )  # fmt: skip
         if done.returncode != 0:
@@ -357,6 +364,8 @@ def prepare_workspace(repo: EvalRepo, workspace: Path) -> str:
         return done.stdout.strip()
 
     run_git("init", "--quiet")
+    run_git("config", "gc.auto", "0")
+    run_git("config", "maintenance.auto", "false")
     run_git("add", "--all")
     run_git("commit", "--quiet", "--message=Initial version")
     for path in [workspace, *workspace.rglob("*")]:

@@ -94,7 +94,7 @@ def test_reply_matches_published_schema(scenario_id: str) -> None:
     [
         b"not json",
         json.dumps(chat_body(model="other")).encode(),
-        json.dumps(chat_body(stream=True)).encode(),
+        json.dumps(chat_body(stream="yes")).encode(),
     ],
 )
 def test_violation_replies_match_published_error_schema(body: bytes) -> None:

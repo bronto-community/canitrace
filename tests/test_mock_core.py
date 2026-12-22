@@ -126,7 +126,7 @@ VIOLATIONS = [
     (request(json.dumps(chat_body(model="other")).encode()), 400, "model_mismatch", "model"),
     (request(json.dumps({"model": "mock-chat"}).encode()), 400, "missing_messages", "messages"),
     (request(json.dumps(chat_body(messages=[])).encode()), 400, "missing_messages", "messages"),
-    (request(json.dumps(chat_body(stream=True)).encode()), 400, "stream_unsupported", "stream"),
+    (request(json.dumps(chat_body(stream="yes")).encode()), 400, "invalid_stream", "stream"),
 ]
 
 
