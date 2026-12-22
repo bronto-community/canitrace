@@ -27,6 +27,7 @@ from canitrace.site.markup import (
     code,
     esc,
     facts,
+    layer_page_path,
     page,
     plural,
     subject_name,
@@ -585,6 +586,7 @@ def layer_page(
     entries: Sequence[Entry],
     scenarios: Sequence[Scenario],
     evidence_url: str | None = None,
+    base_url: str | None = None,
 ) -> bytes:
     """Every check of one setup by scenario: today's matrix, details and provenance."""
     by_scenario = {e.scenario: e for e in entries}
@@ -631,4 +633,15 @@ def layer_page(
         f'<p><a href="{INDEX_PAGE}">{esc(name)}</a> · <a href="../../{INDEX_PAGE}">All SDKs</a>'
         "</p>\n"
     )
-    return page(f"{layer}, {name}: canitrace", "../../", body, footer)
+    return page(
+        f"{layer}, {name}: canitrace",
+        "../../",
+        body,
+        footer,
+        description=(
+            f"Setup {layer} of {name}: which OpenTelemetry GenAI checks it passes, "
+            "scenario by scenario, with the inputs and evidence of each run."
+        ),
+        path=layer_page_path(subject.id, layer),
+        base_url=base_url,
+    )

@@ -2,7 +2,9 @@
 
 import copy
 import os
+import re
 import shutil
+import struct
 from dataclasses import replace
 from html.parser import HTMLParser
 from importlib import resources
@@ -89,9 +91,14 @@ class _Collect(HTMLParser):
         self.links: list[str] = []
         self.text: list[str] = []
         self.scripts: list[str] = []
+        self.link_rels: list[str] = []
         self._in_script = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "link":
+            # Only the page's own icon and canonical address; neither is fetched by the page.
+            self.link_rels.append(dict(attrs).get("rel") or "")
+            return
         self.tags.add(tag)
         self._in_script = tag == "script"
         for name, value in attrs:
@@ -150,6 +157,7 @@ def test_pages_fetch_nothing_and_link_only_within_the_site() -> None:
     for path, data in _html(pages).items():
         parsed = _parse(data)
         assert {"link", "img", "iframe", "object"}.isdisjoint(parsed.tags), path
+        assert set(parsed.link_rels) <= {"icon", "canonical"}, path
         assert "src" not in parsed.attributes
         for link in parsed.links:
             assert "://" not in link, (path, link)
@@ -470,10 +478,10 @@ def test_building_twice_gives_identical_bytes(tmp_path: Path) -> None:
     subjects = {e.subject_id for e in entries}
     layers = {(e.subject_id, e.layer) for e in entries}
     # The marker, the start page, the agent files (instrument.md, llms.txt, the index and the
-    # schemas), the assets, and per subject its page, its setups compared, its document and one
+    # schemas), robots.txt, the not-found page, the assets, and per subject its page, its setups compared, its document and one
     # page per setup.
     agent_files = 3 + len(SCHEMA_FILES)
-    expected = 1 + 1 + agent_files + len(ASSETS) + 3 * len(subjects) + len(layers)
+    expected = 1 + 1 + agent_files + 2 + len(ASSETS) + 3 * len(subjects) + len(layers)
     assert len(files[0]) == expected
 
 
@@ -524,3 +532,113 @@ def test_cli_reports_a_subject_missing_from_the_catalogue(
     assert cli.main(argv) == 1
     assert "no subject" in capsys.readouterr().err
     assert not out.exists()
+
+
+# --- discoverability --------------------------------------------------------------------------
+
+BASE = "https://example.org/canitrace"
+
+
+def _head(page: bytes) -> str:
+    text = page.decode("utf-8")
+    return text[: text.index("</head>")]
+
+
+def _content(head: str, key: str) -> str:
+    found = re.findall(rf'<meta (?:name|property)="{re.escape(key)}" content="([^"]*)">', head)
+    assert len(found) == 1, key
+    return found[0]
+
+
+def test_robots_txt_allows_everything_and_names_the_sitemap() -> None:
+    assert build(RESULTS)["robots.txt"] == b"User-agent: *\nAllow: /\n"
+    found = build(RESULTS, base_url=BASE)["robots.txt"].decode()
+    assert found == f"User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n"
+    assert "Disallow" not in found
+
+
+def test_the_sitemap_lists_every_page_under_the_base_url() -> None:
+    pages = build(RESULTS, base_url=BASE)
+    assert "sitemap.xml" not in build(RESULTS)  # absolute addresses need a base URL
+    locations = re.findall(r"<loc>([^<]*)</loc>", pages["sitemap.xml"].decode())
+    expected = {
+        f"{BASE}/" if name == "index.html" else f"{BASE}/{name.removesuffix('index.html')}"
+        for name in pages
+        if name.endswith(".html") and name != "404.html"
+    }
+    assert set(locations) == expected
+    assert len(locations) == len(expected)
+    assert f"{BASE}/" in locations
+    assert any(loc.endswith("/layers.html") for loc in locations)
+    assert any(loc.endswith("/L0.html") for loc in locations)
+    assert f"{BASE}/404.html" not in locations
+    assert pages["sitemap.xml"].startswith(b'<?xml version="1.0" encoding="UTF-8"?>')
+
+
+def test_every_page_has_a_unique_title_and_description() -> None:
+    pages = build(RESULTS, base_url=BASE)
+    titles: set[str] = set()
+    descriptions: set[str] = set()
+    for name, data in pages.items():
+        if not name.endswith(".html") or name == "404.html":
+            continue
+        head = _head(data)
+        title = re.findall(r"<title>([^<]*)</title>", head)
+        assert len(title) == 1, name
+        assert title[0] not in titles, name
+        titles.add(title[0])
+        description = _content(head, "description")
+        assert 50 <= len(description) <= 200, name
+        descriptions.add(description)
+        assert _content(head, "og:description") == description
+        assert _content(head, "og:title") == title[0].replace("&amp;", "&")
+        assert 'rel="icon"' in head
+        assert "noindex" not in head
+        assert data.startswith(b'<!DOCTYPE html>\n<html lang="en">')
+    # a setup's page differs from another's only by the setup, so the text may repeat
+    assert len(descriptions) >= len(
+        [n for n in pages if n.endswith("/index.html") or n.endswith("/layers.html")]
+    )
+
+
+def test_pages_name_their_own_address_and_a_preview_image() -> None:
+    pages = build(RESULTS, base_url=BASE)
+    start = _head(pages["index.html"])
+    assert f'<link rel="canonical" href="{BASE}/">' in start
+    assert _content(start, "og:url") == f"{BASE}/"
+    assert _content(start, "og:image") == f"{BASE}/og.png"
+    assert _content(start, "twitter:card") == "summary_large_image"
+    subject = _head(pages["subjects/anthropic-python/index.html"])
+    assert f'<link rel="canonical" href="{BASE}/subjects/anthropic-python/">' in subject
+    layer = _head(pages["subjects/anthropic-python/L0.html"])
+    assert _content(layer, "og:url") == f"{BASE}/subjects/anthropic-python/L0.html"
+    # without a base URL there is no address to name, so none is invented
+    bare = _head(build(RESULTS)["index.html"])
+    assert "canonical" not in bare
+    assert "og:image" not in bare
+    assert _content(bare, "description")
+
+
+def test_the_preview_image_is_a_png_of_1200_by_630() -> None:
+    image = build(RESULTS)["og.png"]
+    assert image[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", image[16:24]) == (1200, 630)
+    assert build(RESULTS)["favicon.svg"].startswith(b"<svg")
+
+
+def test_the_not_found_page_is_kept_out_of_search_results() -> None:
+    pages = build(RESULTS, base_url=BASE)
+    head = _head(pages["404.html"])
+    assert '<meta name="robots" content="noindex">' in head
+    assert f'href="{BASE}/index.html"' in pages["404.html"].decode()
+    assert "canonical" not in head
+    assert "404.html" in build(RESULTS)
+    for name, data in pages.items():
+        if name.endswith(".html") and name != "404.html":
+            assert b"noindex" not in data
+
+
+def test_llms_txt_is_linked_from_every_page() -> None:
+    for name, data in build(RESULTS).items():
+        if name.endswith(".html") and name != "404.html":
+            assert 'href="' + "../" * name.count("/") + 'llms.txt"' in data.decode(), name
