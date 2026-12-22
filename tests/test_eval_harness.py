@@ -374,3 +374,52 @@ def test_a_spoiled_summary_does_not(path: tuple[str | int, ...], value: Doc) -> 
     target.update(value)
     with pytest.raises(DocumentError):
         validate(doc)
+
+
+def _copy_repo_at_another_pin(tmp_path: Path, upstream: bool) -> Path:
+    import shutil
+
+    source = repos.REPOS_DIR / "openai-python"
+    shutil.copytree(source, tmp_path / "openai-python")
+    directory = tmp_path / "openai-python"
+    lock = directory / "repo" / repos.load_repo("openai-python").lock
+    text = lock.read_text("utf-8")
+    measured = repos.load_repo("openai-python").subjects[0].subject.package.version
+    assert measured in text
+    lock.write_text(text.replace(measured, "0.0.1"), "utf-8")
+    if upstream:
+        toml = directory / repos.EVAL_FILE
+        toml.write_text(
+            toml.read_text("utf-8").replace("gating =", "upstream_versions = true\ngating =", 1)
+        )
+    return tmp_path
+
+
+def test_a_synthetic_repository_must_pin_the_measured_version(tmp_path: Path) -> None:
+    root = _copy_repo_at_another_pin(tmp_path, upstream=False)
+    with pytest.raises(repos.EvalRepoError, match="not the measured"):
+        repos.load_repo("openai-python", repos=root)
+
+
+def test_a_real_repository_may_keep_its_own_version(tmp_path: Path) -> None:
+    root = _copy_repo_at_another_pin(tmp_path, upstream=True)
+    assert repos.load_repo("openai-python", repos=root).upstream_versions is True
+
+
+def test_a_summary_with_outcomes_validates_and_older_ones_still_do() -> None:
+    doc = summary()
+    validate(doc)  # no outcome fields: a document from before the amendment
+    doc["repos"][0]["attempts"][0]["outcome"] = "asked"
+    doc["repos"][0]["verdict"].update({"asked": 1, "failed": 0})
+    doc["totals"]["outcomes"] = {"pass": 0, "asked": 1, "fail": 0}
+    validate(doc)
+    doc["repos"][0]["attempts"][0]["outcome"] = "maybe"
+    with pytest.raises(DocumentError):
+        validate(doc)
+
+
+def test_every_committed_eval_summary_still_validates() -> None:
+    files = sorted(repos.RESULTS_DIR.glob("*.json"))
+    assert files
+    for path in files:
+        validate(json.loads(path.read_bytes()))

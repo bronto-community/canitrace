@@ -1,6 +1,6 @@
 # Schema files frozen on 2026-12-22 (ADR-0009, ADR-0037); compatible additions follow ADR-0034.
 # One line per file: <sha256>  <file name>. A test fails if a listed file changes.
-a6909b5fc560a944323944ce55f09b6c555496954e5dc6f0ced878d77e48bc47  eval.v1.json
+2246187201775a6344b2b704f0510d30ffa7f81a3354945fa87e049f1281af1c  eval.v1.json
 5e3b9b3b93764b45a6fe2e5eeaffb39ebc91fd477052862a1d0619c440d04c73  evidence-index.v1.json
 4709fa93604c47608b2e2d1a70f931f4a6f4d8f1ca1b305bcade96d0379b854d  recipe-index.v1.json
 61b5fbbb99983fbcca52277fa5f259d2e4b6f5d57f5d4ed6418d533e3dd6b62b  recipe.v1.json

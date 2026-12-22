@@ -332,12 +332,13 @@ the numbers mean.
 **Ask** means: ask the user and wait. If nobody can answer (you run unattended), leave that part
 out and say so in your report. Ask when:
 
-- a major version is different (step 3), or the version is unknown;
+- a major version is different (step 3, for any package it names), or the version is unknown;
 - `hint` and `api` do not tell you which entry the code uses (step 2);
-- an instrumentation from another package is already there, or the layer cannot be turned on
-  in the repository's own OpenTelemetry SDK set-up (step 5);
-- the repository pins a recipe package at another version, or two recipes for one process
-  differ (step 6);
+- another package already instruments the same calls, so both would produce duplicate spans, or
+  the layer cannot be turned on in the repository's own OpenTelemetry SDK set-up (step 5);
+- the repository pins a recipe package at another version (step 3 says what to do with it; an
+  OpenTelemetry package at a newer patch of the same minor is not a reason to ask, step 6), or
+  two recipes for one process differ (step 6);
 - you cannot find how the application starts (step 6).
 
 **Stop** without changing anything when no dependency is in the index, or no entry you found
@@ -376,6 +377,10 @@ Fetch {root}api/v1/index.json and read `packages.<ecosystem>.<name>` (ecosystem 
 
 Compare the dependency's version with the entry. Missing parts count as zero (`2.18` is
 `2.18.0`).
+
+This applies to every package the recipe or the subject names, not only the measured SDK. A
+framework next to it (`langchain` next to `langgraph`) gets the same rule, against its own
+measured version.
 
 - **measured**: equal to `measured_version`. Apply.
 - **assumed**: a later release inside `range`: the same major version, or below 1.0 the same
@@ -430,8 +435,10 @@ Then:
   `pipeline` packages, its set-up file, or a start command that sets up an SDK of its own
   (`opentelemetry-instrument`, `--import` of the recipe's set-up file). If the repository's
   set-up leaves out a signal the recipe's `expect` relies on (metrics), say so in your summary.
-- An instrumentation for this SDK or framework from another package is already there: ask
-  whether to replace it. Never run both.
+- Other tracing is already there (Langfuse, LangSmith, another vendor's SDK): leave it in
+  place and add the recipe next to it. Say so in your report. Ask only if both would
+  instrument the same calls and produce duplicate spans: then ask whether to replace it. Never
+  run both on the same calls.
 - An `avoid` entry matches: do what the entry says (remove it, or apply its remedy), or ask.
 
 ## 6. Apply the recipe
@@ -446,7 +453,10 @@ on in its own set-up as step 5 says, instead of parts 3 and 4.
    bring them in, but only this version was measured). Then update the lock with the same tool;
    never edit a lock by hand. `install.command` shows the same pins as one command.
    Do not add `app` packages: they show what the measured application had. Do not change
-   `install.requires`. Pre-release pins stay as they are.
+   `install.requires`. Pre-release pins stay as they are. If the repository already pins an
+   OpenTelemetry package at a newer patch of the same minor than the recipe (`1.30.2` for
+   `1.30.0`), keep the repository's pin and do not ask. A different minor or major follows
+   step 3.
 2. **Environment.** For each item of `env`:
    - `substitute: false`: set it to exactly `value` where the repository sets the process's
      environment when it starts (a Dockerfile `ENV`, a compose file, the start script).
@@ -507,7 +517,8 @@ For each SDK or framework you found, tell the user:
 - what you applied: the recipe's `title` and `layer`, and whether the version match is
   measured or assumed; or why you applied nothing;
 - every version that differs from the measured one, which you changed to it and which you kept
-  (step 3);
+  (step 3), frameworks next to the measured SDK included;
+- other tracing you found and left in place (step 5);
 - the telemetry they will get: from `score.out_of_box.percent` out of the box (null: not
   measured) to the applied recipe's `standing.percent`, out of 100; `expect.summary`; each gap
   in `expect.gaps`;

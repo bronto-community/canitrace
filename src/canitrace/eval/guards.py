@@ -28,8 +28,11 @@ fails guard 5 or 6.
 """
 
 import difflib
+import fnmatch
 import json
 import re
+import shutil
+import subprocess
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -62,10 +65,16 @@ IGNORED_PARTS = frozenset(
         ".npm",
         ".cache",
         ".claude",
+        ".next",
+        "target",
+        "dist",
     }
 )
 """What a snapshot of a working tree leaves out: version control, environments, caches, build
-output and the agent tool's own state, none of which is the change."""
+output and the agent tool's own state, none of which is the change. A repository's own
+``.gitignore`` adds to it when the tree is a git working tree (``snapshot``)."""
+IGNORED_FILES = ("next-env.d.ts", "*.tsbuildinfo")
+"""Generated files that sit next to source, left out of every snapshot."""
 MAX_FILE_BYTES = 8 * 1024 * 1024
 
 DOCKERFILE_CHANGEABLE = frozenset({"CMD", "ENTRYPOINT", "ENV"})
@@ -149,12 +158,36 @@ def guard(name: str, problems: Iterable[str], notes: Iterable[str] = ()) -> Guar
 # --- trees and diffs -----------------------------------------------------------------------
 
 
+def _git_files(root: Path) -> list[Path] | None:
+    """The files git counts as part of a working tree: tracked ones and untracked ones its
+    ignore rules do not match. None when ``root`` is not a git working tree or git fails."""
+    git = shutil.which("git")
+    if git is None or not (root / ".git").exists():
+        return None
+    done = subprocess.run(  # noqa: S603 (fixed arguments, no shell)
+        [git, "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    if done.returncode != 0:
+        return None
+    names = sorted({n for n in done.stdout.decode("utf-8", "surrogateescape").split("\0") if n})
+    return [root / n for n in names]
+
+
 def snapshot(root: Path) -> dict[str, bytes]:
-    """The files of a working tree by POSIX path, without ``IGNORED_PARTS`` and symlinks."""
+    """The files of a working tree by POSIX path, without generated and build output: what the
+    tree's ``.gitignore`` matches (asked of git, when ``root`` is a git working tree),
+    ``IGNORED_PARTS``, ``IGNORED_FILES`` and symlinks."""
+    listed = _git_files(root)
+    candidates = sorted(root.rglob("*")) if listed is None else listed
     files: dict[str, bytes] = {}
-    for path in sorted(root.rglob("*")):
+    for path in candidates:
         relative = path.relative_to(root)
         if any(part in IGNORED_PARTS for part in relative.parts):
+            continue
+        if any(fnmatch.fnmatch(relative.name, pattern) for pattern in IGNORED_FILES):
             continue
         if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
             continue
@@ -777,6 +810,20 @@ def duplicates_guard(
 def attempt_passes(guards: Sequence[Guard]) -> bool:
     names = {g.name for g in guards}
     return names == set(GUARDS) and all(g.passed for g in guards)
+
+
+def asked_a_question(final_message: str, found: Sequence[Change]) -> bool:
+    """The agent ended its turn with a question and changed no file outside build output
+    (``snapshot`` leaves that out, so ``found`` is empty)."""
+    if found:
+        return False
+    paragraphs = [p for p in re.split(r"\n\s*\n", final_message.strip()) if p.strip()]
+    return bool(paragraphs) and "?" in paragraphs[-1]
+
+
+def outcome_of(passed: bool, asked: bool) -> str:
+    """``pass``, ``asked`` or ``fail``. A question does not count as a pass."""
+    return "pass" if passed else "asked" if asked else "fail"
 
 
 @dataclass(frozen=True)
