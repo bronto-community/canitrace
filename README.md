@@ -11,8 +11,9 @@ token counts, the finish reason, the error, the tool calls. Results, the evidenc
 the rules used to score them are all in this repository or attached to its releases.
 
 > **Status: pre-1.0.** Results are scored with rubric v2, which targets the GenAI semantic
-> conventions v0.1.0 and also reads 1.41.0. Document schemas are drafts until the first public
-> publication and may still change.
+> conventions v0.1.0 and also reads 1.41.0. Format version 1 (the document schemas and
+> `api/v1/`) is frozen as of 2026-12-22: public fields keep their name, type and meaning, and
+> only optional fields and new values in the open lists are added (ADR-0034, ADR-0037).
 
 ## Layers
 

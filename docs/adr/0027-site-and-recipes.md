@@ -224,8 +224,8 @@ Static files next to the pages, written by the same build, deterministic like th
     api/v1/schemas/recipe.json        copies of the packaged schemas
     api/v1/schemas/recipe-index.json
 
-The schemas live in `src/canitrace/schemas/` (`recipe.v1.json`, `recipe-index.v1.json`), drafts
-until the site is first published publicly, then frozen like the others (ADR-0009).
+The schemas live in `src/canitrace/schemas/` (`recipe.v1.json`, `recipe-index.v1.json`), frozen
+on 2026-12-22 like the others (ADR-0009, ADR-0037).
 
 **Lookup.** `index.json` maps `ecosystem → package name → [entries]`. Names are normalised as the
 ecosystem does: PEP 503 for PyPI (lower case, runs of `-_.` to `-`), exact for npm. One package
@@ -350,7 +350,7 @@ in-process recipe inside "Without a sidecar". What this phase settled:
 
 - **Schema.** One optional field, `extras` on an install package (`langsmith[otel]`), so that
   `install.command` installs what the layer's `requirements.in` names. Adding an optional field
-  is not a new version (section 4). The schema stays a draft until the site is first published.
+  is not a new version (section 4). The schemas were frozen on 2026-12-22 (ADR-0037).
 - **Set-up files are shown as measured.** Nothing is cut out of them: ADR-0029 moved every
   harness part into the drivers, and the digest a recipe carries must be the one the manifests
   recorded. The build refuses a set-up file that names the harness (a fixed list of words:
@@ -403,7 +403,8 @@ render, and `llms.txt` and `instrument.md` next to them. What this phase settled
   `avoid` list when there is one (ADR-0031); none is emitted until combinations are measured,
   and the schema gains the field then.
 - **The schemas stay drafts.** The site is not public yet, and ADR-0030's eval, which decides
-  when this phase is done, has not run; both may still change version 1.
+  when this phase is done, has not run; both may still change version 1. (Frozen on 2026-12-22,
+  ADR-0037.)
 
 ## Amendment, 2026-12-17: recipes pin the OpenTelemetry packages a layer brings in
 

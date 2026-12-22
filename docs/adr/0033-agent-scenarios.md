@@ -91,8 +91,8 @@ sends `content_block_start` (`tool_use`), then `input_json_delta`. Bedrock's Con
 sends `contentBlockStart.start.toolUse`, then `contentBlockDelta.delta.toolUse.input`. Gemini
 streams through `streamGenerateContent`. The mocks speak no streaming today (ADR-0011).
 
-**Schemas.** All schemas are still drafts (`FROZEN` lists none). They freeze at the first public
-publish, which has not happened yet. After that, v1 may only gain optional fields. Rubric v2
+**Schemas.** All schemas were still drafts when this was written. They were frozen on 2026-12-22
+(ADR-0037); since then v1 may only gain optional fields. Rubric v2
 arrives as new data and a new `rubric` value, not as schema version 2. The v1 schemas are strict:
 closed enums, a fixed set of probe types, one `semconv` version per rubric, and one `calls` truth
 for every call of a scenario.
@@ -333,7 +333,7 @@ Rubric v2 consists of:
 
 It targets semantic-conventions-genai v0.1.0 and also reads 1.41.0.
 
-**Schemas.** Every change goes into the v1 drafts **before the first public publish**, while
+**Schemas.** Every change goes into the v1 drafts **before the freeze of 2026-12-22 (ADR-0037)**, while
 they can still change. The rubric v2 data can come later. After the freeze, the files stay as
 they are. The changes:
 
